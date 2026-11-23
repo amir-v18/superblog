@@ -116,7 +116,7 @@ class PublicSiteTemplateTest extends TestCase
                 ->getContent();
 
             $this->assertMatchesRegularExpression(
-                '/<div class="grid gap-y-0\.5[^\"]*">\s*<div>\s*<span>Skapad:<\/span>.*?<\/div>\s*<div>\s*<span>Senast ändrad:<\/span>/s',
+                '/<div class="grid gap-y-0\.5[^\"]*">\s*<div><span>Av <\/span><span class="font-semibold">Redaktionen<\/span><\/div>\s*<div>\s*<span>Skapad:<\/span>.*?<\/div>\s*<div>\s*<span>Senast ändrad:<\/span>/s',
                 $content,
             );
         }

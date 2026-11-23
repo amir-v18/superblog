@@ -20,7 +20,7 @@ class SuperblogHomeContent
         return [
             'theme' => $this->themeFor($superblog),
             'articles' => $articles
-                ->with('image')
+                ->with(['image', 'rssItem'])
                 ->orderByDesc('published_at')
                 ->orderByDesc('id')
                 ->get(),
