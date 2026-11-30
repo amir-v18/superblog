@@ -194,11 +194,21 @@
     pointer-events: none;
 }
 
-[data-editor-body] [contenteditable='true'],
 [data-editor-title][contenteditable='true'] {
     border-radius: 0.25rem;
     outline: 2px solid color-mix(in srgb, var(--color-studio-brand) 45%, transparent);
     outline-offset: 3px;
+}
+
+[data-editor-body] [data-list-item-text] {
+    display: block;
+    min-height: 1.75rem;
+}
+
+[data-editor-body] [data-list-item-text][data-list-empty='true']::before {
+    color: color-mix(in srgb, currentColor 45%, transparent);
+    content: attr(data-placeholder);
+    pointer-events: none;
 }
 
 .article-editor-block {
@@ -318,6 +328,31 @@
     list-style: decimal;
 }
 
+.article-editor-legacy-list {
+    position: relative;
+    margin-block: 1rem;
+    padding-top: 0.25rem;
+}
+
+.article-editor-list-remove {
+    position: absolute;
+    top: -1rem;
+    right: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted, #6b7280);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.7rem;
+}
+
+.article-editor-list-remove:hover,
+.article-editor-list-remove:focus-visible {
+    color: var(--color-primary, #3659c9);
+    text-decoration: underline;
+    text-underline-offset: 0.2rem;
+}
+
 /*
  * Theme system: a theme is a set of raw values selected by data-theme on <html>.
  * The @theme inline block below maps them to Tailwind utilities (bg-paper, text-ink, font-display, ...).
@@ -375,6 +410,20 @@
     --logo: 'UnifrakturMaguntia', 'Old English Text MT', Georgia, serif;
     /* Extra for this theme: the small capitals used for labels, dates and section headings. */
     --caps: 'IM Fell English SC', 'Playfair Display', Georgia, serif;
+}
+
+/* The live-site palette stays light; the editor canvas follows the admin mode for comfortable editing. */
+:root:not([data-studio-mode='light']) [data-article-editor-preview] {
+    --paper: var(--color-studio-panel);
+    --white: var(--color-studio-bg);
+    --ink: var(--color-studio-ink);
+    --muted: var(--color-studio-muted);
+    --primary: var(--color-studio-brand-text);
+    --deep: var(--color-studio-brand-hover);
+    --line: var(--color-studio-line);
+    --pale: var(--color-studio-bg);
+    background-color: var(--color-studio-panel);
+    color: var(--color-studio-ink);
 }
 
 @theme inline {

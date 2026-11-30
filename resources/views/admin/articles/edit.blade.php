@@ -15,7 +15,16 @@
     <p class="mt-2 text-studio-muted">{{ $superblog->name }}</p>
 
     @if ($errors->any())
-        <x-admin.errors class="mt-6" />
+        <div role="alert" data-article-validation-summary class="mt-6 rounded-lg border border-studio-bad/40 bg-studio-bad-bg p-4 text-studio-bad">
+            <p class="font-medium">Rätta följande:</p>
+            <ul class="mt-2 list-inside list-disc">
+                @foreach ($errors->getMessages() as $field => $messages)
+                    @foreach ($messages as $message)
+                        <li data-article-validation-error data-validation-field="{{ $field }}">{{ $message }}</li>
+                    @endforeach
+                @endforeach
+            </ul>
+        </div>
     @endif
 
     @if ($documentError)
@@ -70,8 +79,8 @@
                 <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2" role="toolbar" aria-label="Textformatering">
                     <button type="button" data-article-command="bold" class="article-editor-tool" aria-label="Fetstil"><strong>B</strong></button>
                     <button type="button" data-article-command="italic" class="article-editor-tool" aria-label="Kursiv"><em>I</em></button>
-                    <button type="button" data-article-insert-link="normal" class="article-editor-tool" disabled>Infoga länk</button>
                     <button type="button" data-article-insert-link="product" class="article-editor-tool" disabled>Infoga produktlänk</button>
+                    <button type="button" data-article-insert-link="normal" class="article-editor-tool" disabled>Infoga länk</button>
                     <label class="flex items-center gap-2 rounded-lg border border-studio-line px-3 py-2 text-sm" for="article-text-size">Textstorlek
                         <select id="article-text-size" data-article-text-size class="rounded border border-studio-line bg-studio-panel px-2 py-1">
                             <option value="small">Liten</option>
@@ -90,7 +99,7 @@
                 <p data-article-link-notice class="mb-4 rounded-lg border border-studio-warn-line bg-studio-warn-bg px-3 py-2 text-sm text-studio-warn-ink" role="status" aria-live="polite" hidden></p>
                 <p class="mb-4 text-xs text-studio-muted">Använd rubriker för att strukturera artikeln. En underrubrik kan läggas till efter en huvudrubrik.</p>
 
-                <div class="mx-auto max-w-3xl rounded-lg bg-paper p-5 font-body text-ink shadow-sm sm:p-10">
+                <div class="mx-auto max-w-3xl rounded-lg bg-paper p-5 font-body text-ink shadow-sm sm:p-10" data-theme="{{ $articleTheme }}" data-article-editor-preview>
                     <article>
                         <header class="pb-6">
                             <p class="text-xs uppercase tracking-[.12em] text-muted">{{ $superblog->name }}</p>
@@ -111,10 +120,10 @@
                             </figure>
                         @endif
 
-                        <div class="article-body article-editor-body mt-8 space-y-4 leading-7" data-editor-body data-theme="{{ $articleTheme }}">
-                            @if ($legacyFallback)
-                                <p class="text-xs text-studio-muted">Artikeltext <span class="font-semibold text-studio-bad" aria-hidden="true">*</span></p>
-                            @endif
+                        @if ($legacyFallback)
+                            <p class="mb-2 text-xs text-studio-muted" data-article-content-label>Artikeltext <span class="font-semibold text-studio-bad" aria-hidden="true">*</span></p>
+                        @endif
+                        <div class="article-body article-editor-body mt-8 space-y-4 leading-7" data-editor-body>
                             @if ($editorDocument)
                                 {!! $editorBodyHtml !!}
                             @else

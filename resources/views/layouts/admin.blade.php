@@ -122,6 +122,9 @@
         @if (session('status'))
             <div role="status" class="mb-6 rounded-lg border border-studio-ok/30 bg-studio-live p-4 text-studio-ok">{{ session('status') }}</div>
         @endif
+        @if (session('warning'))
+            <div role="alert" aria-live="assertive" class="mb-6 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-studio-warn-ink">{{ session('warning') }}</div>
+        @endif
         @yield('content')
     </main>
 

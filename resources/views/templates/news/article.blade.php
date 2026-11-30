@@ -7,33 +7,26 @@
 
 @section('content')
     @php
-        $isLocked = (bool) $article['is_locked'];
         $image = $article['image'] ?? null;
         $hasImage = is_array($image) && ! empty($image['src']);
         $author = $article['author'] ?? null;
         $contentModifiedAt = $article['content_modified_at'] ?? null;
         $hasContentModification = $contentModifiedAt && $contentModifiedAt->greaterThan($article['created_at']);
 
-        // Locked articles only get the first paragraph. The rest is never sent to the browser,
-        // so it cannot be read from the page source.
         $blocks = [];
         if (! array_key_exists('body_html', $article)) {
-            $blocks = $isLocked
-                ? collect($article['body'])->where('type', 'p')->take(1)->all()
-                : $article['body'];
+            $blocks = $article['body'];
         }
 
         // RSS articles always go through AI transformation (RSS → AI → Article); there is no "ai" source type.
         $isAiProcessed = $article['is_ai_processed'] ?? $article['source_type'] === 'rss';
 
-        // No hasPart/cssSelector for locked articles: the locked text is never in the HTML,
-        // so there is no element for Google to point at.
         $jsonLd = [
             '@context' => 'https://schema.org',
             '@type' => 'NewsArticle',
             'headline' => $article['title'],
             'datePublished' => $article['published_at']->toIso8601String(),
-            'isAccessibleForFree' => ! $isLocked,
+            'isAccessibleForFree' => true,
         ];
 
         if ($hasContentModification) {
@@ -141,19 +134,7 @@
                     @endforeach
                 @endif
 
-                @if ($isLocked)
-                    <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-b from-transparent to-paper"></div>
-                @endif
             </div>
-
-            @if ($isLocked)
-                <div class="paywall mt-6 rounded-md border border-line bg-pale p-6 text-center">
-                    <p class="font-display text-xl font-semibold">Logga in för att läsa resten</p>
-                    <a href="{{ route('login') }}" class="mt-4 inline-block rounded-md bg-primary px-5 py-2 text-sm font-medium text-white hover:bg-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                        Logga in
-                    </a>
-                </div>
-            @endif
 
             <x-source-box
                 :sources="$article['sources']"

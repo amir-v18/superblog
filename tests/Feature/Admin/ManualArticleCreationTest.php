@@ -42,7 +42,9 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('value="'.$staff->name.'"', false)
             ->assertSee('Skapad:')
             ->assertSee('data-editor-body', false)
-            ->assertSee('data-editor-body data-theme="techenspraket"', false)
+            ->assertSee('data-theme="techenspraket"', false)
+            ->assertSee('data-article-editor-preview', false)
+            ->assertSee('data-editor-body', false)
             ->assertSee('data-block-type="introduction"', false)
             ->assertSee('data-block-type="heading" data-level="2"', false)
             ->assertSee('data-block-type="paragraph"', false)
@@ -179,6 +181,74 @@ class ManualArticleCreationTest extends TestCase
         $this->assertTrue($article->is_selected_for_publication);
         $this->assertNotNull($article->published_at);
         $this->assertNull($article->content_modified_at);
+    }
+
+    public function test_save_and_publish_omits_empty_list_items_and_empty_lists_without_losing_other_content(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+
+        $response = $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Article with an unfinished list',
+            'slug' => 'article-with-an-unfinished-list',
+            'document' => $this->documentWithBlocks([
+                ['type' => 'list', 'style' => 'bullet', 'items' => [
+                    ['runs' => [['text' => 'Keep this list item.']]],
+                    ['runs' => [['text' => '   ']]],
+                ]],
+                ['type' => 'list', 'style' => 'numbered', 'items' => [
+                    ['runs' => []],
+                ]],
+            ]),
+            'publish_after_save' => '1',
+        ]);
+
+        $article = Article::query()->where('slug', 'article-with-an-unfinished-list')->firstOrFail();
+        $response->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
+            ->assertSessionHas('status', 'Artikeln har sparats och publicerats.');
+
+        $document = (new ArticleContentDocument)->readFrom($article);
+        $lists = array_values(array_filter($document['blocks'], fn (array $block): bool => $block['type'] === 'list'));
+
+        $this->assertSame('Introduction text.', implode('', array_column($document['blocks'][0]['runs'], 'text')));
+        $this->assertCount(1, $lists);
+        $this->assertCount(1, $lists[0]['items']);
+        $this->assertSame('Keep this list item.', implode('', array_column($lists[0]['items'][0]['runs'], 'text')));
+        $this->assertSame('published', $article->status);
+    }
+
+    public function test_validation_redirect_keeps_editor_progress_while_omitting_empty_list_items(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Original title',
+            'slug' => 'original-title',
+            'document' => $this->document('Original introduction.'),
+        ])->assertRedirect();
+        $article = Article::query()->where('slug', 'original-title')->firstOrFail();
+        $editorUrl = route('admin.superblogs.articles.edit', [$superblog, $article]);
+
+        $this->from($editorUrl)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'Unsaved title progress',
+            'slug' => '',
+            'document' => $this->documentWithBlocks([
+                ['type' => 'list', 'style' => 'bullet', 'items' => [
+                    ['runs' => [['text' => 'Preserve this completed item.']]],
+                    ['runs' => [['text' => '']]],
+                ]],
+                ['type' => 'list', 'style' => 'numbered', 'items' => [
+                    ['runs' => []],
+                ]],
+            ]),
+        ])->assertRedirect($editorUrl)->assertSessionHasErrors('slug');
+
+        $response = $this->get($editorUrl)->assertOk();
+        $html = $response->getContent();
+        $this->assertStringContainsString('value="Unsaved title progress"', $html);
+        $this->assertStringContainsString('>Unsaved title progress</h1>', $html);
+        $this->assertStringContainsString('Preserve this completed item.', $html);
+        $this->assertSame(1, substr_count($html, 'data-list-item-id='));
+        $this->assertSame('Original title', $article->fresh()->title);
     }
 
     public function test_save_and_publish_saves_draft_edits_before_publishing(): void
@@ -340,8 +410,25 @@ class ManualArticleCreationTest extends TestCase
                 'document' => $this->document('   '),
             ])
             ->assertOk()
+            ->assertSee('data-article-validation-error data-validation-field="document"', false)
             ->assertSee('Inledningen är tom. Skriv en introduktion innan du sparar.')
             ->assertDontSee('blocks.0.runs');
+    }
+
+    public function test_article_title_error_is_attached_to_the_title_field(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $editorUrl = route('admin.superblogs.articles.create', $superblog);
+
+        $this->actingAs($staff)->from($editorUrl)->followingRedirects()
+            ->post(route('admin.superblogs.articles.store', $superblog), [
+                'title' => '',
+                'slug' => 'missing-title',
+                'document' => $this->document('A complete introduction.'),
+            ])
+            ->assertOk()
+            ->assertSee('data-article-validation-error data-validation-field="title"', false)
+            ->assertSee('Ange en rubrik för artikeln.');
     }
 
     public function test_backend_removes_body_h1_and_keeps_only_the_title_h1_publicly(): void

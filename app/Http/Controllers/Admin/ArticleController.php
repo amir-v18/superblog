@@ -16,12 +16,14 @@ use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleContentStructure;
 use App\Support\ArticleHtmlSanitizer;
+use App\Support\ArticleImageProcessor;
 use App\Support\LegacyArticleDocumentConverter;
 use App\Support\SuperblogPublishingReadiness;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -104,6 +106,7 @@ class ArticleController extends Controller
         ArticleContentDocument $documents,
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentStructure $contentStructure,
+        ArticleImageProcessor $imageProcessor,
     ): RedirectResponse {
         $validated = $request->validated();
         $authorName = trim((string) ($validated['author_name'] ?? '')) ?: $request->user()->name;
@@ -114,7 +117,7 @@ class ArticleController extends Controller
 
         $newPath = null;
         try {
-            $article = DB::transaction(function () use ($validated, $authorName, $links, $superblog, $documents, $document, $htmlSanitizer, $contentStructure, $publishAfterSave, &$newPath): Article {
+            $article = DB::transaction(function () use ($validated, $authorName, $links, $superblog, $documents, $document, $htmlSanitizer, $contentStructure, $publishAfterSave, $imageProcessor, &$newPath): Article {
                 $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($superblog->getKey());
 
                 $article = $lockedSuperblog->articles()->create([
@@ -130,7 +133,7 @@ class ArticleController extends Controller
                     'published_at' => null,
                 ]);
 
-                [$document, , $newPath] = $this->syncArticleImage($article, $document, $validated);
+                [$document, , $newPath] = $this->syncArticleImage($article, $document, $validated, $imageProcessor);
                 $this->validateImageReferences($article, $document, $documents);
                 $documents->storeOn($article, $document);
                 $article->save();
@@ -246,7 +249,7 @@ class ArticleController extends Controller
         $canPublishSuperblog = Gate::allows('update', $superblog);
         $publishedAt = now();
 
-        [$published, $withdrawn, $wasAlreadyPublished] = DB::transaction(function () use ($superblog, $publishedAt, $publishingReadiness, $canPublishSuperblog, $htmlSanitizer, $contentStructure, $documents): array {
+        [$published, $withdrawn, $wasAlreadyPublished, $skippedArticles] = DB::transaction(function () use ($superblog, $publishedAt, $publishingReadiness, $canPublishSuperblog, $htmlSanitizer, $contentStructure, $documents): array {
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($superblog->getKey());
             if ($canPublishSuperblog) {
                 $publishingReadiness->validate($lockedSuperblog);
@@ -258,8 +261,19 @@ class ArticleController extends Controller
                 ->where('is_selected_for_publication', true)
                 ->where('status', 'draft');
 
+            $publishableIds = [];
+            $skippedArticles = [];
             foreach ((clone $articlesToPublish)->get() as $article) {
-                $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
+                try {
+                    $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
+                    $publishableIds[] = $article->getKey();
+                } catch (ValidationException $exception) {
+                    $reason = collect($exception->errors())->flatten()->filter()->implode(' ');
+                    $skippedArticles[] = [
+                        'title' => $article->title,
+                        'reason' => $reason !== '' ? $reason : 'Artikeln behöver granskas innan den kan publiceras.',
+                    ];
+                }
             }
 
             $articlesToWithdraw = $lockedSuperblog->articles()
@@ -267,13 +281,13 @@ class ArticleController extends Controller
                 ->where('status', 'published');
 
             // Count matching rows before updating so the message reports transitions, not driver-specific row counts.
-            $published = $articlesToPublish->count();
+            $published = count($publishableIds);
             $withdrawn = $articlesToWithdraw->count();
 
             if ($published > 0) {
-                (clone $articlesToPublish)->whereNull('published_at')->update(['published_at' => $publishedAt]);
+                $superblog->articles()->whereIn('id', $publishableIds)->whereNull('published_at')->update(['published_at' => $publishedAt]);
 
-                (clone $articlesToPublish)->update(['status' => 'published']);
+                $superblog->articles()->whereIn('id', $publishableIds)->update(['status' => 'published']);
             }
 
             if ($withdrawn > 0) {
@@ -286,7 +300,7 @@ class ArticleController extends Controller
                 $lockedSuperblog->update(['status' => 'published']);
             }
 
-            return [$published, $withdrawn, $wasAlreadyPublished];
+            return [$published, $withdrawn, $wasAlreadyPublished, $skippedArticles];
         });
 
         $publishedMessage = $published === 1 ? '1 artikel publicerades' : "{$published} artiklar publicerades";
@@ -295,8 +309,16 @@ class ArticleController extends Controller
             ? 'Superbloggens status ändrades inte.'
             : ($wasAlreadyPublished ? 'Superblocket var redan publicerat.' : 'Superblocket publicerades.');
 
+        $message = "Artikelpublicering klar: {$publishedMessage} och {$withdrawnMessage}. {$superblogMessage}";
+        if ($skippedArticles !== []) {
+            $details = collect($skippedArticles)
+                ->map(fn (array $item): string => '• '.$item['title'].': '.$item['reason'])
+                ->implode("\n");
+            $message .= " Följande artiklar kunde inte publiceras:\n{$details}";
+        }
+
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])
-            ->with('status', "Artikelpublicering klar: {$publishedMessage} och {$withdrawnMessage}. {$superblogMessage}");
+            ->with($skippedArticles === [] ? 'status' : 'warning', $message);
     }
 
     public function createFromRssItem(Superblog $superblog, RssSource $rssSource, RssItem $rssItem, ArticleHtmlSanitizer $htmlSanitizer): RedirectResponse
@@ -361,6 +383,7 @@ class ArticleController extends Controller
     ): View {
         Gate::authorize('manageArticles', $superblog);
         $article = $this->articleForSuperblog($superblog, $article)->load(['articleLinks', 'image', 'rssItem']);
+        $legacyContent = $this->removeLegacyEditorLabel($article->content);
         $documentError = null;
         $editorDocument = $this->oldDocument($documents);
 
@@ -368,7 +391,7 @@ class ArticleController extends Controller
             try {
                 $editorDocument = $article->content_format === ArticleContentFormat::BlocksV1
                     ? $documents->readFrom($article)
-                    : $legacyConverter->convert($article->content);
+                    : $legacyConverter->convert($legacyContent);
             } catch (ValidationException) {
                 $documentError = 'Det sparade artikelinnehållet kunde inte öppnas på ett säkert sätt. Innehållet har inte ändrats.';
             }
@@ -397,7 +420,7 @@ class ArticleController extends Controller
                 ? $renderer->renderEditor($editorDocument, $article->image, $article->image ? route('admin.superblogs.articles.image', [$superblog, $article]) : null, $article->articleLinks)
                 : '',
             'legacyFallback' => $editorDocument === null && $documentError === null && $article->content_format === ArticleContentFormat::LegacyHtml,
-            'editorHtml' => $htmlSanitizer->sanitize((string) old('content', $article->content)),
+            'editorHtml' => $htmlSanitizer->sanitize($this->removeLegacyEditorLabel((string) old('content', $legacyContent))),
             'image' => $article->image,
             'imageUrl' => $article->image ? route('admin.superblogs.articles.image', [$superblog, $article]) : null,
             'documentError' => $documentError,
@@ -488,6 +511,7 @@ class ArticleController extends Controller
         LegacyArticleDocumentConverter $legacyConverter,
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentStructure $contentStructure,
+        ArticleImageProcessor $imageProcessor,
     ): RedirectResponse {
         $validated = $request->validated();
         $publishAfterSave = $request->boolean('publish_after_save');
@@ -497,7 +521,7 @@ class ArticleController extends Controller
         $newPath = null;
         $oldPath = null;
         try {
-            $article = DB::transaction(function () use ($request, $validated, $links, $superblog, $article, $documents, $legacyConverter, $htmlSanitizer, $contentStructure, $publishAfterSave, &$newPath, &$oldPath): Article {
+            $article = DB::transaction(function () use ($request, $validated, $links, $superblog, $article, $documents, $legacyConverter, $htmlSanitizer, $contentStructure, $publishAfterSave, $imageProcessor, &$newPath, &$oldPath): Article {
                 $article = $this->articleForSuperblog($superblog, $article, lock: true)->load('image');
                 abort_unless(in_array($article->status, ['draft', 'published'], true), 404);
 
@@ -509,7 +533,7 @@ class ArticleController extends Controller
                 if ($previousFormat === ArticleContentFormat::BlocksV1) {
                     $previousDocumentFingerprint = $this->documentFingerprint($documents->readFrom($article) ?? []);
                 } else {
-                    $previousDocument = $legacyConverter->convert($article->content);
+                    $previousDocument = $legacyConverter->convert($this->removeLegacyEditorLabel($article->content));
                     if ($previousDocument !== null && $article->image) {
                         $previousDocument['blocks'][] = [
                             'id' => (string) Str::uuid(),
@@ -526,7 +550,7 @@ class ArticleController extends Controller
 
                 if (isset($request->validated()['document'])) {
                     $document = $this->decodeSubmittedDocument($request->validated('document'), $documents, $request->hasFile('image'));
-                    [$document, $imageChanged, $newPath, $oldPath] = $this->syncArticleImage($article, $document, $request->validated());
+                    [$document, $imageChanged, $newPath, $oldPath] = $this->syncArticleImage($article, $document, $request->validated(), $imageProcessor);
                     $this->validateImageReferences($article, $document, $documents);
                     $documents->storeOn($article, $document);
                 } else {
@@ -534,7 +558,7 @@ class ArticleController extends Controller
                         throw ValidationException::withMessages(['document' => 'Artikeln måste sparas med det strukturerade innehållet från redigeraren. Ladda om sidan och försök igen.']);
                     }
 
-                    $safeContent = $htmlSanitizer->sanitize((string) $request->validated('content'));
+                    $safeContent = $htmlSanitizer->sanitize($this->removeLegacyEditorLabel((string) $request->validated('content')));
                     $this->ensureSanitizedContentHasText($safeContent, $htmlSanitizer);
                     $document = $legacyConverter->convert($safeContent);
 
@@ -547,12 +571,12 @@ class ArticleController extends Controller
                                 'caption' => '',
                             ];
                         }
-                        [$document, $imageChanged, $newPath, $oldPath] = $this->syncArticleImage($article, $document, $request->validated());
+                        [$document, $imageChanged, $newPath, $oldPath] = $this->syncArticleImage($article, $document, $request->validated(), $imageProcessor);
                         $this->validateImageReferences($article, $document, $documents);
                         $documents->storeOn($article, $document);
                     } else {
                         $article->content = $safeContent;
-                        [$imageChanged, $newPath, $oldPath] = $this->syncLegacyArticleImage($article, $request->validated());
+                        [$imageChanged, $newPath, $oldPath] = $this->syncLegacyArticleImage($article, $request->validated(), $imageProcessor);
                     }
                 }
 
@@ -670,7 +694,7 @@ class ArticleController extends Controller
             unset($block);
         }
 
-        return $documents->validate($raw);
+        return $documents->validate($this->withoutEmptyListItems($raw));
     }
 
     /** @return array{version: int, blocks: list<array<string, mixed>>}|null */
@@ -692,12 +716,57 @@ class ArticleController extends Controller
                         && ($block['type'] ?? null) === 'image'
                         && ($block['media_id'] ?? null) === 0),
                 ));
+                $raw = $this->withoutEmptyListItems($raw);
             }
 
             return $documents->validate($raw);
         } catch (JsonException|ValidationException) {
             return null;
         }
+    }
+
+    /** Omit blank list entries rather than rejecting and losing the rest of the editor document. */
+    private function withoutEmptyListItems(mixed $document): mixed
+    {
+        if (! is_array($document) || ! is_array($document['blocks'] ?? null)) {
+            return $document;
+        }
+
+        $document['blocks'] = array_values(array_filter(array_map(function (mixed $block): mixed {
+            if (! is_array($block) || ($block['type'] ?? null) !== 'list' || ! is_array($block['items'] ?? null)) {
+                return $block;
+            }
+
+            $block['items'] = array_values(array_filter($block['items'], function (mixed $item): bool {
+                if (! is_array($item)
+                    || count($item) !== 2
+                    || ! array_key_exists('id', $item)
+                    || ! is_array($item['runs'] ?? null)
+                    || ! array_is_list($item['runs'])) {
+                    return true;
+                }
+
+                foreach ($item['runs'] as $run) {
+                    if (! is_array($run)
+                        || ! array_key_exists('text', $run)
+                        || ! is_string($run['text'])
+                        || array_diff(array_keys($run), ['text', 'marks', 'size', 'href']) !== []) {
+                        return true;
+                    }
+
+                    $hasText = preg_match('/\S/u', $run['text']);
+                    if ($hasText === false || $hasText === 1) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }));
+
+            return $block['items'] === [] ? null : $block;
+        }, $document['blocks']), static fn (mixed $block): bool => $block !== null));
+
+        return $document;
     }
 
     /**
@@ -707,7 +776,7 @@ class ArticleController extends Controller
      * @param  array<string, mixed>  $input
      * @return array{0: array{version: int, blocks: list<array<string, mixed>>}, 1: bool, 2: ?string, 3: ?string}
      */
-    private function syncArticleImage(Article $article, array $document, array $input): array
+    private function syncArticleImage(Article $article, array $document, array $input, ArticleImageProcessor $imageProcessor): array
     {
         $media = $article->image()->lockForUpdate()->first();
         $oldPath = null;
@@ -735,17 +804,14 @@ class ArticleController extends Controller
 
         if ($file) {
             $oldPath = $media?->path;
-            $newPath = $file->store('articles/'.$article->getKey(), 'article_media');
-            if (! is_string($newPath) || $newPath === '') {
-                throw ValidationException::withMessages(['image' => 'Bilden kunde inte sparas. Försök igen.']);
-            }
+            [$newPath, $processedImage] = $this->storeProcessedImage($article, $file, $imageProcessor);
 
             $decorative = (bool) ($input['image_decorative'] ?? false);
             $altText = $decorative ? '' : trim((string) ($input['image_alt_text'] ?? ''));
             $attributes = [
                 'path' => $newPath,
                 'filename' => mb_substr(basename((string) $file->getClientOriginalName()), 0, 255),
-                'mime_type' => (string) $file->getMimeType(),
+                'mime_type' => $processedImage['mime_type'],
                 'alt_text' => $altText,
             ];
 
@@ -802,7 +868,7 @@ class ArticleController extends Controller
     /** @param array<string, mixed> $input
      * @return array{0: bool, 1: ?string, 2: ?string}
      */
-    private function syncLegacyArticleImage(Article $article, array $input): array
+    private function syncLegacyArticleImage(Article $article, array $input, ArticleImageProcessor $imageProcessor): array
     {
         $media = $article->image()->lockForUpdate()->first();
         $oldPath = null;
@@ -822,15 +888,12 @@ class ArticleController extends Controller
         if (isset($input['image'])) {
             $file = $input['image'];
             $oldPath = $media?->path;
-            $newPath = $file->store('articles/'.$article->getKey(), 'article_media');
-            if (! is_string($newPath) || $newPath === '') {
-                throw ValidationException::withMessages(['image' => 'Bilden kunde inte sparas. Försök igen.']);
-            }
+            [$newPath, $processedImage] = $this->storeProcessedImage($article, $file, $imageProcessor);
 
             $attributes = [
                 'path' => $newPath,
                 'filename' => mb_substr(basename((string) $file->getClientOriginalName()), 0, 255),
-                'mime_type' => (string) $file->getMimeType(),
+                'mime_type' => $processedImage['mime_type'],
                 'alt_text' => (bool) ($input['image_decorative'] ?? false) ? '' : trim((string) ($input['image_alt_text'] ?? '')),
             ];
             try {
@@ -856,6 +919,18 @@ class ArticleController extends Controller
         return [$changed, $newPath, $oldPath];
     }
 
+    /** @return array{0: string, 1: array{contents: string, extension: string, mime_type: string}} */
+    private function storeProcessedImage(Article $article, UploadedFile $file, ArticleImageProcessor $imageProcessor): array
+    {
+        $processed = $imageProcessor->process($file);
+        $path = 'articles/'.$article->getKey().'/'.Str::uuid().'.'.$processed['extension'];
+        if (! Storage::disk('article_media')->put($path, $processed['contents'])) {
+            throw ValidationException::withMessages(['image' => 'Bilden kunde inte sparas. Försök igen.']);
+        }
+
+        return [$path, $processed];
+    }
+
     /** @param array{version: int, blocks: list<array<string, mixed>>} $document */
     private function validateImageReferences(Article $article, array $document, ArticleContentDocument $documents): void
     {
@@ -871,6 +946,42 @@ class ArticleController extends Controller
     {
         if ($path !== null && ! Media::query()->where('path', $path)->exists()) {
             Storage::disk('article_media')->delete($path);
+        }
+    }
+
+    private function removeLegacyEditorLabel(string $html): string
+    {
+        $document = new \DOMDocument('1.0', 'UTF-8');
+        $previousErrorMode = libxml_use_internal_errors(true);
+
+        try {
+            $loaded = $document->loadHTML(
+                '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body><div id="article-root">'.$html.'</div></body></html>',
+                LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING,
+            );
+            $root = $loaded ? $document->getElementById('article-root') : null;
+            if (! $root instanceof \DOMElement) {
+                return $html;
+            }
+
+            foreach (iterator_to_array($root->getElementsByTagName('p')) as $paragraph) {
+                $classes = preg_split('/\s+/', trim($paragraph->getAttribute('class'))) ?: [];
+                if (in_array('text-xs', $classes, true)
+                    && in_array('text-studio-muted', $classes, true)
+                    && trim(preg_replace('/\s+/u', ' ', $paragraph->textContent) ?? '') === 'Artikeltext *') {
+                    $paragraph->parentNode?->removeChild($paragraph);
+                }
+            }
+
+            $clean = '';
+            foreach ($root->childNodes as $child) {
+                $clean .= $document->saveHTML($child) ?: '';
+            }
+
+            return $clean;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previousErrorMode);
         }
     }
 

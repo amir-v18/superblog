@@ -107,7 +107,7 @@ Status: automatic scheduling, quotas, AI/image jobs, and Auto publish are planne
 
 ### SEO and publication dates
 
-SEO is a platform responsibility. Laravel must enforce required SEO/content validation before either manual or automatic publication; failed required checks block publication until corrected. Automatically generated metadata should be reused rather than duplicated in the article editor.
+SEO is a platform responsibility. Laravel must enforce required SEO/content validation before either manual or automatic publication; failed required checks block that article until corrected. In a batch publish action, validate each selected draft independently: keep invalid articles as drafts and report each title and reason while applying other valid article transitions. Automatically generated metadata should be reused rather than duplicated in the article editor.
 
 The platform should provide a canonical URL, one H1, a logical heading hierarchy, semantic HTML, appropriate image alt text, structured data, Open Graph metadata, robots directives, sitemap, and `robots.txt` as applicable. Article title is the page H1. A meta description is derived automatically from the first paragraph. Brand/product/service links are useful optional content, not universal publication requirements.
 
@@ -152,7 +152,7 @@ Status: planned; roles and warning conditions are confirmed.
 
 Paywalls and reader authentication are deferred. Until a separate reader-authentication/subscription system exists, public articles remain fully readable. The admin/staff Google sign-in flow must never be presented as reader login or used to hide public article content.
 
-Status: current locked-article rendering must be changed to match this target before the feature is considered complete.
+Status: public article pages remain fully readable regardless of the legacy `is_locked` flag. No reader login or paywall is shown; the flag is retained only as legacy data until a separate reader-access system is designed.
 
 ## 5. Data model and relationships
 

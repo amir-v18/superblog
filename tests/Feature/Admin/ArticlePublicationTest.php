@@ -95,7 +95,9 @@ class ArticlePublicationTest extends TestCase
             ->assertSessionHasErrors(['content' => 'Artikel ”Invalid structure”: Lägg till en H2-huvudrubrik innan du använder en H3-underrubrik.']);
 
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHasErrors('content');
+            ->assertSessionHas('warning')
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, 'Invalid structure')
+                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
 
         $superblog->update(['status' => 'published']);
         $this->put(route('admin.superblogs.articles.selection.update', $superblog), [
@@ -108,6 +110,36 @@ class ArticlePublicationTest extends TestCase
         $this->assertTrue($article->is_selected_for_publication);
         $this->assertNull($article->published_at);
         $this->assertSame('published', $superblog->fresh()->status);
+    }
+
+    public function test_batch_publication_skips_invalid_articles_and_publishes_valid_articles(): void
+    {
+        [$admin, $superblog] = $this->makeAdminSuperblog();
+        $valid = $this->makeArticle($superblog, 'Valid selected', selected: true);
+        $invalid = $this->makeArticle($superblog, 'Invalid selected', selected: true);
+        $invalid->update(['content' => '<p>Introduction.</p><h3>Orphan subsection</h3>']);
+        $withdrawn = $this->makeArticle($superblog, 'Valid withdrawal', status: 'published', publishedAt: now()->subDay());
+
+        $this->actingAs($admin)
+            ->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel publicerades')
+                && str_contains($message, '1 artikel drogs tillbaka')
+                && str_contains($message, 'Invalid selected')
+                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
+
+        $this->assertSame('published', $valid->fresh()->status);
+        $this->assertNotNull($valid->fresh()->published_at);
+        $this->assertSame('draft', $invalid->fresh()->status);
+        $this->assertNull($invalid->fresh()->published_at);
+        $this->assertSame('draft', $withdrawn->fresh()->status);
+        $this->assertSame('published', $superblog->fresh()->status);
+
+        $this->actingAs($admin)
+            ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
+            ->assertOk()
+            ->assertSee('Invalid selected')
+            ->assertSee('role="alert"', false);
     }
 
     public function test_structured_document_can_be_published_and_rendered_publicly(): void

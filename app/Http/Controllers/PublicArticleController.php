@@ -96,16 +96,13 @@ class PublicArticleController extends Controller
                 }
             }
 
-            $publicDocument = $article->is_locked
-                ? ['version' => $document['version'], 'blocks' => [$document['blocks'][0]]]
-                : $document;
-            $bodyHtml = $renderer->render($publicDocument, $article->image, $imageUrl, $article->articleLinks);
+            $bodyHtml = $renderer->render($document, $article->image, $imageUrl, $article->articleLinks);
             $descriptionText = $renderer->introductionText($document);
-            $imageInBody = ! $article->is_locked && collect($document['blocks'])->contains(fn (array $block): bool => $block['type'] === 'image');
+            $imageInBody = collect($document['blocks'])->contains(fn (array $block): bool => $block['type'] === 'image');
         } else {
             // Sanitize legacy records again at the public boundary before the view renders HTML.
             $safeContent = $htmlSanitizer->sanitize($article->content);
-            $bodyHtml = $article->is_locked ? $htmlSanitizer->firstParagraphHtml($safeContent) : $safeContent;
+            $bodyHtml = $safeContent;
             $bodyHtml = $renderer->qualifySponsoredLinks($bodyHtml, $article->articleLinks);
             $descriptionText = $htmlSanitizer->firstParagraphText($safeContent);
             $imageInBody = false;
@@ -122,7 +119,6 @@ class PublicArticleController extends Controller
             'source_type' => $article->source_type,
             // The current workflow does not record AI processing, so RSS provenance alone is not proof of AI use.
             'is_ai_processed' => false,
-            'is_locked' => $article->is_locked,
             'image' => $image,
             'image_in_body' => $imageInBody,
             'body_html' => $bodyHtml,

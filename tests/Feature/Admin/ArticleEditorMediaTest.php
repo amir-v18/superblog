@@ -8,6 +8,7 @@ use App\Models\Superblog;
 use App\Models\Template;
 use App\Models\User;
 use App\Support\ArticleContentDocument;
+use App\Support\ArticleContentHtmlRenderer;
 use App\Support\LegacyArticleDocumentConverter;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -143,6 +144,94 @@ class ArticleEditorMediaTest extends TestCase
 
         $this->assertDatabaseCount('articles', 0);
         $this->assertDatabaseCount('media', 0);
+    }
+
+    public function test_upload_rejects_a_jpg_filename_when_the_file_contents_are_png(): void
+    {
+        Storage::fake('article_media');
+        [$admin, $superblog] = $this->makeSuperblog();
+        $path = tempnam(sys_get_temp_dir(), 'article-png-');
+        $image = imagecreatetruecolor(4, 3);
+        imagepng($image, $path);
+
+        try {
+            $upload = new UploadedFile($path, 'renamed.jpg', 'image/png', null, true);
+            $this->actingAs($admin)->from(route('admin.superblogs.articles.create', $superblog))
+                ->post(route('admin.superblogs.articles.store', $superblog), [
+                    'title' => 'Mismatched image',
+                    'slug' => 'mismatched-image',
+                    'document' => $this->document('Introduction.'),
+                    'image' => $upload,
+                    'image_alt_text' => 'Image description',
+                ])
+                ->assertSessionHasErrors('image');
+        } finally {
+            @unlink($path);
+            unset($image);
+        }
+
+        $this->assertDatabaseCount('articles', 0);
+        $this->assertDatabaseCount('media', 0);
+    }
+
+    public function test_legacy_editor_keeps_its_label_outside_saved_content_and_exposes_list_controls(): void
+    {
+        [$admin, $superblog] = $this->makeSuperblog();
+        $oldLabel = '<p class="text-xs text-studio-muted">Artikeltext <span class="font-semibold text-studio-bad">*</span></p>';
+        $article = $this->makeArticle($superblog, 'Legacy lists', [
+            'content' => $oldLabel.'<ul><li>First item</li><li>Second item</li></ul><p>Intro follows the older list.</p>',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.superblogs.articles.edit', [$superblog, $article]))
+            ->assertOk()
+            ->assertSee('data-article-content-label', false)
+            ->assertSee('data-theme=', false)
+            ->assertSee('<ul><li>First item</li><li>Second item</li></ul>', false);
+
+        $html = $response->getContent();
+        preg_match('/<div class="article-body article-editor-body[^>]*data-editor-body>(.*?)<\/div>/s', $html, $bodyMatch);
+        $this->assertNotSame('', $bodyMatch[1] ?? '');
+        $this->assertStringNotContainsString('Artikeltext', $bodyMatch[1]);
+
+        $this->actingAs($admin)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => $article->title,
+            'slug' => $article->slug,
+            'content' => $oldLabel.'<ul><li>First item</li><li>Second item</li></ul><p>Intro follows the older list.</p>',
+        ])->assertRedirect();
+
+        $saved = $article->fresh()->content;
+        $this->assertStringNotContainsString('Artikeltext', $saved);
+        $this->assertStringContainsString('<ul><li>First item</li><li>Second item</li></ul>', $saved);
+
+        $this->actingAs($admin)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => $article->title,
+            'slug' => $article->slug,
+            'content' => $saved,
+        ])->assertRedirect();
+        $this->assertSame($saved, $article->fresh()->content);
+    }
+
+    public function test_structured_list_editor_has_swedish_placeholders_without_per_item_delete_buttons(): void
+    {
+        $renderer = new ArticleContentHtmlRenderer;
+        $html = $renderer->renderEditor($this->documentArray('Introduction.', [[
+            'id' => (string) Str::uuid(),
+            'type' => 'list',
+            'style' => 'numbered',
+            'items' => [
+                ['id' => (string) Str::uuid(), 'runs' => [['text' => 'First item']]],
+                ['id' => (string) Str::uuid(), 'runs' => [['text' => 'Second item']]],
+                ['id' => (string) Str::uuid(), 'runs' => []],
+            ],
+        ]]), null, null);
+
+        $this->assertSame(3, substr_count($html, 'data-list-item-id='));
+        $this->assertStringNotContainsString('data-article-list-item-remove', $html);
+        $this->assertSame(3, substr_count($html, 'data-list-item-text'));
+        $this->assertSame(3, substr_count($html, 'Skriv en punkt…'));
+        $this->assertStringContainsString('data-list-empty="true"', $html);
+        $this->assertStringContainsString('data-list-item-text data-placeholder="Skriv en punkt…" contenteditable="true"', $html);
     }
 
     public function test_replacing_and_removing_an_image_updates_only_its_private_file_and_media_record(): void

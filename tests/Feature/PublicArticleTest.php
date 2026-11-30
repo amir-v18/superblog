@@ -147,17 +147,23 @@ class PublicArticleTest extends TestCase
             ->assertDontSee('"description":', false);
     }
 
-    public function test_locked_article_meta_description_never_contains_locked_text(): void
+    public function test_locked_article_stays_fully_readable_and_keeps_product_links_inline(): void
     {
         [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
+        $productUrl = 'https://customer.example.test/products/item';
         $article->update([
             'is_locked' => true,
-            'content' => '<p>'.str_repeat('Open words ', 30).'</p><p>Locked secret paragraph.</p>',
+            'content' => '<p>'.str_repeat('Open words ', 30).'</p><p>Locked secret paragraph with <a href="'.$productUrl.'">the product link</a>.</p>',
         ]);
+        $article->articleLinks()->create(['type' => 'product', 'url' => $productUrl, 'anchor_text' => 'the product link']);
 
         $response = $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
-            ->assertDontSee('Locked secret paragraph.');
+            ->assertSee('Locked secret paragraph with')
+            ->assertSee('<a href="'.$productUrl.'" rel="sponsored">the product link</a>', false)
+            ->assertDontSee('Logga in för att läsa resten')
+            ->assertDontSee('Läs mer:')
+            ->assertSee('"isAccessibleForFree":true', false);
 
         preg_match('/<meta name="description" content="([^"]*)">/', $response->getContent(), $match);
         $this->assertStringStartsWith('Open words Open words', $match[1]);

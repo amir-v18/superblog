@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Models\Article;
 use App\Models\Superblog;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -78,7 +79,26 @@ class SaveArticleRequest extends FormRequest
                     }
                 },
             ],
-            'image' => ['sometimes', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'image' => [
+                'sometimes', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! $value instanceof UploadedFile) {
+                        return;
+                    }
+
+                    $extensions = [
+                        'image/jpeg' => ['jpg', 'jpeg'],
+                        'image/png' => ['png'],
+                        'image/webp' => ['webp'],
+                    ];
+                    $mime = $value->getMimeType();
+                    $extension = strtolower($value->getClientOriginalExtension());
+
+                    if (! in_array($extension, $extensions[$mime] ?? [], true)) {
+                        $fail('Filändelsen måste stämma överens med bildens faktiska format.');
+                    }
+                },
+            ],
             'image_alt_text' => [
                 $requiresAltText ? 'required' : 'nullable',
                 'string',

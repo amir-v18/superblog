@@ -86,7 +86,9 @@ class ArticleContentHtmlRenderer
                 $tag = $block['style'] === 'numbered' ? 'ol' : 'ul';
                 $html .= '<'.$tag.' data-editor-list>';
                 foreach ($block['items'] as $item) {
-                    $html .= '<li data-list-item-id="'.$this->escape((string) $item['id']).'" data-placeholder="List item…" contenteditable="true" spellcheck="true">'.$this->renderRuns($item['runs'], $links, editor: true).'</li>';
+                    $empty = trim($this->runsText($item['runs'])) === '';
+                    $html .= '<li data-list-item-id="'.$this->escape((string) $item['id']).'" data-list-empty="'.($empty ? 'true' : 'false').'">'
+                        .'<span data-list-item-text data-placeholder="Skriv en punkt…" contenteditable="true" spellcheck="true">'.$this->renderRuns($item['runs'], $links, editor: true).'</span></li>';
                 }
                 $html .= '</'.$tag.'>';
             } elseif ($block['type'] === 'image') {

@@ -186,6 +186,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     const imageDecorative = form.querySelector('[data-image-decorative]');
     const removeImageField = form.querySelector('[data-remove-image-field]');
     const saveState = form.querySelector('[data-save-state]');
+    const validationSummary = document.querySelector('[data-article-validation-summary]');
     const legacyMode = form.dataset.editorMode === 'legacy';
     let savedRange = null;
     let dirty = false;
@@ -195,6 +196,30 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     if (!title || !titleField || !body || (!documentField && !contentField)) {
         return;
     }
+
+    const clearFixedValidationError = (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target || !validationSummary) return;
+
+        validationSummary.querySelectorAll('[data-article-validation-error]').forEach((error) => {
+            const field = error.dataset.validationField;
+            const isTitle = field === 'title' && (target === title || title.contains(target) || target === titleField);
+            const isDocument = ['document', 'content'].includes(field)
+                && (body === target || body.contains(target));
+            const name = field.replace(/^([^.]+)\.(.+)$/, (_, parent, child) => `${parent}[${child.replaceAll('.', '][')}]`);
+            const isField = Array.from(form.elements).some((element) => element.name === name
+                && (element === target || element.contains?.(target)));
+
+            if (isTitle || isDocument || isField) error.remove();
+        });
+
+        if (!validationSummary.querySelector('[data-article-validation-error]')) {
+            validationSummary.remove();
+        }
+    };
+
+    form.addEventListener('input', clearFixedValidationError);
+    form.addEventListener('change', clearFixedValidationError);
 
     const syncImageAltRequirement = () => {
         const hasImage = Boolean(imageInput?.files?.length || (form.dataset.originalImageId && removeImageField?.value !== '1'));
@@ -232,6 +257,70 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         const random = Math.random() * 16 | 0;
         return (character === 'x' ? random : (random & 0x3 | 0x8)).toString(16);
     });
+
+    const installLegacyListControls = () => {
+        if (!legacyMode) return;
+        body.querySelectorAll('ul, ol').forEach((list) => {
+            if (list.parentElement?.matches('[data-legacy-list-wrapper]')) return;
+            const wrapper = document.createElement('div');
+            wrapper.className = 'article-editor-legacy-list';
+            wrapper.dataset.legacyListWrapper = '';
+            list.before(wrapper);
+            wrapper.append(list);
+
+            const removeList = document.createElement('button');
+            removeList.type = 'button';
+            removeList.dataset.legacyListRemove = '';
+            removeList.dataset.articleUi = '';
+            removeList.className = 'article-editor-list-remove';
+            removeList.textContent = 'Ta bort lista';
+            removeList.setAttribute('aria-label', 'Ta bort lista');
+            wrapper.prepend(removeList);
+        });
+    };
+
+    const syncListItemEditing = () => {
+        body.querySelectorAll('li').forEach((item) => {
+            let text = item.querySelector(':scope > [data-list-item-text]');
+            if (!text) {
+                text = document.createElement('span');
+                text.dataset.listItemText = '';
+                const existingContent = Array.from(item.childNodes).filter((node) =>
+                    !(node instanceof Element && (node.matches('[data-article-ui], ul, ol')))
+                );
+                existingContent.forEach((node) => text.append(node));
+                item.prepend(text);
+            }
+            text.dataset.placeholder = 'Skriv en punkt…';
+            text.contentEditable = 'true';
+            text.spellcheck = true;
+            item.removeAttribute('contenteditable');
+            text.dataset.listEmpty = text.textContent.trim() === '' ? 'true' : 'false';
+        });
+    };
+
+    const legacyContentHtml = () => {
+        const copy = body.cloneNode(true);
+        copy.querySelectorAll('[data-article-ui]').forEach((control) => control.remove());
+        copy.querySelectorAll('[data-list-item-text]').forEach((text) => text.replaceWith(...text.childNodes));
+        copy.querySelectorAll('li').forEach((item) => {
+            item.removeAttribute('data-list-item-id');
+            item.removeAttribute('data-list-empty');
+            item.removeAttribute('data-placeholder');
+        });
+        copy.querySelectorAll('[data-legacy-list-wrapper]').forEach((wrapper) => {
+            const list = wrapper.querySelector(':scope > ul, :scope > ol');
+            if (list) wrapper.replaceWith(list);
+            else wrapper.remove();
+        });
+        copy.querySelectorAll('li').forEach((item) => {
+            if (item.textContent.trim() === '') item.remove();
+        });
+        copy.querySelectorAll('ul, ol').forEach((list) => {
+            if (!list.querySelector(':scope > li')) list.remove();
+        });
+        return copy.innerHTML;
+    };
 
     const setDirty = () => {
         dirty = true;
@@ -311,6 +400,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
                 return;
             }
             if (!(node instanceof Element)) return;
+            if (node.hasAttribute('data-article-ui')) return;
             const tag = node.tagName.toLowerCase();
             if (tag === 'br') {
                 visit(document.createTextNode('\n'), marks, size, href);
@@ -330,9 +420,12 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
 
     const readDocument = () => {
         const blocks = [];
+        const usedIds = new Set();
         body.querySelectorAll(':scope > [data-editor-block]').forEach((wrapper) => {
             const block = { id: wrapper.dataset.blockId || newId(), type: wrapper.dataset.blockType };
+            while (usedIds.has(block.id)) block.id = newId();
             wrapper.dataset.blockId = block.id;
+            usedIds.add(block.id);
             if (['introduction', 'paragraph'].includes(block.type)) {
                 block.runs = readRuns(wrapper.querySelector('[data-editor-text]'));
             } else if (block.type === 'heading') {
@@ -341,10 +434,14 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             } else if (block.type === 'list') {
                 const list = wrapper.querySelector('[data-editor-list]');
                 block.style = list?.tagName === 'OL' ? 'numbered' : 'bullet';
-                block.items = Array.from(list?.querySelectorAll(':scope > li') ?? []).map((item) => {
-                    if (!item.dataset.listItemId) item.dataset.listItemId = newId();
-                    return { id: item.dataset.listItemId, runs: readRuns(item) };
+                block.items = Array.from(list?.querySelectorAll(':scope > li') ?? []).flatMap((item) => {
+                    const runs = readRuns(item.querySelector(':scope > [data-list-item-text]'));
+                    if (!runs.some((run) => run.text.trim() !== '')) return [];
+                    if (!item.dataset.listItemId || usedIds.has(item.dataset.listItemId)) item.dataset.listItemId = newId();
+                    usedIds.add(item.dataset.listItemId);
+                    return [{ id: item.dataset.listItemId, runs }];
                 });
+                if (block.items.length === 0) return;
             } else if (block.type === 'image') {
                 block.media_id = Number(wrapper.dataset.mediaId || 0);
                 block.caption = wrapper.querySelector('[data-editor-caption]')?.textContent.trim() ?? '';
@@ -359,7 +456,8 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     const syncFields = () => {
         titleField.value = title.textContent.replace(/\s+/g, ' ').trim();
         if (documentField) documentField.value = JSON.stringify(readDocument());
-        if (contentField) contentField.value = body.innerHTML;
+        if (contentField) contentField.value = legacyContentHtml();
+        syncListItemEditing();
         const introduction = body.querySelector('[data-block-type="introduction"] [data-editor-text]');
         const introductionProxy = form.querySelector('[data-introduction-required-proxy]');
         if (introductionProxy) introductionProxy.value = introduction?.textContent.trim() ? 'present' : '';
@@ -401,9 +499,12 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             list.dataset.editorList = '';
             const item = document.createElement('li');
             item.dataset.listItemId = newId();
-            item.dataset.placeholder = 'Skriv en punkt…';
-            item.contentEditable = 'true';
-            item.spellcheck = true;
+            const text = document.createElement('span');
+            text.dataset.listItemText = '';
+            text.dataset.placeholder = 'Skriv en punkt…';
+            text.contentEditable = 'true';
+            text.spellcheck = true;
+            item.append(text);
             list.append(item);
             wrapper.append(list);
         } else if (type === 'image') {
@@ -691,6 +792,96 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             return;
         }
 
+        if (editable.matches('[data-list-item-text]') && ['Enter', 'Backspace'].includes(event.key)) {
+            const selection = window.getSelection();
+            const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+            const item = editable.closest('li');
+            const list = item?.parentElement;
+            const listContainer = item?.closest('[data-legacy-list-wrapper]')
+                ?? item?.closest('[data-editor-block][data-block-type="list"]');
+            if (!range || !item || !list || !['UL', 'OL'].includes(list.tagName) || !listContainer) return;
+
+            const beforeCaret = range.cloneRange();
+            beforeCaret.selectNodeContents(editable);
+            beforeCaret.setEnd(range.startContainer, range.startOffset);
+            const atStart = beforeCaret.toString() === '';
+            const empty = editable.textContent.trim() === '';
+            const items = Array.from(list.querySelectorAll(':scope > li'));
+            const index = items.indexOf(item);
+            const previousItem = items[index - 1];
+            const nextItem = items[index + 1];
+
+            if (event.key === 'Backspace' && range.collapsed && atStart) {
+                event.preventDefault();
+                if (empty) {
+                    item.remove();
+                    const remainingItems = Array.from(list.querySelectorAll(':scope > li'));
+                    if (remainingItems.length > 0) {
+                        const target = previousItem ?? nextItem ?? remainingItems[0];
+                        focusAtEnd(target.querySelector(':scope > [data-list-item-text]'));
+                    } else {
+                        const paragraph = legacyMode ? document.createElement('p') : makeWrapper('paragraph');
+                        if (legacyMode) {
+                            paragraph.contentEditable = 'true';
+                            paragraph.dataset.placeholder = 'Skriv ett stycke…';
+                        }
+                        listContainer.replaceWith(paragraph);
+                        focusAtEnd(paragraph.querySelector?.('[data-editor-text]') ?? paragraph);
+                    }
+                } else if (previousItem) {
+                    const previousText = previousItem.querySelector(':scope > [data-list-item-text]');
+                    while (editable.firstChild) previousText.append(editable.firstChild);
+                    item.remove();
+                    focusAtEnd(previousText);
+                }
+                setDirty();
+                syncFields();
+                updateBlockControls();
+                return;
+            }
+
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                if (empty && range.collapsed) {
+                    item.remove();
+                    const paragraph = legacyMode ? document.createElement('p') : makeWrapper('paragraph');
+                    if (legacyMode) {
+                        paragraph.contentEditable = 'true';
+                        paragraph.dataset.placeholder = 'Skriv ett stycke…';
+                    }
+                    if (list.querySelector(':scope > li')) listContainer.after(paragraph);
+                    else listContainer.replaceWith(paragraph);
+                    focusAtEnd(paragraph.querySelector?.('[data-editor-text]') ?? paragraph);
+                    setDirty();
+                    syncFields();
+                    updateBlockControls();
+                    return;
+                }
+
+                range.deleteContents();
+                range.collapse(true);
+                const remainderRange = range.cloneRange();
+                remainderRange.setEnd(editable, editable.childNodes.length);
+                const remainder = remainderRange.extractContents();
+                const newItem = document.createElement('li');
+                if (item.dataset.listItemId) newItem.dataset.listItemId = newId();
+                const newText = document.createElement('span');
+                newText.dataset.listItemText = '';
+                newText.dataset.placeholder = 'Skriv en punkt…';
+                newText.contentEditable = 'true';
+                newText.spellcheck = true;
+                newText.append(remainder);
+                newItem.append(newText);
+                item.after(newItem);
+                syncListItemEditing();
+                setDirty();
+                syncFields();
+                focusAtEnd(newText);
+                updateBlockControls();
+                return;
+            }
+        }
+
         if (event.key === 'Backspace' && wrapper && editable.matches('[data-editor-text]')) {
             const selection = window.getSelection();
             const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
@@ -718,6 +909,14 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
 
     form.addEventListener('click', (event) => {
         const target = event.target instanceof Element ? event.target : null;
+        const removeLegacyList = target?.closest('[data-legacy-list-remove]');
+        if (removeLegacyList && body.contains(removeLegacyList)) {
+            event.preventDefault();
+            removeLegacyList.closest('[data-legacy-list-wrapper]')?.remove();
+            setDirty();
+            syncFields();
+            return;
+        }
         const control = target?.closest('[data-block-move], [data-block-remove]');
         if (control && body.contains(control)) {
             event.preventDefault();
@@ -785,16 +984,19 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             if (legacyMode) {
                 const tag = requested === 'paragraph' ? 'p' : requested === 'bullet' ? 'ul' : requested === 'numbered' ? 'ol' : requested;
                 const block = document.createElement(tag);
-                if (tag === 'ul' || tag === 'ol') block.innerHTML = '<li></li>';
+                if (tag === 'ul' || tag === 'ol') block.innerHTML = '<li><span data-list-item-text data-placeholder="Skriv en punkt…" contenteditable="true" spellcheck="true"></span></li>';
                 body.append(block);
-                const editable = block.matches('ul,ol') ? block.querySelector('li') : block;
+                installLegacyListControls();
+                syncListItemEditing();
+                const editable = block.matches('ul,ol') ? block.querySelector('[data-list-item-text]') : block;
                 editable.contentEditable = 'true';
                 editable.focus();
             } else {
                 const type = ['bullet', 'numbered'].includes(requested) ? 'list' : requested === 'paragraph' ? 'paragraph' : 'heading';
                 const wrapper = makeWrapper(type, type === 'heading' ? Number(requested.slice(1)) : requested);
                 insertAfterFocus(wrapper);
-                const editable = wrapper.querySelector('[data-editor-text], li');
+                const editable = wrapper.querySelector('[data-editor-text], [data-list-item-text]');
+                syncListItemEditing();
                 editable?.focus();
             }
             setDirty();
@@ -845,12 +1047,14 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     });
 
     if (legacyMode) {
-        body.querySelectorAll('p, h2, h3, li').forEach((block) => { block.contentEditable = 'true'; block.spellcheck = true; });
+        installLegacyListControls();
+        body.querySelectorAll('p, h2, h3').forEach((block) => { block.contentEditable = 'true'; block.spellcheck = true; });
     }
     body.querySelectorAll('[data-editor-block]').forEach((wrapper) => {
         const listItems = wrapper.querySelectorAll('li');
         listItems.forEach((item) => { if (!item.dataset.listItemId) item.dataset.listItemId = newId(); });
     });
+    syncListItemEditing();
     updateBlockControls();
     syncFields();
 });

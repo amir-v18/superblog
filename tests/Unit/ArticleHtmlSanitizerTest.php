@@ -2,8 +2,10 @@
 
 namespace Tests\Unit;
 
+use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleHtmlSanitizer;
+use App\Support\LegacyArticleDocumentConverter;
 use PHPUnit\Framework\TestCase;
 
 class ArticleHtmlSanitizerTest extends TestCase
@@ -89,6 +91,22 @@ class ArticleHtmlSanitizerTest extends TestCase
         $sanitizer = new ArticleHtmlSanitizer;
 
         $this->assertSame('<p>Introduction.</p>', $sanitizer->sanitize('<h1>Not a body heading</h1><p>Introduction.</p>'));
+    }
+
+    public function test_html_comments_are_removed_without_losing_visible_legacy_article_text(): void
+    {
+        $sanitizer = new ArticleHtmlSanitizer;
+        $converter = new LegacyArticleDocumentConverter($sanitizer, new ArticleContentDocument);
+        $legacy = '<p>Visible before.</p><!-- /* legacy note */ --><p>Visible after.</p>';
+
+        $safe = $sanitizer->sanitize($legacy);
+        $document = $converter->convert($legacy);
+
+        $this->assertSame('<p>Visible before.</p><p>Visible after.</p>', $safe);
+        $this->assertNotNull($document);
+        $text = collect($document['blocks'])->flatMap(fn (array $block): array => $block['runs'])->pluck('text')->implode(' ');
+        $this->assertSame('Visible before. Visible after.', $text);
+        $this->assertStringNotContainsString('legacy note', $safe);
     }
 
     public function test_it_extracts_only_sanitized_first_paragraph_content(): void
