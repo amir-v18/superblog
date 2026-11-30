@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AnthropicArticleRewriteProvider;
 use App\Services\GeminiArticleRewriteProvider;
 use App\Services\OpenAiArticleRewriteProvider;
+use App\Support\ArticleRewriteTimeoutConfiguration;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -35,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->app->make(ArticleRewriteTimeoutConfiguration::class)->validate();
+
         Gate::define('access-admin', fn (User $user): bool => $user->canAccessAdmin());
         Gate::define('manage-staff', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
 

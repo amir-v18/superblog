@@ -19,11 +19,13 @@ class RewriteRssArticle implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public const TIMEOUT_SECONDS = 75;
+
     public int $tries = 3;
 
     public array $backoff = [60, 300];
 
-    public int $timeout = 75;
+    public int $timeout = self::TIMEOUT_SECONDS;
 
     public function __construct(
         public readonly int $articleId,
