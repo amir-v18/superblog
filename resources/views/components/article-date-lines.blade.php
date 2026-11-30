@@ -1,6 +1,6 @@
 @props(['article'])
 
-@php($author = $article->source_type === 'rss' ? ($article->rssItem?->author ?: 'Redaktionen') : ($article->author_name ?: 'Redaktionen'))
+@php($author = $article->author_name ?: ($article->rssItem?->author ?: 'Redaktionen'))
 @php($contentModifiedAt = $article->content_modified_at)
 @php($hasContentModification = $contentModifiedAt && $contentModifiedAt->greaterThan($article->created_at))
 

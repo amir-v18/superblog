@@ -8,11 +8,12 @@ use App\Models\Template;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class PublicSuperblogTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     public function test_published_superblog_homepage_renders_public_articles_and_sidebar(): void
     {
@@ -62,6 +63,7 @@ class PublicSuperblogTest extends TestCase
             'created_at' => $createdAt,
             'content_modified_at' => $createdAt->copy()->addDay(),
         ])->save();
+        $manual = $this->snapshotPublishedArticle($manual);
         $legacyManual = $this->makeArticle($superblog, 'Legacy manual story', 'manual', 'published', true, now()->subMinute());
 
         $source = $superblog->rssSources()->create([
@@ -76,14 +78,20 @@ class PublicSuperblogTest extends TestCase
             'content' => 'Original feed content.',
         ]);
         $rss = $this->makeArticle($superblog, 'RSS byline story', 'rss', 'published', true, now()->subSeconds(30));
-        $rss->update(['rss_item_id' => $item->getKey()]);
+        $rss->update([
+            'rss_item_id' => $item->getKey(),
+            'author_name' => 'AI Editor Example',
+            'ai_status' => 'ready',
+        ]);
+        $rss = $this->snapshotPublishedArticle($rss);
 
         foreach (['template-modern', 'template-classic'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $html = $this->get(route('public.superblogs.show', $superblog))
                 ->assertOk()
                 ->assertSee('Editor Example')
-                ->assertSee('Feed Writer')
+                ->assertSee('AI Editor Example')
+                ->assertDontSee('Feed Writer')
                 ->assertSee('Redaktionen')
                 ->assertSee('Skapad:')
                 ->assertSee('Senast ändrad:')
@@ -109,6 +117,7 @@ class PublicSuperblogTest extends TestCase
             'mime_type' => 'image/jpeg',
             'alt_text' => 'A bright summer field',
         ]);
+        $article = $this->snapshotPublishedArticle($article);
         $imageUrl = route('public.superblogs.articles.image', [$superblog, $article]);
 
         $this->get(route('public.superblogs.show', $superblog))
@@ -311,7 +320,7 @@ class PublicSuperblogTest extends TestCase
         $number++;
         $slug = 'article-'.$number;
 
-        return $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => $slug,
             'content' => "Content for {$title}",
@@ -320,5 +329,7 @@ class PublicSuperblogTest extends TestCase
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+
+        return $this->snapshotPublishedArticle($article);
     }
 }

@@ -183,6 +183,15 @@
     @apply text-primary underline underline-offset-4;
 }
 
+@keyframes ai-status-indeterminate {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(260%); }
+}
+
+.ai-status-indeterminate-bar {
+    animation: ai-status-indeterminate 1.35s ease-in-out infinite;
+}
+
 .article-editor-tool {
     @apply rounded-lg border border-studio-line bg-studio-panel px-3 py-2 text-sm font-medium text-studio-ink hover:bg-studio-line-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand disabled:cursor-not-allowed disabled:opacity-45;
 }

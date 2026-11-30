@@ -7,6 +7,7 @@ use App\Models\Superblog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\Concerns\CreatesSuperblogs;
 use Tests\TestCase;
 
@@ -16,7 +17,7 @@ use Tests\TestCase;
  */
 class ClassicFrontPageTest extends TestCase
 {
-    use CreatesSuperblogs, RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
     /** Sample texts from the design that must never reach a real page. */
     private const DESIGN_SAMPLES = ['5 kronor', 'Vädret', 'Pris', 'Årg.', 'Grundad', 'Prenumerera', 'Annons', 'Små annonser', 'Allmän Tidning', 'Budbäraren', 'Fortsättning', 'vår medarbetare'];
@@ -228,7 +229,7 @@ class ClassicFrontPageTest extends TestCase
 
     private function makeArticle(Superblog $superblog, string $title, ?Carbon $publishedAt, string $status = 'published', bool $selected = true, string $source = 'manual'): Article
     {
-        return $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => str($title)->slug(),
             'content' => "<p>{$title} content.</p>",
@@ -238,6 +239,8 @@ class ClassicFrontPageTest extends TestCase
             'published_at' => $publishedAt,
             'created_at' => $publishedAt ?? now(),
         ]);
+
+        return $this->snapshotPublishedArticle($article);
     }
 
     private function preview(User $admin, Superblog $superblog): string

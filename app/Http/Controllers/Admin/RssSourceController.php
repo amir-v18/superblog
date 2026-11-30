@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\SaveRssSourceRequest;
 use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
+use App\Services\ArticleRewriteDispatcher;
 use App\Services\RssFeedFetcher;
 use App\Support\RssFeedFetchException;
 use Illuminate\Http\RedirectResponse;
@@ -92,13 +93,16 @@ class RssSourceController extends Controller
             ->with('status', 'RSS source deleted. Its items were removed; any associated articles were kept.');
     }
 
-    public function fetch(Request $request, Superblog $superblog, RssSource $rssSource, RssFeedFetcher $fetcher): RedirectResponse
+    public function fetch(Request $request, Superblog $superblog, RssSource $rssSource, RssFeedFetcher $fetcher, ArticleRewriteDispatcher $rewriteDispatcher): RedirectResponse
     {
         Gate::authorize('update', $superblog);
         $rssSource = $this->sourceForSuperblog($superblog, $rssSource);
+        $quantity = (int) ($request->validate([
+            'quantity' => ['sometimes', 'required', 'integer', 'min:1', 'max:500'],
+        ])['quantity'] ?? 5);
 
         try {
-            $imported = $fetcher->fetch($rssSource);
+            $imported = $fetcher->fetch($rssSource, $rewriteDispatcher, $quantity);
         } catch (RssFeedFetchException $exception) {
             return $this->redirectAfterAction($request, $superblog)
                 ->with('error', $exception->getMessage());

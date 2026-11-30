@@ -68,16 +68,17 @@ Each template supplies both its homepage and article-page view. Public article p
 
 Articles are the final content shown on a Superblog. They may be RSS-derived or manual. Article selection for the website and actual article publication status are separate values:
 
-* `is_selected_for_publication` controls whether the article is included in the website content.
-* `status` (`draft` or `published`) records whether that article has actually been published.
+* `is_selected_for_publication` is the desired inclusion choice saved in Innehåll.
+* `status` (`draft` or `published`) records whether the article is currently published.
+* `published_slug` and `published_snapshot` hold the exact article version and URL currently served publicly. Selection and content edits are pending until a person applies them through a publication action.
 
-Saving selection on a live Superblog synchronizes the current page's selected articles with article publication. On an offline Superblog, saving changes selection only. Taking a whole Superblog offline changes the Superblog status only; it does not withdraw articles or alter their dates.
+Saving selection never publishes or withdraws articles. “Spara och publicera” in Innehåll saves the current selection and opens Publicera. Taking a whole Superblog offline changes the Superblog status only; it does not change article statuses, snapshots, or dates.
 
-Public content includes only articles that are selected, published, and have a valid publication timestamp, and only when their Superblog is published. The public timeline is one combined chronological feed, newest first, for manual and RSS articles. The “Mest lästa artiklar just nu” sidebar is a chronological list of selected, published manual articles only. It is not a popularity ranking.
+Public content includes articles with a published snapshot, published status, and valid first-publication timestamp, and only when their Superblog is published. The public timeline is one combined chronological feed, newest first, for manual and RSS articles. The “Mest lästa artiklar just nu” sidebar is a chronological list of published manual articles only. It is not a popularity ranking.
 
-Manual articles have one optional image and are always published by an explicit editor action. RSS-derived articles may be transformed and receive a generated image. If Auto publish is disabled, a newly AI-processed article starts as an unchecked draft until an editor reviews it. Auto publish applies only to RSS-derived AI output, never to manual articles.
+Manual articles have one optional image and are always published by an explicit editor action. Newly fetched RSS articles are rewritten by a background job, but AI always creates or updates a draft only. A successful rewrite becomes `ready` and selected; queued, processing, or failed articles remain unchecked and cannot be published. A person must apply every publication change.
 
-New manual articles and non-AI RSS drafts use the existing checked-by-default selection behavior. The AI pipeline is the exception when Auto publish is off: its drafts start unchecked.
+New manual articles retain their existing default selection behavior. Newly fetched RSS articles start unchecked while rewriting; only a successful rewrite selects them.
 
 The legacy `is_locked` article flag must not hide or truncate public content while reader authentication/paywalls are deferred. It may remain as a legacy field until a safe schema review, but the public page must not offer the admin/staff login as a reader login.
 
@@ -91,19 +92,19 @@ The editor should feel like a document editor, not Markdown or a full-featured r
 
 Only the current article version is stored. For RSS articles, the original first-seen RSS item remains available separately; there is no general article revision-history system in V1.
 
-Status: the inline visual editor, structured `blocks_v1` creation/editing, separate backlink editing, safe legacy conversion/fallback, structured public rendering, and one-image article media workflow are implemented. New manual articles use `blocks_v1`. Existing RSS-created and legacy articles remain `legacy_html` until a supported edit converts them; unsupported legacy structure remains safely editable in legacy mode. No bulk conversion or AI/image-generation workflow is implemented.
+Status: the inline visual editor, structured `blocks_v1` creation/editing, separate backlink editing, safe legacy conversion/fallback, structured public rendering, and one-image article media workflow are implemented. New manual articles use `blocks_v1`. Existing RSS-created and legacy articles remain `legacy_html` until a supported edit converts them; unsupported legacy structure remains safely editable in legacy mode. New RSS articles use the AI rewrite workflow below; image generation and bulk legacy conversion are not implemented.
 
 ### RSS and AI processing
 
-Scheduled RSS fetching is configurable by an admin from the admin UI. The interval has safe presets and a custom value constrained to 15 minutes through 24 hours. The daily article cap is per RSS source and resets on the Europe/Stockholm calendar day. If a feed has more eligible new items than its cap, newest eligible items use the available slots; items beyond the cap are skipped rather than queued as a backlog.
+The current RSS fetch action is manual and lets an editor choose how many new items to import for that request (default 5, allowed 1–500). Existing feed items are skipped and do not consume the requested quantity. Scheduled fetching, its configurable interval, and per-source daily caps remain planned. The intended interval has safe presets and a custom value constrained to 15 minutes through 24 hours. The intended daily cap resets on the Europe/Stockholm calendar day, selects newest eligible items first, and skips over-cap items rather than accumulating a backlog.
 
-RSS fetching and AI/image work use Laravel background jobs so external requests do not block admin requests and failures can be retried. The existing database queue is the simplest initial queue backend. A scheduled task dispatches feed work at the configured interval. The item cap is applied per source even when the scheduler runs multiple times in a day.
+When a fetch discovers a new RSS item, it saves the immutable source snapshot and creates one unchecked RSS Article, then queues rewriting after the transaction commits. Re-fetching skips existing articles and never resets their selection or queues duplicate rewrites. The database queue is configured by default. DDEV supervises a local queue worker in the web container; production queue workers remain the responsibility of the deployment environment. Manual articles are never queued for AI.
 
-The Superblog-wide Auto publish setting controls only RSS-derived AI articles. Admins and assigned editors may change this setting. Other Superblog settings, appearance, and RSS source management remain unavailable to editors. With Auto publish off, AI output is an unchecked draft for human review. With it on, the article is published only after rewriting, image generation, and required validation all succeed. If processing or validation fails, the item remains a draft and creates a warning; one failed item does not publish partial output.
+The provider is selected by `ARTICLE_REWRITE_PROVIDER` (`openai`, `anthropic`, or `gemini`). Each adapter implements `ArticleRewriteProvider` and translates the same shared prompt/schema to its provider API; `ArticleRewriteService`, the queue job, output validation, and document format remain provider-neutral. Provider credentials, models, and timeouts are configured separately with `OPENAI_API_KEY` / `OPENAI_ARTICLE_MODEL` / `OPENAI_ARTICLE_TIMEOUT`, `ANTHROPIC_API_KEY` / `ANTHROPIC_ARTICLE_MODEL` / `ANTHROPIC_ARTICLE_TIMEOUT`, and `GEMINI_API_KEY` / `GEMINI_ARTICLE_MODEL` / `GEMINI_ARTICLE_TIMEOUT`. Keep credentials in ignored local environment files or deployment secrets, never source control. Switch providers by changing only `ARTICLE_REWRITE_PROVIDER` after configuring that provider's credentials and model. Restart long-running queue workers after configuration changes so they load the new provider settings. Add a future provider by implementing `ArticleRewriteProvider` and registering it in `AppServiceProvider`; do not change the rewrite workflow or shared prompt/document contract.
 
-The daily cap must not silently turn into a backlog across repeated scheduled fetches. During implementation, persist enough identity/state to ensure over-cap items are not accidentally processed as though the cap had never been reached. The provider for text rewriting and image generation remains open; do not add real credentials to source control.
+`ai_status` is `not_required`, `queued`, `processing`, `ready`, or `failed`. Only newly created RSS-derived articles enter the queue. Successful output is validated and stored as `blocks_v1`, then marked ready and checked. Failures leave the original RSS snapshot unchanged and the article unchecked; a safe error appears in Innehåll and an authorized editor can retry failed work. Jobs use a per-article token, row locks, and a content fingerprint so stale work cannot overwrite concurrent editor changes. Jobs never publish. Publication rejects RSS articles unless their status is `ready` or legacy-compatible `not_required`.
 
-Status: automatic scheduling, quotas, AI/image jobs, and Auto publish are planned. Manual RSS fetching and the database queue infrastructure already exist.
+Status: manual RSS fetching with a per-request item limit, new-item rewriting through OpenAI Responses, Anthropic Messages, or Gemini generateContent adapters, shared output normalization, retry state, and human-controlled publication are implemented. The Innehåll list shows `Publicerad` in preference to the AI-ready label for published articles. Provider tests use mocked HTTP responses; no live API call or credential was used in verification. Scheduling, quotas, image generation, persistent warning records, and AI-driven publishing are not implemented.
 
 ### SEO and publication dates
 
@@ -111,7 +112,7 @@ SEO is a platform responsibility. Laravel must enforce required SEO/content vali
 
 The platform should provide a canonical URL, one H1, a logical heading hierarchy, semantic HTML, appropriate image alt text, structured data, Open Graph metadata, robots directives, sitemap, and `robots.txt` as applicable. Article title is the page H1. A meta description is derived automatically from the first paragraph. Brand/product/service links are useful optional content, not universal publication requirements.
 
-`published_at` means the first-publication date. Withdrawal and republishing do not clear or replace it. A separate reader-facing `content_modified_at` timestamp changes only when public-visible article content changes (title, body/formatting, or image). Publishing, republishing, selection changes, and taking a whole Superblog offline do not update it. Future changes to public-facing ArticleLink records must also update it. Do not use the generic technical `updated_at` as this value if selection or internal status changes can touch it. Expose the first publication date as `datePublished` and the content-modified date as `dateModified` in appropriate HTML/structured data.
+`published_at` means the first-publication date. Withdrawal and republishing do not clear or replace it. A separate reader-facing `content_modified_at` timestamp changes only when a changed public version is applied (title, body/formatting, image, or public-facing links). First publication, unchanged republishing, selection changes, and taking a whole Superblog offline do not update it. Future changes to public-facing ArticleLink records must also update it. Do not use the generic technical `updated_at` as this value if selection or internal status changes can touch it. Expose the first publication date as `datePublished` and the content-modified date as `dateModified` in appropriate HTML/structured data.
 
 Status: automatic SEO metadata and separate first-publication/content-modified date behavior are implemented in part. Required publication validation remains planned.
 
@@ -126,9 +127,8 @@ Editors may:
 * Create, edit, publish, and delete articles in assigned Superblogs.
 * Remove a departing customer's backlinks.
 * See warnings and inform an admin, who resolves them.
-* Change the assigned Superblog's Auto publish setting (the explicit exception for this workflow).
 
-Editors may not manage staff, templates, RSS sources, Superblog Grund settings, or appearance. The last permission follows the product decision to keep editor permissions limited to the documented list, with only the Auto publish exception above.
+Editors may not manage staff, templates, RSS sources, Superblog Grund settings, or appearance.
 
 Admins manage the central application, staff approval/assignments, templates, RSS settings, site settings, and the global fetch interval. Approval applies to admins as well; pending and rejected accounts cannot use admin functionality. Admins share these privileges rather than forming a hierarchy among themselves.
 
@@ -176,7 +176,7 @@ An RSS item belongs to one source and stores its original identifiers, title, UR
 
 ### Articles
 
-An article belongs to one Superblog and has at most one RSS item (nullable for manual articles). A unique database constraint on `rss_item_id` protects the one-article-per-RSS-item rule while allowing multiple nulls for manual articles. Article data includes title, optional `author_name` byline, per-Superblog unique slug, content and its `content_format` (`legacy_html` or `blocks_v1`), source type (`rss` or `manual`), status (`draft` or `published`), selection flag, first publication timestamp, reader-facing content-modified timestamp, and timestamps. New manual articles default the editable byline to the signed-in account name; public RSS article pages without a custom byline use the original feed author. On homepage cards and in the admin preview, RSS bylines use the RSS item author, while manual bylines use `author_name` or “Redaktionen”. The byline appears above “Skapad” and, when applicable, “Senast ändrad”. The byline is metadata, not a content block, and changing it does not change `content_modified_at`.
+An article belongs to one Superblog and has at most one RSS item (nullable for manual articles). A unique database constraint on `rss_item_id` protects the one-article-per-RSS-item rule while allowing multiple nulls for manual articles. Article data includes title, optional `author_name` byline, a per-Superblog unique working slug, `published_slug`, `published_snapshot`, content and its `content_format` (`legacy_html` or `blocks_v1`), source type (`rss` or `manual`), status (`draft` or `published`), selection flag, AI processing state, first publication timestamp, reader-facing content-modified timestamp, and timestamps. The AI state fields are `ai_status`, `ai_error`, `ai_attempts`, `ai_job_token`, and `ai_processing_started_at`; existing/manual articles default to `not_required`. New manual articles default the editable byline to the signed-in account name. Public pages and homepage cards prefer the saved `author_name`; if it is empty, RSS articles use the original feed author, and “Redaktionen” is the final fallback. The byline appears above “Skapad” and, when applicable, “Senast ändrad”. The byline is metadata, not a content block, and changing it does not change `content_modified_at`.
 
 ### Article links and media
 
@@ -222,22 +222,22 @@ Deleting an article preserves its RSS item and source. Deleting an RSS item or i
 ### Automated RSS content
 
 ```text
-Scheduled fetch at configured interval
+Manual fetch action (scheduled fetching is future work)
     ↓
-Fetch source (respect per-source daily cap; newest eligible items first)
+Fetch source and deduplicate items
     ↓
-Deduplicate and preserve immutable RSS Item snapshot
+Preserve immutable RSS Item snapshot
     ↓
-Queue AI rewrite and image generation
+Create one unchecked draft and queue AI rewrite after commit
     ↓
-Validate source grounding, content, SEO, and image metadata
-    ├── failure → draft + persistent warning
-    └── success →
-          ├── Auto publish on → selected and published
-          └── Auto publish off → unchecked draft for editor review
+Rewrite with the configured provider and validate blocks_v1
+    ├── failure → failed, unchecked draft; show safe error and allow retry
+    └── success → ready, checked draft for editor review
+          ↓
+Human applies publication changes
 ```
 
-AI cannot invent unrelated articles, source facts, or citations. Preserve original feed content even when a rewrite or image is generated. Manual publication remains available to authorized editors after review.
+AI cannot invent unrelated articles, source facts, or citations. The prompt and output schema reduce this risk but cannot guarantee factual accuracy; an editor must review each rewrite. Preserve original feed content even when a rewrite is generated. AI never publishes.
 
 ### Manual content
 
@@ -255,17 +255,19 @@ Required SEO/content validation
 
 ### Publishing
 
-Selection controls inclusion; status controls publication. A live Superblog exposes only selected, published articles with a valid first-publication date. Publishing a Superblog publishes eligible selected articles and sets the Superblog live. Unpublishing the Superblog takes the whole site offline without changing article statuses or publication dates. Withdrawing and republishing an article preserve its first-publication date and do not by themselves update `content_modified_at`.
+Selection controls desired inclusion; status and the published snapshot control what is live. “Spara och publicera” in Innehåll saves only the selection and opens Publicera. Publicera shows selected drafts to publish, changed published articles to update, selected published articles to withdraw, and (for admins only) a draft Superblog to bring online. “Publicera ändringar” applies the pending changes in one transaction and is disabled when none exist. Queued, processing, or failed RSS articles cannot be published. Individual article publishing is available to admins and assigned editors and uses the same snapshot mechanism. Editors cannot publish or unpublish the whole Superblog; admins can. Taking the Superblog offline changes only its site status and does not alter article statuses, snapshots, or publication dates.
+
+Every publication path saves the public-facing fields and `published_slug` to the same `published_snapshot`. Working edits remain private until an explicit publication action. `published_at` is set only on first publication and preserved through withdrawal and republication. `content_modified_at` changes only when a newly published snapshot changes reader-visible content; editing a draft, changing selection, changing site status, or republishing unchanged content does not update it. Old image files referenced by the prior snapshot remain available until the replacement snapshot commits, then are removed only if no article or snapshot still references them.
 
 ## 7. Public rendering and URLs
 
-The public request host resolves the Superblog by its exact current configured domain. The homepage is at `/`; an article is at `/articles/{article-slug}`. The public controller verifies that the Superblog is published and scopes article lookup to it. An article from another Superblog, an unselected article, a draft, or an article without a first-publication date returns 404.
+The public request host resolves the Superblog by its exact current configured domain. The homepage is at `/`; an article is at `/articles/{article-slug}`. The public controller verifies that the Superblog is published and scopes article lookup to it. An article from another Superblog, a draft/withdrawn article, or an article without a first-publication date and published snapshot returns 404. An Innehåll selection edit alone does not change the live version; withdrawal takes effect when pending publication changes are applied.
 
 Admin preview uses the same template views/content rules, but may render selected drafts for an offline Superblog. Preview routes stay authenticated and authorized and are never exposed as public routes. The homepage shows the combined chronological timeline, fills template positions first, and continues with all remaining eligible articles. The manual-only “Mest lästa artiklar just nu” sidebar remains separate from that timeline.
 
 ## 8. Duplicate protection and source audit
 
-RSS ingestion deduplicates within a source using stable feed identifiers such as GUID, external ID, source URL, and content hash. The database unique key on `articles.rss_item_id` is the final guard against duplicate Article creation. Repeated fetches must not overwrite the RSS source snapshot, AI content, or article publication selection.
+RSS ingestion deduplicates within a source using stable feed identifiers such as GUID, external ID, source URL, and content hash. The database unique key on `articles.rss_item_id` is the final guard against duplicate Article creation. Repeated fetches must not overwrite the RSS source snapshot, AI content, or article publication selection, and must not queue a rewrite for an existing article.
 
 Different sources may describe the same underlying story. Cross-source similarity detection belongs in content processing and should not complicate the initial database model without a demonstrated need.
 
@@ -292,7 +294,7 @@ Do not add or run unnecessary tests. Use focused existing tests and lightweight 
 
 ## 11. Implementation status snapshot
 
-This snapshot is based on source inspection and verification on 19 November 2026. It records implementation gaps relative to the agreed target; it does not invalidate intentionally planned or open blueprint sections.
+This snapshot is based on source inspection and verification on 26 November 2026. It records implementation gaps relative to the agreed target; it does not invalidate intentionally planned or open blueprint sections.
 
 * Current public Superblog routes use `/superblogs/{slug}`; host/domain dispatch and central-host-only admin routing are not implemented.
 * Current Superblog schema still has a slug and nullable domain.
@@ -301,18 +303,21 @@ This snapshot is based on source inspection and verification on 19 November 2026
 * Approved editors now require an explicit Superblog assignment; the legacy `has_all_superblogs_access` flag no longer grants access. Editors can manage articles and use the assigned blog's preview. Their sidebar contains only Översikt, where all assigned Superblogs are listed regardless of publication status; editor builder steps are numbered 1–3, while the admin sidebar and six-step numbering remain unchanged. Grund, appearance, RSS source changes, and whole-Superblog publish/unpublish are admin-only. The legacy flag remains in the schema until its existing values have been reviewed; saving explicit assignments clears it for that account.
 * Multiple-admin provisioning is implemented through the interactive create command and explicit promotion command. Promotion locks only the target user row in a transaction; creating an account relies on the unique email constraint, so there is no global one-admin lock. Google identity mapping uses `--admin-account` to confirm an already-approved admin and never grants admin status.
 * Staff Management now lets approved admins promote approved editors and demote other admins. Role changes preserve the user row, Google identity, approval status, and Superblog assignments; self-demotion and removing the final admin are blocked. The existing staff-update endpoint rechecks access and target state transactionally and locks admin rows in stable order for role and approval actions. Feature tests use SQLite, with focused role tests also run against disposable MySQL 8.4; simultaneous multi-process contention was not directly exercised.
-* The inline editor stores validated versioned `blocks_v1` documents with stable block/list-item UUIDs, and public article pages render semantic HTML from them. Supported legacy HTML is converted safely when saved through the editor; unsupported legacy content stays in sanitized legacy mode rather than being silently discarded. RSS item snapshots remain separate and unchanged. One private article image can be uploaded, replaced, removed, captioned, and given descriptive or decorative alt text. Image references are checked against the article, public delivery rechecks publication visibility, and the database enforces at most one Media record per article. The editor uses the existing Blade/vanilla-JavaScript stack; no third-party editor engine was added. Bulk legacy conversion and AI processing remain unimplemented.
+* The inline editor stores validated versioned `blocks_v1` documents with stable block/list-item UUIDs, and public article pages render semantic HTML from them. Supported legacy HTML is converted safely when saved through the editor; unsupported legacy content stays in sanitized legacy mode rather than being silently discarded. RSS item snapshots remain separate and unchanged. One private article image can be uploaded, replaced, removed, captioned, and given descriptive or decorative alt text. Image references are checked against the article, public delivery rechecks publication visibility, and the database enforces at most one Media record per article. The editor uses the existing Blade/vanilla-JavaScript stack; no third-party editor engine was added.
+* The additive migration `2026_11_26_000001_add_published_article_snapshots` adds `published_slug` and `published_snapshot`; it backfills only articles that were published, selected, and had a first-publication time. Existing article fields, ArticleLinks, image metadata, RSS source details, URLs, and publication dates are copied without changing their source records. `2026_11_26_000002_add_article_ai_processing_state` adds retry-safe AI state; older/manual articles receive `not_required`. SQLite tests cover backfill and rollback protection. Both migrations ran successfully on a disposable MySQL 8.4 database with a synthetic previously published RSS article, backlink, and image metadata. A rollback attempt with snapshot data was refused and left the columns, rows, and migration records intact.
+* Public article rendering and the homepage now use the published snapshot and immutable `published_slug`. Article edits and selection changes stay private until explicitly published. Individual publication and batch publication use the same snapshot service. Batch publishing applies new articles, edits, withdrawals, and admin-only Superblog go-live together in a transaction. Editors can publish individual articles but cannot publish/unpublish a whole Superblog. Article content-modified time is updated only when publishing a changed public snapshot. Old snapshot images are retained until the replacement snapshot is published.
+* New RSS articles are queued for AI rewriting after their source item and draft Article are committed. Re-fetches do not create or queue duplicates. A successful rewrite stores validated `blocks_v1`, then marks the article ready and selected; failed, queued, and processing articles stay unchecked and cannot publish. Jobs use per-article tokens, locks, and a working fingerprint to avoid overwriting concurrent editor changes. The provider-neutral service is configured for the OpenAI Responses API; the test suite uses mocked output only, with no real API request or secret. Rewriting always produces drafts; only a human publication action makes content live. Provider adapter/configuration, workflow and publication behavior are covered by feature tests; manual browser and live-provider behavior were not verified.
 * Excerpt has been removed. Public meta description is derived from the first paragraph.
-* `published_at` is preserved as the first-publication date across withdrawal and republication. `content_modified_at` is set only when reader-visible title/body content on a published article is edited; publication, republication, selection-only changes, slug-only edits, and whole-Superblog unpublishing do not change it. Public article pages show “Skapad” from `created_at` and show “Senast ändrad” whenever `content_modified_at` is later than `created_at`, including when both dates fall on the same calendar day; structured data includes a known actual modification timestamp. Existing dates were not backfilled: existing `published_at` values remain as stored, and `content_modified_at` starts null for existing rows because historical modification times cannot be reliably inferred. Focused and full tests passed on SQLite; the additive migration was separately verified against an ephemeral MySQL 8.4 database.
+* `published_at` is preserved as the first-publication date across withdrawal and republication. `content_modified_at` is updated when a changed working version is applied to the public snapshot, not when the editor merely saves it; publication, republishing unchanged content, selection-only changes, slug-only edits, and whole-Superblog unpublishing do not change it. Public article pages show “Skapad” from `created_at` and show “Senast ändrad” whenever `content_modified_at` is later than `created_at`, including when both dates fall on the same calendar day; structured data includes a known actual modification timestamp. Existing dates were not backfilled: existing `published_at` values remain as stored, and `content_modified_at` starts null for existing rows because historical modification times cannot be reliably inferred.
 * The forward migration `2026_11_11_000001_preserve_articles_when_rss_items_are_deleted` changes `articles.rss_item_id` to `nullOnDelete()`. Deleting an RSS item or source detaches the article without removing its content, selection, status, publication date, or timeline record. The original migrations remain unchanged. SQLite and a disposable MySQL 8.4 database were used to verify the migration and preservation behavior.
-* RSS fetching is currently manual. Database queue infrastructure exists, but scheduled fetches, quotas, AI/image jobs, persistent warnings, and Auto publish do not.
+* RSS fetching is manual with a per-request limit of 1–500 new items (default 5). Database queue infrastructure and automatic text rewriting of newly fetched articles are implemented. DDEV starts and supervises the queue worker only for local development; production queue operation remains deployment-managed. Scheduled fetches, daily quotas, image generation, persistent warning records, and AI-driven publishing are not implemented. AI must never publish articles; human publication is always required.
 * Paywall rendering currently exists, but reader authentication/subscriptions do not. The agreed public behavior is full article access until reader access is designed.
 
 These notes should be refreshed when major workflow milestones ship. The target architecture and confirmed decisions remain authoritative until changed through review.
 
 ## 12. Open decisions and implementation details
 
-* AI text/image provider selection remains open.
+* OpenAI is the current text rewrite provider. Image-generation provider selection remains open.
 * Hosting provider and the actual central admin hostname remain open.
 * Define how items skipped because a feed reached its daily cap are recorded, so repeated scheduled runs do not accidentally create a backlog.
 * Confirm the default template choice when the template registry/default is next changed; keep the default code-controlled.

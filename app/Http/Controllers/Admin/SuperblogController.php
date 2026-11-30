@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\SaveSuperblogRequest;
 use App\Models\Article;
 use App\Models\Superblog;
 use App\Models\Template;
+use App\Support\ArticlePublicationPlan;
 use App\Support\SuperblogPublishingReadiness;
 use App\Support\Theme;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -53,7 +54,7 @@ class SuperblogController extends Controller
         return to_route('admin.superblogs.edit', $superblog)->with('status', 'Superblog created.');
     }
 
-    public function edit(Request $request, Superblog $superblog, SuperblogPublishingReadiness $publishingReadiness): View|RedirectResponse
+    public function edit(Request $request, Superblog $superblog, SuperblogPublishingReadiness $publishingReadiness, ArticlePublicationPlan $publicationPlan): View|RedirectResponse
     {
         Gate::authorize('view', $superblog);
         $canManageSettings = Gate::allows('update', $superblog);
@@ -65,8 +66,13 @@ class SuperblogController extends Controller
 
         $manualArticles = null;
         $rssArticles = null;
+        $hasActiveAiRewrites = false;
 
         if ($tab === 'innehall') {
+            $hasActiveAiRewrites = $superblog->articles()
+                ->where('source_type', 'rss')
+                ->whereIn('ai_status', ['queued', 'processing'])
+                ->exists();
             $manualArticles = $superblog->articles()
                 ->where('source_type', 'manual')
                 ->orderByDesc('updated_at')
@@ -94,15 +100,15 @@ class SuperblogController extends Controller
         }
         $publicationSummary = null;
         $publicationErrors = [];
+        $publicationCanSubmit = false;
 
         if ($tab === 'publicera') {
-            $articles = Article::query()->where('superblog_id', $superblog->getKey());
-            $publicationSummary = [
-                'selected' => (clone $articles)->where('is_selected_for_publication', true)->count(),
-                'to_publish' => (clone $articles)->where('is_selected_for_publication', true)->where('status', 'draft')->count(),
-                'to_withdraw' => (clone $articles)->where('is_selected_for_publication', false)->where('status', 'published')->count(),
-            ];
-            $publicationErrors = $canManageSettings ? $publishingReadiness->errorsFor($superblog) : [];
+            $publicationSummary = $publicationPlan->for($superblog, $canManageSettings);
+            $publicationSummary['selected_count'] = $publicationSummary['selected'];
+            $publicationErrors = $publicationSummary['publish_superblog'] ? $publishingReadiness->errorsFor($superblog) : [];
+            $publicationCanSubmit = $publicationSummary['has_pending']
+                && $publicationSummary['blocked']->isEmpty()
+                && $publicationErrors === [];
         }
 
         return view('admin.superblogs.edit', [
@@ -114,8 +120,10 @@ class SuperblogController extends Controller
             'publishedArticlesCount' => $superblog->articles()->where('status', 'published')->count(),
             'manualArticles' => $manualArticles,
             'rssArticles' => $rssArticles,
+            'hasActiveAiRewrites' => $hasActiveAiRewrites,
             'publicationSummary' => $publicationSummary,
             'publicationErrors' => $publicationErrors,
+            'publicationCanSubmit' => $publicationCanSubmit,
         ]);
     }
 

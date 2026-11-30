@@ -15,11 +15,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class ArticleEditorMediaTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     public function test_manual_article_can_upload_and_publicly_render_one_private_featured_image(): void
     {
@@ -46,6 +47,7 @@ class ArticleEditorMediaTest extends TestCase
         $this->assertSame((int) $article->image->getKey(), $imageBlock['media_id']);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertRedirect();
+        $article->refresh();
         $superblog->update(['status' => 'published']);
         $imageUrl = route('public.superblogs.articles.image', [$superblog, $article]);
         $this->get($imageUrl)->assertOk()->assertHeader('Content-Type', 'image/jpeg')->assertHeader('X-Content-Type-Options', 'nosniff');
@@ -80,6 +82,7 @@ class ArticleEditorMediaTest extends TestCase
         $this->assertSame('', $article->image->alt_text);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertRedirect();
+        $article->refresh();
         $superblog->update(['status' => 'published']);
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -114,6 +117,7 @@ class ArticleEditorMediaTest extends TestCase
             ['type' => 'brand', 'url' => 'https://customer.example.test', 'anchor_text' => 'Example brand'],
             ['type' => 'product', 'url' => $productUrl, 'anchor_text' => 'Example product'],
         ]);
+        $article = $this->snapshotPublishedArticle($article);
         $superblog->update(['status' => 'published']);
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
@@ -301,6 +305,55 @@ class ArticleEditorMediaTest extends TestCase
         $this->assertSame([], collect((new ArticleContentDocument)->readFrom($article->fresh())['blocks'])->where('type', 'image')->all());
     }
 
+    public function test_live_snapshot_image_is_kept_until_the_replacement_is_published(): void
+    {
+        Storage::fake('article_media');
+        [$admin, $superblog] = $this->makeSuperblog();
+        $superblog->update(['status' => 'published']);
+        $article = $this->makeArticle($superblog, 'Live image', [
+            'status' => 'published',
+            'is_selected_for_publication' => true,
+            'published_at' => now(),
+        ]);
+        $oldPath = 'articles/'.$article->getKey().'/live.jpg';
+        Storage::disk('article_media')->put($oldPath, 'old image bytes');
+        $media = $article->image()->create([
+            'path' => $oldPath,
+            'filename' => 'live.jpg',
+            'mime_type' => 'image/jpeg',
+            'alt_text' => 'Published image',
+        ]);
+        (new ArticleContentDocument)->storeOn($article, $this->documentArray('Introduction.', [[
+            'id' => (string) Str::uuid(), 'type' => 'image', 'media_id' => $media->getKey(), 'caption' => '',
+        ]]));
+        $article->content_format = ArticleContentFormat::BlocksV1;
+        $article->save();
+        $article = $this->snapshotPublishedArticle($article);
+
+        $this->actingAs($admin)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => $article->title,
+            'slug' => $article->slug,
+            'document' => json_encode($this->documentArray('Introduction.', [[
+                'id' => (string) Str::uuid(), 'type' => 'image', 'media_id' => $media->getKey(), 'caption' => '',
+            ]]), JSON_THROW_ON_ERROR),
+            'image' => UploadedFile::fake()->image('replacement.jpg'),
+            'image_alt_text' => 'Replacement image',
+        ])->assertRedirect();
+
+        $article->refresh()->load('image');
+        $replacementPath = $article->image->path;
+        $this->assertSame($oldPath, $article->published_snapshot['image']['path']);
+        Storage::disk('article_media')->assertExists($oldPath);
+        Storage::disk('article_media')->assertExists($replacementPath);
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))->assertRedirect();
+
+        $article->refresh();
+        $this->assertSame($replacementPath, $article->published_snapshot['image']['path']);
+        Storage::disk('article_media')->assertMissing($oldPath);
+        Storage::disk('article_media')->assertExists($replacementPath);
+    }
+
     public function test_only_the_article_owner_can_reference_media_and_admin_image_route_is_authorized(): void
     {
         Storage::fake('article_media');
@@ -344,12 +397,14 @@ class ArticleEditorMediaTest extends TestCase
             'alt_text' => 'Private image',
         ]);
         Storage::disk('article_media')->put($media->path, 'bytes');
-        $url = route('public.superblogs.articles.image', [$superblog, $article]);
+        $url = route('public.superblogs.articles.image', [$superblog, $article->slug]);
 
         $this->get($url)->assertNotFound();
-        $article->update(['status' => 'published', 'published_at' => now(), 'is_selected_for_publication' => true]);
+        $this->actingAs($admin)->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertRedirect();
+        $article->refresh();
         $this->get($url)->assertNotFound();
         $superblog->update(['status' => 'published']);
+        $url = route('public.superblogs.articles.image', [$superblog, $article->published_slug]);
         $this->get($url)->assertOk();
     }
 
@@ -456,7 +511,7 @@ class ArticleEditorMediaTest extends TestCase
 
     private function makeArticle(Superblog $superblog, string $title, array $attributes = []): Article
     {
-        return $superblog->articles()->create(array_merge([
+        $article = $superblog->articles()->create(array_merge([
             'title' => $title,
             'slug' => Str::slug($title),
             'content' => 'Original legacy body.',
@@ -464,6 +519,8 @@ class ArticleEditorMediaTest extends TestCase
             'status' => 'draft',
             'is_selected_for_publication' => false,
         ], $attributes));
+
+        return $this->snapshotPublishedArticle($article);
     }
 
     private function makeUser(bool $admin = false): User

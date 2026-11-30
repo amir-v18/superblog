@@ -3,17 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Models\Article;
+use App\Models\Media;
 use App\Models\Superblog;
+use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ArticleMediaController extends Controller
 {
-    public function admin(Superblog $superblog, Article $article): StreamedResponse
+    public function admin(Superblog $superblog, Article $article, ArticlePublicationSnapshot $snapshots): StreamedResponse
     {
         Gate::authorize('manageArticles', $superblog);
         $article = $superblog->articles()->whereKey($article->getKey())->with('image')->firstOrFail();
+
+        if ($superblog->status === 'published' && $article->status === 'published' && $article->published_snapshot) {
+            $article = $snapshots->apply($article);
+        }
 
         return $this->stream($article);
     }
@@ -25,17 +31,30 @@ class ArticleMediaController extends Controller
         $article = $superblog->articles()
             ->whereKey($article->getKey())
             ->where('status', 'published')
-            ->where('is_selected_for_publication', true)
             ->whereNotNull('published_at')
-            ->with('image')
+            ->whereNotNull('published_snapshot')
             ->firstOrFail();
 
-        return $this->stream($article);
+        $imageData = $article->published_snapshot['image'] ?? null;
+        if (! is_array($imageData)) {
+            abort(404);
+        }
+
+        return $this->streamMedia($article, (new Media)->forceFill($imageData));
     }
 
     private function stream(Article $article): StreamedResponse
     {
         $media = $article->image;
+        if (! $media) {
+            abort(404);
+        }
+
+        return $this->streamMedia($article, $media);
+    }
+
+    private function streamMedia(Article $article, Media $media): StreamedResponse
+    {
         if (! $media || ! in_array($media->mime_type, ['image/jpeg', 'image/png', 'image/webp'], true)) {
             abort(404);
         }

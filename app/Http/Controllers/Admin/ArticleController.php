@@ -12,11 +12,14 @@ use App\Models\Media;
 use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
+use App\Services\ArticleRewriteDispatcher;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleContentStructure;
 use App\Support\ArticleHtmlSanitizer;
 use App\Support\ArticleImageProcessor;
+use App\Support\ArticlePublicationPlan;
+use App\Support\ArticlePublicationSnapshot;
 use App\Support\LegacyArticleDocumentConverter;
 use App\Support\SuperblogPublishingReadiness;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -107,6 +110,7 @@ class ArticleController extends Controller
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentStructure $contentStructure,
         ArticleImageProcessor $imageProcessor,
+        ArticlePublicationSnapshot $snapshots,
     ): RedirectResponse {
         $validated = $request->validated();
         $authorName = trim((string) ($validated['author_name'] ?? '')) ?: $request->user()->name;
@@ -116,8 +120,9 @@ class ArticleController extends Controller
         unset($validated['links'], $validated['document'], $validated['content']);
 
         $newPath = null;
+        $publishedOldPath = null;
         try {
-            $article = DB::transaction(function () use ($validated, $authorName, $links, $superblog, $documents, $document, $htmlSanitizer, $contentStructure, $publishAfterSave, $imageProcessor, &$newPath): Article {
+            $article = DB::transaction(function () use ($validated, $authorName, $links, $superblog, $documents, $document, $htmlSanitizer, $contentStructure, $publishAfterSave, $imageProcessor, $snapshots, &$newPath, &$publishedOldPath): Article {
                 $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($superblog->getKey());
 
                 $article = $lockedSuperblog->articles()->create([
@@ -138,7 +143,7 @@ class ArticleController extends Controller
                 $documents->storeOn($article, $document);
                 $article->save();
                 $this->syncArticleLinks($article, $links);
-                $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents);
+                $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents, $snapshots, $publishedOldPath);
 
                 return $article;
             });
@@ -153,6 +158,8 @@ class ArticleController extends Controller
             throw $exception;
         }
 
+        $snapshots->deleteOldImageFile((int) $article->getKey(), $publishedOldPath);
+
         if ($publishAfterSave) {
             return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall'])
                 ->with('status', 'Artikeln har sparats och publicerats.');
@@ -164,26 +171,20 @@ class ArticleController extends Controller
     public function updateSelection(
         SaveArticleSelectionRequest $request,
         Superblog $superblog,
-        ArticleHtmlSanitizer $htmlSanitizer,
-        ArticleContentStructure $contentStructure,
-        ArticleContentDocument $documents,
     ): RedirectResponse {
         $visibleIds = array_map('intval', $request->validated('visible_article_ids'));
         $selectedIds = array_map('intval', $request->validated('selected_article_ids', []));
 
-        $isPublished = DB::transaction(function () use ($superblog, $visibleIds, $selectedIds, $htmlSanitizer, $contentStructure, $documents): bool {
+        DB::transaction(function () use ($superblog, $visibleIds, $selectedIds): void {
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($superblog->getKey());
 
-            if ($lockedSuperblog->status === 'published' && $selectedIds !== []) {
-                $draftsToPublish = $lockedSuperblog->articles()
-                    ->whereIn('id', $visibleIds)
-                    ->whereIn('id', $selectedIds)
-                    ->where('status', 'draft')
-                    ->get();
-
-                foreach ($draftsToPublish as $article) {
-                    $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
-                }
+            $notReady = $lockedSuperblog->articles()
+                ->whereIn('id', $selectedIds)
+                ->where('source_type', 'rss')
+                ->whereNotIn('ai_status', ['not_required', 'ready'])
+                ->exists();
+            if ($notReady) {
+                throw ValidationException::withMessages(['selected_article_ids' => 'Artiklar som fortfarande bearbetas eller har misslyckats kan inte väljas för publicering.']);
             }
 
             $visibleArticles = $lockedSuperblog->articles()->whereIn('id', $visibleIds);
@@ -198,44 +199,10 @@ class ArticleController extends Controller
                     ->update(['is_selected_for_publication' => true]);
             }
 
-            if ($lockedSuperblog->status !== 'published') {
-                return false;
-            }
-
-            $articlesToPublish = $lockedSuperblog->articles()
-                ->whereIn('id', $visibleIds)
-                ->where('is_selected_for_publication', true)
-                ->where('status', 'draft');
-
-            $now = now();
-
-            (clone $articlesToPublish)->whereNull('published_at')->update(['published_at' => $now]);
-
-            (clone $articlesToPublish)->update(['status' => 'published']);
-
-            $lockedSuperblog->articles()
-                ->whereIn('id', $visibleIds)
-                ->where('is_selected_for_publication', false)
-                ->where(function ($query): void {
-                    $query->where('status', '!=', 'draft')->orWhereNotNull('published_at');
-                })
-                ->update([
-                    'status' => 'draft',
-                ]);
-
-            return true;
         });
 
-        $message = $isPublished
-            ? 'Article selection saved and applied to publication for the current page.'
-            : 'Article selection saved for the current page. The Superblog is offline, so article publication was not changed.';
-
-        return to_route('admin.superblogs.edit', [
-            $superblog,
-            'flik' => 'innehall',
-            'manual_page' => $request->query('manual_page', 1),
-            'rss_page' => $request->query('rss_page', 1),
-        ])->with('status', $message);
+        return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])
+            ->with('status', 'Urvalet har sparats. Inget har publicerats ännu. Granska ändringarna under Publicera.');
     }
 
     public function publishSelected(
@@ -244,29 +211,37 @@ class ArticleController extends Controller
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentStructure $contentStructure,
         ArticleContentDocument $documents,
+        ArticlePublicationPlan $publicationPlan,
+        ArticlePublicationSnapshot $snapshots,
     ): RedirectResponse {
         Gate::authorize('manageArticles', $superblog);
         $canPublishSuperblog = Gate::allows('update', $superblog);
-        $publishedAt = now();
 
-        [$published, $withdrawn, $wasAlreadyPublished, $skippedArticles] = DB::transaction(function () use ($superblog, $publishedAt, $publishingReadiness, $canPublishSuperblog, $htmlSanitizer, $contentStructure, $documents): array {
+        [$published, $updated, $withdrawn, $sitePublished, $cleanup, $skippedArticles] = DB::transaction(function () use ($superblog, $publishingReadiness, $canPublishSuperblog, $htmlSanitizer, $contentStructure, $documents, $publicationPlan, $snapshots): array {
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($superblog->getKey());
-            if ($canPublishSuperblog) {
+            $plan = $publicationPlan->for($lockedSuperblog, $canPublishSuperblog, lock: true);
+
+            if ($plan['publish_superblog']) {
                 $publishingReadiness->validate($lockedSuperblog);
             }
-            $wasAlreadyPublished = $lockedSuperblog->status === 'published';
 
-            // Restrict each update to articles whose status actually needs to change; repeated requests are safe.
-            $articlesToPublish = $lockedSuperblog->articles()
-                ->where('is_selected_for_publication', true)
-                ->where('status', 'draft');
+            if ($plan['blocked']->isNotEmpty()) {
+                throw ValidationException::withMessages(['publication' => 'Vänta tills alla valda RSS-artiklar har blivit klara innan du publicerar.']);
+            }
 
+            $articlesToPublish = $plan['to_publish']->merge($plan['to_update']);
             $publishableIds = [];
+            $updatedIds = [];
             $skippedArticles = [];
-            foreach ((clone $articlesToPublish)->get() as $article) {
+
+            foreach ($articlesToPublish as $article) {
                 try {
                     $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
-                    $publishableIds[] = $article->getKey();
+                    if ($plan['to_publish']->contains('id', $article->getKey())) {
+                        $publishableIds[] = $article->getKey();
+                    } else {
+                        $updatedIds[] = $article->getKey();
+                    }
                 } catch (ValidationException $exception) {
                     $reason = collect($exception->errors())->flatten()->filter()->implode(' ');
                     $skippedArticles[] = [
@@ -276,40 +251,52 @@ class ArticleController extends Controller
                 }
             }
 
-            $articlesToWithdraw = $lockedSuperblog->articles()
-                ->where('is_selected_for_publication', false)
-                ->where('status', 'published');
-
-            // Count matching rows before updating so the message reports transitions, not driver-specific row counts.
-            $published = count($publishableIds);
-            $withdrawn = $articlesToWithdraw->count();
-
-            if ($published > 0) {
-                $superblog->articles()->whereIn('id', $publishableIds)->whereNull('published_at')->update(['published_at' => $publishedAt]);
-
-                $superblog->articles()->whereIn('id', $publishableIds)->update(['status' => 'published']);
+            $validIds = [...$publishableIds, ...$updatedIds];
+            $cleanup = [];
+            foreach ($articlesToPublish->whereIn('id', $validIds) as $article) {
+                $oldImage = $snapshots->publish($article);
+                if ($oldImage) {
+                    $cleanup[] = [(int) $article->getKey(), $oldImage];
+                }
             }
 
-            if ($withdrawn > 0) {
-                $articlesToWithdraw->update([
-                    'status' => 'draft',
-                ]);
+            // Withdrawal keeps the published snapshot and first publication date for future republishing.
+            foreach ($plan['to_withdraw'] as $article) {
+                $article->status = 'draft';
+                $article->save();
             }
 
-            if ($canPublishSuperblog && ! $wasAlreadyPublished) {
+            if ($plan['publish_superblog']) {
                 $lockedSuperblog->update(['status' => 'published']);
             }
 
-            return [$published, $withdrawn, $wasAlreadyPublished, $skippedArticles];
+            return [
+                count($publishableIds),
+                count($updatedIds),
+                $plan['to_withdraw']->count(),
+                $plan['publish_superblog'],
+                $cleanup,
+                $skippedArticles,
+            ];
         });
 
+        foreach ($cleanup as [$articleId, $path]) {
+            $snapshots->deleteOldImageFile($articleId, $path);
+        }
+
+        if ($published + $updated + $withdrawn === 0 && ! $sitePublished && $skippedArticles === []) {
+            return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])
+                ->with('status', 'Allt är redan uppdaterat. Inga ändringar behövde publiceras.');
+        }
+
         $publishedMessage = $published === 1 ? '1 artikel publicerades' : "{$published} artiklar publicerades";
+        $updatedMessage = $updated === 1 ? '1 artikel uppdaterades' : "{$updated} artiklar uppdaterades";
         $withdrawnMessage = $withdrawn === 1 ? '1 artikel drogs tillbaka' : "{$withdrawn} artiklar drogs tillbaka";
         $superblogMessage = ! $canPublishSuperblog
             ? 'Superbloggens status ändrades inte.'
-            : ($wasAlreadyPublished ? 'Superblocket var redan publicerat.' : 'Superblocket publicerades.');
+            : ($sitePublished ? 'Superblocket publicerades.' : 'Superbloggens status var redan publicerad.');
+        $message = "Publiceringen är klar: {$publishedMessage}, {$updatedMessage} och {$withdrawnMessage}. {$superblogMessage}";
 
-        $message = "Artikelpublicering klar: {$publishedMessage} och {$withdrawnMessage}. {$superblogMessage}";
         if ($skippedArticles !== []) {
             $details = collect($skippedArticles)
                 ->map(fn (array $item): string => '• '.$item['title'].': '.$item['reason'])
@@ -321,12 +308,12 @@ class ArticleController extends Controller
             ->with($skippedArticles === [] ? 'status' : 'warning', $message);
     }
 
-    public function createFromRssItem(Superblog $superblog, RssSource $rssSource, RssItem $rssItem, ArticleHtmlSanitizer $htmlSanitizer): RedirectResponse
+    public function createFromRssItem(Superblog $superblog, RssSource $rssSource, RssItem $rssItem, ArticleHtmlSanitizer $htmlSanitizer, ArticleRewriteDispatcher $rewriteDispatcher): RedirectResponse
     {
         Gate::authorize('manageArticles', $superblog);
 
         try {
-            [$article, $wasExisting] = DB::transaction(function () use ($superblog, $rssSource, $rssItem, $htmlSanitizer): array {
+            [$article, $wasExisting] = DB::transaction(function () use ($superblog, $rssSource, $rssItem, $htmlSanitizer, $rewriteDispatcher): array {
                 // Lock the blog to serialize slug allocation; the unique RSS-item index remains the final race guard.
                 $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($superblog->getKey());
                 $lockedSource = $lockedSuperblog->rssSources()->whereKey($rssSource->getKey())->firstOrFail();
@@ -354,8 +341,9 @@ class ArticleController extends Controller
                     'content' => $sourceContent,
                     'source_type' => 'rss',
                     'status' => 'draft',
-                    'is_selected_for_publication' => true,
+                    'is_selected_for_publication' => false,
                 ]);
+                $rewriteDispatcher->queue($article);
 
                 return [$article, false];
             });
@@ -371,6 +359,46 @@ class ArticleController extends Controller
 
         return to_route('admin.superblogs.articles.edit', [$superblog, $article])
             ->with('status', $wasExisting ? 'Utkastet för det här RSS-inlägget finns redan.' : 'Utkastet har skapats från RSS-inlägget.');
+    }
+
+    public function retryRewrite(Superblog $superblog, Article $article, ArticleRewriteDispatcher $rewriteDispatcher): RedirectResponse
+    {
+        Gate::authorize('manageArticles', $superblog);
+
+        DB::transaction(function () use ($superblog, $article, $rewriteDispatcher): void {
+            $locked = $this->articleForSuperblog($superblog, $article, lock: true);
+            if ($locked->source_type !== 'rss' || $locked->status === 'published' || $locked->ai_status !== 'failed') {
+                abort(404);
+            }
+            if (! $locked->rssItem()->exists()) {
+                throw ValidationException::withMessages(['ai' => 'Den ursprungliga RSS-posten finns inte längre och kan inte skrivas om igen.']);
+            }
+
+            $rewriteDispatcher->queue($locked);
+        });
+
+        return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall'])
+            ->with('status', 'AI-omskrivningen har lagts i kön.');
+    }
+
+    public function rewriteStatuses(Superblog $superblog): JsonResponse
+    {
+        Gate::authorize('manageArticles', $superblog);
+
+        $articles = $superblog->articles()
+            ->where('source_type', 'rss')
+            ->whereIn('ai_status', ['queued', 'processing', 'ready', 'failed'])
+            ->get(['id', 'ai_status', 'ai_error', 'is_selected_for_publication']);
+
+        return response()->json([
+            'articles' => $articles->map(fn (Article $article): array => [
+                'id' => $article->getKey(),
+                'status' => $article->ai_status,
+                'error' => $article->ai_error,
+                'selected' => $article->is_selected_for_publication,
+            ])->values(),
+            'has_active' => $articles->contains(fn (Article $article): bool => in_array($article->ai_status, ['queued', 'processing'], true)),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function edit(
@@ -480,10 +508,11 @@ class ArticleController extends Controller
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentStructure $contentStructure,
         ArticleContentDocument $documents,
+        ArticlePublicationSnapshot $snapshots,
     ): RedirectResponse {
         Gate::authorize('manageArticles', $superblog);
 
-        DB::transaction(function () use ($superblog, $article, $htmlSanitizer, $contentStructure, $documents): void {
+        $oldImagePath = DB::transaction(function () use ($superblog, $article, $htmlSanitizer, $contentStructure, $documents, $snapshots): ?string {
             $article = $this->articleForSuperblog($superblog, $article, lock: true);
 
             if ($article->status !== 'draft') {
@@ -492,12 +521,10 @@ class ArticleController extends Controller
 
             $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
 
-            $now = now();
-            $article->status = 'published';
-            $article->published_at ??= $now;
-            $article->is_selected_for_publication = true;
-            $article->save();
+            return $snapshots->publish($article);
         });
+
+        $snapshots->deleteOldImageFile((int) $article->getKey(), $oldImagePath);
 
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall'])
             ->with('status', 'Artikeln har publicerats.');
@@ -512,6 +539,7 @@ class ArticleController extends Controller
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentStructure $contentStructure,
         ArticleImageProcessor $imageProcessor,
+        ArticlePublicationSnapshot $snapshots,
     ): RedirectResponse {
         $validated = $request->validated();
         $publishAfterSave = $request->boolean('publish_after_save');
@@ -520,8 +548,9 @@ class ArticleController extends Controller
 
         $newPath = null;
         $oldPath = null;
+        $publishedOldPath = null;
         try {
-            $article = DB::transaction(function () use ($request, $validated, $links, $superblog, $article, $documents, $legacyConverter, $htmlSanitizer, $contentStructure, $publishAfterSave, $imageProcessor, &$newPath, &$oldPath): Article {
+            $article = DB::transaction(function () use ($request, $validated, $links, $superblog, $article, $documents, $legacyConverter, $htmlSanitizer, $contentStructure, $publishAfterSave, $imageProcessor, $snapshots, &$newPath, &$oldPath, &$publishedOldPath): Article {
                 $article = $this->articleForSuperblog($superblog, $article, lock: true)->load('image');
                 abort_unless(in_array($article->status, ['draft', 'published'], true), 404);
 
@@ -584,17 +613,12 @@ class ArticleController extends Controller
                 if (array_key_exists('author_name', $validated)) {
                     $article->author_name = $validated['author_name'];
                 }
-                $linksChanged = $links !== null && $this->syncArticleLinks($article, $links);
-                $contentChanged = $article->content_format === ArticleContentFormat::BlocksV1
-                    ? $previousDocumentFingerprint !== $this->documentFingerprint($documents->readFrom($article) ?? [])
-                    : $previousContent !== $article->content;
-
-                if ($wasPublished && ($previousTitle !== $article->title || $contentChanged || $linksChanged || $imageChanged)) {
-                    $article->content_modified_at = now();
+                if ($links !== null) {
+                    $this->syncArticleLinks($article, $links);
                 }
 
                 $article->save();
-                $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents);
+                $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents, $snapshots, $publishedOldPath);
 
                 return $article;
             });
@@ -609,7 +633,8 @@ class ArticleController extends Controller
             throw $exception;
         }
 
-        $this->deleteUnreferencedMediaFile($oldPath);
+        $snapshots->deleteOldImageFile((int) $article->getKey(), $oldPath);
+        $snapshots->deleteOldImageFile((int) $article->getKey(), $publishedOldPath);
 
         if ($publishAfterSave) {
             return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall'])
@@ -625,20 +650,19 @@ class ArticleController extends Controller
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentStructure $contentStructure,
         ArticleContentDocument $documents,
+        ArticlePublicationSnapshot $snapshots,
+        ?string &$oldImagePath,
     ): void {
-        if (! $publishAfterSave || $article->status === 'published') {
+        if (! $publishAfterSave) {
             return;
         }
 
-        if ($article->status !== 'draft') {
-            throw ValidationException::withMessages(['status' => 'Endast utkast kan publiceras.']);
+        if (! in_array($article->status, ['draft', 'published'], true)) {
+            throw ValidationException::withMessages(['status' => 'Artikeln kan inte publiceras i sitt nuvarande läge.']);
         }
 
         $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
-        $article->status = 'published';
-        $article->published_at ??= now();
-        $article->is_selected_for_publication = true;
-        $article->save();
+        $oldImagePath = $snapshots->publish($article);
     }
 
     private function ensureSanitizedContentHasText(string $content, ArticleHtmlSanitizer $htmlSanitizer): void
@@ -663,6 +687,10 @@ class ArticleController extends Controller
         ArticleContentStructure $contentStructure,
         ArticleContentDocument $documents,
     ): void {
+        if ($article->source_type === 'rss' && ! in_array($article->ai_status, ['not_required', 'ready'], true)) {
+            throw ValidationException::withMessages(['ai' => 'Artikeln kan inte publiceras innan AI-omskrivningen är klar.']);
+        }
+
         if ($article->content_format === ArticleContentFormat::BlocksV1) {
             $document = $documents->readFrom($article);
             $this->validateImageReferences($article, $document ?? [], $documents);

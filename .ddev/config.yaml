@@ -7,3 +7,7 @@ nodejs_version: "24"
 database:
   type: mysql
   version: "8.4"
+web_extra_daemons:
+  - name: "laravel-queue-worker"
+    command: "php artisan queue:work --sleep=3 --tries=3 --timeout=90 --max-time=3600"
+    directory: /var/www/html

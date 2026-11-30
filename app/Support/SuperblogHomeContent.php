@@ -6,34 +6,57 @@ use App\Models\Superblog;
 
 class SuperblogHomeContent
 {
+    public function __construct(private readonly ArticlePublicationSnapshot $snapshots) {}
+
     public function for(Superblog $superblog): array
     {
-        $articles = $superblog->articles()
-            ->where('is_selected_for_publication', true);
+        $articles = $superblog->articles();
 
-        // A published preview must match the public homepage; offline previews may still show selected drafts.
+        // Live previews and public pages both read the frozen version until an explicit publication action.
         if ($superblog->status === 'published') {
             $articles->where('status', 'published')
-                ->whereNotNull('published_at');
+                ->whereNotNull('published_at')
+                ->whereNotNull('published_snapshot');
+        } else {
+            $articles->where('is_selected_for_publication', true);
+        }
+
+        $articles = $articles
+            ->with(['image', 'rssItem'])
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->get();
+
+        if ($superblog->status === 'published') {
+            $articles = $articles->map(fn ($article) => $this->snapshots->apply($article));
+        }
+
+        $manualArticles = $superblog->articles()
+            ->where('source_type', 'manual')
+            ->where('status', 'published')
+            ->whereNotNull('published_at');
+
+        if ($superblog->status === 'published') {
+            $manualArticles->whereNotNull('published_snapshot');
+        } else {
+            $manualArticles->where('is_selected_for_publication', true);
+        }
+
+        $manualArticles = $manualArticles
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->with(['image', 'rssItem'])
+            ->get();
+
+        if ($superblog->status === 'published') {
+            $manualArticles = $manualArticles->map(fn ($article) => $this->snapshots->apply($article));
         }
 
         return [
             'theme' => $this->themeFor($superblog),
-            'articles' => $articles
-                ->with(['image', 'rssItem'])
-                ->orderByDesc('published_at')
-                ->orderByDesc('id')
-                ->get(),
-            'manualArticles' => $superblog->articles()
-                ->where('source_type', 'manual')
-                ->where('status', 'published')
-                ->where('is_selected_for_publication', true)
-                ->whereNotNull('published_at')
-                ->orderByDesc('published_at')
-                ->orderByDesc('id')
-                ->limit(5)
-                ->with('image')
-                ->get(),
+            'articles' => $articles,
+            'manualArticles' => $manualArticles,
         ];
     }
 

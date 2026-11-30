@@ -47,7 +47,7 @@
             @if (in_array(strtolower((string) parse_url($article->rssItem->url, PHP_URL_SCHEME)), ['http', 'https'], true))
                 <p class="mt-1 break-all text-sm"><a href="{{ $article->rssItem->url }}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->rssItem->url }}</a></p>
             @endif
-            <div class="mt-4 whitespace-pre-wrap break-words text-sm text-studio-muted">{{ $article->rssItem->content ?: $article->rssItem->summary ?: 'Det finns ingen text i det ursprungliga flödet.' }}</div>
+            <div class="mt-4 whitespace-pre-wrap wrap-break-word text-sm text-studio-muted">{{ $article->rssItem->content ?: $article->rssItem->summary ?: 'Det finns ingen text i det ursprungliga flödet.' }}</div>
         </section>
     @endif
 
@@ -109,14 +109,14 @@
                             </div>
                             <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink opacity-45">
                                 <label for="article-author-name">Av</label>
-                                <input id="article-author-name" name="author_name" type="text" maxlength="255" value="{{ old('author_name', $article->author_name ?? ($article->rssItem?->author ?? ($isCreating ? auth()->user()->name : ''))) }}" placeholder="Redaktörens namn" aria-label="Artikelns författarnamn" class="min-w-10 max-w-full [field-sizing:content] border-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink outline-none focus:border-primary focus:ring-0">
+                                <input id="article-author-name" name="author_name" type="text" maxlength="255" value="{{ old('author_name', $article->author_name ?? ($article->rssItem?->author ?? ($isCreating ? auth()->user()->name : ''))) }}" placeholder="Redaktörens namn" aria-label="Artikelns författarnamn" class="min-w-10 max-w-full field-sizing-content border-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink outline-none focus:border-primary focus:ring-0">
                                 <span>Skapad: {{ ($article->created_at ?? now())->locale('sv')->isoFormat('D MMM YYYY') }}</span>
                             </div>
                         </header>
 
                         @if ($legacyFallback && $image)
                             <figure class="mt-8" data-legacy-image-preview>
-                                <img src="{{ $imageUrl }}" alt="{{ $image->alt_text ?? '' }}" class="mx-auto h-auto max-h-[32rem] max-w-full rounded-md">
+                                <img src="{{ $imageUrl }}" alt="{{ $image->alt_text ?? '' }}" class="mx-auto h-auto max-h-128 max-w-full rounded-md">
                             </figure>
                         @endif
 

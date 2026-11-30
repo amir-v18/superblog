@@ -1,6 +1,75 @@
 // Fetch pagination in place so the other article section and the active scroll area remain untouched.
 const paginationRequests = new Map();
 
+document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true"]').forEach((section) => {
+    const poll = async () => {
+        try {
+            const response = await fetch(section.dataset.aiStatusPollUrl, {
+                cache: 'no-store',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+            });
+
+            if (!response.ok) {
+                throw new Error('Could not load AI article statuses.');
+            }
+
+            const result = await response.json();
+            const pollError = section.querySelector('[data-ai-status-poll-error]');
+            if (pollError) {
+                pollError.hidden = true;
+            }
+
+            for (const article of result.articles ?? []) {
+                const container = [...section.querySelectorAll('[data-ai-status-container]')]
+                    .find((item) => item.dataset.articleId === String(article.id));
+                if (!container) {
+                    continue;
+                }
+
+                const previousStatus = container.dataset.aiStatus;
+                container.dataset.aiStatus = article.status;
+                container.querySelectorAll('[data-ai-state]').forEach((state) => {
+                    state.hidden = state.dataset.aiState !== article.status;
+                });
+
+                const error = container.querySelector('[data-ai-error]');
+                if (error) {
+                    error.textContent = article.error || 'Försök igen eller kontakta en admin.';
+                    error.hidden = article.status !== 'failed';
+                }
+
+                const retryForm = container.querySelector('[data-ai-retry-form]');
+                if (retryForm) {
+                    retryForm.hidden = article.status !== 'failed';
+                }
+
+                if (previousStatus !== article.status) {
+                    const checkbox = container.closest('li')?.querySelector('input[name="selected_article_ids[]"]');
+                    if (checkbox) {
+                        checkbox.disabled = ['queued', 'processing', 'failed'].includes(article.status);
+                        checkbox.checked = Boolean(article.selected);
+                    }
+                }
+            }
+
+            if (!result.has_active) {
+                section.dataset.aiStatusActive = 'false';
+                return;
+            }
+        } catch {
+            const pollError = section.querySelector('[data-ai-status-poll-error]');
+            if (pollError) {
+                pollError.hidden = false;
+            }
+        }
+
+        window.setTimeout(poll, 4000);
+    };
+
+    window.setTimeout(poll, 4000);
+});
+
 async function updateArticleSection(sectionKey, destination, updateHistory = true) {
     const section = document.querySelector(`[data-article-section="${sectionKey}"]`);
     if (!section) {

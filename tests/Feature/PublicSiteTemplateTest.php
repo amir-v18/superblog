@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Superblog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\Concerns\CreatesSuperblogs;
 use Tests\TestCase;
 
@@ -14,7 +15,7 @@ use Tests\TestCase;
  */
 class PublicSiteTemplateTest extends TestCase
 {
-    use CreatesSuperblogs, RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
     public function test_a_published_classic_magazine_shows_its_own_front_page_and_articles(): void
     {
@@ -183,7 +184,7 @@ class PublicSiteTemplateTest extends TestCase
 
     private function makeArticle(Superblog $superblog, string $title, mixed $publishedAt, string $status = 'published', bool $selected = true): void
     {
-        $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => str($title)->slug(),
             'content' => "<p>{$title} content.</p>",
@@ -192,5 +193,7 @@ class PublicSiteTemplateTest extends TestCase
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+
+        $this->snapshotPublishedArticle($article);
     }
 }

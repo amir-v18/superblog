@@ -95,7 +95,7 @@ class ArticleContentHtmlRenderer
                 $validMedia = $media && (int) $block['media_id'] === (int) $media->getKey();
                 $html .= '<figure data-editor-image-block>';
                 if ($validMedia && $imageUrl) {
-                    $html .= '<img data-editor-image src="'.$this->escape($imageUrl).'" alt="'.$this->escape((string) $media->alt_text).'" class="mx-auto h-auto max-h-[32rem] max-w-full rounded-md">';
+                    $html .= '<img data-editor-image src="'.$this->escape($imageUrl).'" alt="'.$this->escape((string) $media->alt_text).'" class="mx-auto h-auto max-h-128 max-w-full rounded-md">';
                 } else {
                     $html .= '<div data-image-placeholder class="rounded-lg border border-dashed border-studio-line p-8 text-center text-sm text-studio-muted">Välj en bild för att visa den här.</div>';
                 }

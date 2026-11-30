@@ -22,10 +22,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthenticatedSessionController::class, 'create'])->middleware('guest');
 
-Route::get('/superblogs/{superblog:slug}/articles/{article:slug}', [PublicArticleController::class, 'show'])
+Route::get('/superblogs/{superblog:slug}/articles/{article:published_slug}', [PublicArticleController::class, 'show'])
     ->scopeBindings()
     ->name('public.superblogs.articles.show');
-Route::get('/superblogs/{superblog:slug}/articles/{article:slug}/image', [ArticleMediaController::class, 'public'])
+Route::get('/superblogs/{superblog:slug}/articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])
     ->scopeBindings()
     ->name('public.superblogs.articles.image');
 Route::get('/superblogs/{superblog:slug}', PublicSuperblogController::class)
@@ -110,11 +110,13 @@ Route::middleware('auth')->group(function () {
                 Route::post('/', [ArticleController::class, 'store'])->name('store');
                 Route::put('selection', [ArticleController::class, 'updateSelection'])->name('selection.update');
                 Route::post('publication', [ArticleController::class, 'publishSelected'])->name('publish-selected');
+                Route::get('ai-status', [ArticleController::class, 'rewriteStatuses'])->name('ai-status');
                 Route::get('{article}/image', [ArticleMediaController::class, 'admin'])->name('image');
                 Route::get('{article}/edit', [ArticleController::class, 'edit'])->name('edit');
                 Route::put('{article}', [ArticleController::class, 'update'])->name('update');
                 Route::delete('{article}', [ArticleController::class, 'destroy'])->name('destroy');
                 Route::post('{article}/publish', [ArticleController::class, 'publish'])->name('publish');
+                Route::post('{article}/retry-ai', [ArticleController::class, 'retryRewrite'])->name('retry-ai');
             });
         Route::get('articles', [ArticleController::class, 'index'])->name('admin.articles.index');
         Route::get('publicerade', [DashboardController::class, 'published'])->name('admin.superblogs.published');

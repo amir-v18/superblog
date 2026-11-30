@@ -7,11 +7,12 @@ use App\Models\User;
 use App\Support\DemoArticle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class PublicArticleTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     public function test_published_article_is_rendered_from_its_database_content(): void
     {
@@ -36,16 +37,46 @@ class PublicArticleTest extends TestCase
             ->assertDontSee('Fetch now');
     }
 
-    public function test_article_byline_uses_the_saved_editor_name_and_escapes_it(): void
+    public function test_ai_rewritten_article_byline_uses_saved_editor_name_instead_of_rss_author(): void
     {
         [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
-        $article->update(['author_name' => '<Editor & writer>']);
+        $article->update(['author_name' => '<Editor & writer>', 'ai_status' => 'ready']);
+        $article = $this->snapshotPublishedArticle($article);
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
             ->assertSee('Av')
             ->assertSee('&lt;Editor &amp; writer&gt;', false)
+            ->assertDontSee('RSS author')
             ->assertDontSee('<Editor & writer>', false);
+    }
+
+    public function test_manual_article_byline_uses_saved_editor_name(): void
+    {
+        [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
+        $article->update([
+            'source_type' => 'manual',
+            'rss_item_id' => null,
+            'author_name' => 'Manual Editor',
+        ]);
+        $article = $this->snapshotPublishedArticle($article);
+
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
+            ->assertOk()
+            ->assertSee('Av <span class="font-medium text-ink">Manual Editor</span>', false)
+            ->assertDontSee('RSS author');
+    }
+
+    public function test_public_article_uses_redaktionen_only_when_no_article_or_rss_author_exists(): void
+    {
+        [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
+        $article->rssItem->update(['author' => null]);
+        $article->update(['author_name' => null]);
+        $article = $this->snapshotPublishedArticle($article);
+
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
+            ->assertOk()
+            ->assertSee('Av <span class="font-medium text-ink">Redaktionen</span>', false);
     }
 
     public function test_public_rendering_preserves_approved_formatting_and_sanitizes_legacy_content(): void
@@ -54,6 +85,7 @@ class PublicArticleTest extends TestCase
         $article->update([
             'content' => '<p onclick="alert(1)">First <strong>bold</strong> <em>italic</em> <a href="https://example.test/story">safe link</a> <a href="javascript:alert(2)">unsafe link</a> <span data-text-size="large" style="color:red">large</span><span data-text-size="huge">unknown size</span></p><h2>A heading</h2><ol><li>List item</li></ol><script>alert("script must not render")</script>',
         ]);
+        $article = $this->snapshotPublishedArticle($article);
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -124,6 +156,7 @@ class PublicArticleTest extends TestCase
         $article->update([
             'content' => "<p>First   paragraph&nbsp;with a\nline break &amp; more.</p><p>Second paragraph.</p>",
         ]);
+        $article = $this->snapshotPublishedArticle($article);
 
         $description = 'First paragraph with a line break &amp; more.';
 
@@ -139,6 +172,7 @@ class PublicArticleTest extends TestCase
     {
         [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
         $article->update(['content' => '<p> </p><script>alert("not rendered")</script>']);
+        $article = $this->snapshotPublishedArticle($article);
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -156,6 +190,7 @@ class PublicArticleTest extends TestCase
             'content' => '<p>'.str_repeat('Open words ', 30).'</p><p>Locked secret paragraph with <a href="'.$productUrl.'">the product link</a>.</p>',
         ]);
         $article->articleLinks()->create(['type' => 'product', 'url' => $productUrl, 'anchor_text' => 'the product link']);
+        $article = $this->snapshotPublishedArticle($article);
 
         $response = $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -201,7 +236,17 @@ class PublicArticleTest extends TestCase
         [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
         $article->update(['is_selected_for_publication' => false]);
 
+        // A selection edit is pending until publication is confirmed.
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
+            ->assertOk();
+
+        $admin = $superblog->user;
+        $admin->forceFill(['approval_status' => 'approved', 'is_super_admin' => true])->save();
+        $this->actingAs($admin)
+            ->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertRedirect();
+
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article->fresh()]))
             ->assertNotFound();
     }
 
@@ -220,17 +265,20 @@ class PublicArticleTest extends TestCase
             'source_type' => 'manual',
             'status' => 'published',
             'published_at' => now(),
-            'is_selected_for_publication' => false,
+            'is_selected_for_publication' => true,
         ]);
+        $withdrawn = $this->snapshotPublishedArticle($withdrawn);
+        $withdrawn->update(['is_selected_for_publication' => false]);
 
         $this->actingAs($owner)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
             ->assertRedirect();
 
+        $published = $published->fresh();
         $this->get(route('public.superblogs.articles.show', [$superblog, $published]))
             ->assertOk()
             ->assertSee('Database article title');
-        $this->get(route('public.superblogs.articles.show', [$superblog, $withdrawn]))
+        $this->get(route('public.superblogs.articles.show', [$superblog, $withdrawn->fresh()]))
             ->assertNotFound();
     }
 
@@ -238,7 +286,8 @@ class PublicArticleTest extends TestCase
     {
         [$firstSuperblog, $firstArticle] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
         [$secondSuperblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'), 'second-blog');
-        $firstArticle->update(['slug' => 'another-article']);
+        $article->update(['slug' => 'foreign-article']);
+        $article = $this->snapshotPublishedArticle($article);
 
         $this->get(route('public.superblogs.articles.show', [$firstSuperblog, $article]))
             ->assertNotFound();
@@ -297,6 +346,8 @@ class PublicArticleTest extends TestCase
             'is_selected_for_publication' => $status === 'published',
             'published_at' => $publishedAt,
         ]);
+
+        $article = $this->snapshotPublishedArticle($article);
 
         return [$superblog, $article];
     }

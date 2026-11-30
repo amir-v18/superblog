@@ -10,11 +10,12 @@ use App\Models\User;
 use App\Support\ArticleContentDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class ManualArticleCreationTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     public function test_authorized_user_can_open_the_write_article_step_and_editor(): void
     {
@@ -458,6 +459,7 @@ class ManualArticleCreationTest extends TestCase
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
         $superblog->update(['status' => 'published']);
+        $article->refresh();
 
         $response = $this->get(route('public.superblogs.articles.show', [$superblog, $article]))->assertOk();
         $this->assertSame(1, substr_count($response->getContent(), '<h1'));
@@ -532,6 +534,11 @@ class ManualArticleCreationTest extends TestCase
         $article->refresh();
         $this->assertSame('published', $article->status);
         $this->assertTrue($firstPublishedAt->equalTo($article->published_at));
+        $this->assertNull($article->content_modified_at, 'An editor save does not alter the live snapshot yet.');
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertRedirect();
+        $article->refresh();
         $this->assertNotNull($article->content_modified_at);
         $this->assertDatabaseHas('article_links', [
             'article_id' => $article->id,
@@ -609,6 +616,7 @@ class ManualArticleCreationTest extends TestCase
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
             ->assertSessionHas('status', 'Artikeln har publicerats.');
         $superblog->update(['status' => 'published']);
+        $article->refresh();
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -635,6 +643,7 @@ class ManualArticleCreationTest extends TestCase
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
         $superblog->update(['status' => 'published']);
+        $article->refresh();
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -723,7 +732,7 @@ class ManualArticleCreationTest extends TestCase
         $this->assertSame('published', $article->status);
         $this->assertFalse($article->is_selected_for_publication);
         $this->assertTrue($publishedAt->equalTo($article->published_at));
-        $this->assertNotNull($article->content_modified_at);
+        $this->assertNull($article->content_modified_at);
     }
 
     public function test_new_manual_draft_can_be_found_and_edited_from_innehall(): void
@@ -769,7 +778,7 @@ class ManualArticleCreationTest extends TestCase
 
     private function makeManualArticle(Superblog $superblog, string $title, array $attributes = []): Article
     {
-        return $superblog->articles()->create(array_merge([
+        $article = $superblog->articles()->create(array_merge([
             'title' => $title,
             'slug' => str($title)->slug(),
             'content' => 'Article body.',
@@ -777,6 +786,8 @@ class ManualArticleCreationTest extends TestCase
             'status' => 'draft',
             'is_selected_for_publication' => false,
         ], $attributes));
+
+        return $this->snapshotPublishedArticle($article);
     }
 
     private function document(string $introduction): string

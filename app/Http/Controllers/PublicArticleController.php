@@ -8,6 +8,7 @@ use App\Models\Superblog;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleHtmlSanitizer;
+use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -20,6 +21,7 @@ class PublicArticleController extends Controller
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentDocument $documents,
         ArticleContentHtmlRenderer $renderer,
+        ArticlePublicationSnapshot $snapshots,
     ): View {
         abort_unless($superblog->status === 'published', 404);
 
@@ -27,11 +29,13 @@ class PublicArticleController extends Controller
             ->whereKey($article->getKey())
             ->where('status', 'published')
             ->whereNotNull('published_at')
-            ->where('is_selected_for_publication', true)
+            ->whereNotNull('published_snapshot')
             ->with(['articleLinks', 'rssItem', 'image'])
             ->firstOrFail();
 
-        $articleViewData = $this->articleViewData($article, $htmlSanitizer, $documents, $renderer);
+        $snapshot = $article->published_snapshot;
+        $article = $snapshots->apply($article);
+        $articleViewData = $this->articleViewData($article, $snapshot, $htmlSanitizer, $documents, $renderer);
 
         $template = $superblog->template;
         $templates = config('templates.list', []);
@@ -48,6 +52,7 @@ class PublicArticleController extends Controller
 
     private function articleViewData(
         Article $article,
+        array $snapshot,
         ArticleHtmlSanitizer $htmlSanitizer,
         ArticleContentDocument $documents,
         ArticleContentHtmlRenderer $renderer,
@@ -67,15 +72,14 @@ class PublicArticleController extends Controller
             ];
         }
 
-        $sources = [];
         $rssItem = $article->rssItem;
-
-        if ($rssItem && $this->isHttpUrl($rssItem->url)) {
-            $sources[] = ['name' => $rssItem->title, 'url' => $rssItem->url];
-        }
+        $sources = array_values(array_filter(
+            $snapshot['sources'] ?? [],
+            fn (array $source): bool => $this->isHttpUrl((string) ($source['url'] ?? '')),
+        ));
 
         $imageUrl = $article->image
-            ? route('public.superblogs.articles.image', [$article->superblog, $article])
+            ? route('public.superblogs.articles.image', [$article->superblog, $article->published_slug])
             : null;
         $image = $article->image ? [
             'src' => $imageUrl,
@@ -112,13 +116,13 @@ class PublicArticleController extends Controller
             'title' => $article->title,
             'slug' => $article->slug,
             'description' => Str::limit($descriptionText, 160, '…', preserveWords: true),
-            'author' => $article->author_name ?: $rssItem?->author,
+            'author' => $article->author_name ?: ($rssItem?->author ?: 'Redaktionen'),
             'created_at' => $article->created_at,
             'published_at' => $article->published_at,
             'content_modified_at' => $article->content_modified_at,
             'source_type' => $article->source_type,
-            // The current workflow does not record AI processing, so RSS provenance alone is not proof of AI use.
-            'is_ai_processed' => false,
+            'is_ai_processed' => $article->source_type === 'rss',
+            'is_locked' => $article->is_locked,
             'image' => $image,
             'image_in_body' => $imageInBody,
             'body_html' => $bodyHtml,

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\ArticleContentFormat;
+use App\Jobs\RewriteRssArticle;
 use App\Models\Article;
 use App\Models\RssItem;
 use App\Models\RssSource;
@@ -12,12 +13,19 @@ use App\Models\User;
 use App\Support\ArticleContentDocument;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class RssArticleWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+    }
 
     public function test_staff_can_create_one_draft_from_an_rss_item_without_changing_original_content(): void
     {
@@ -34,7 +42,8 @@ class RssArticleWorkflowTest extends TestCase
         $this->assertSame('rss', $article->source_type);
         $this->assertSame(ArticleContentFormat::LegacyHtml, $article->content_format);
         $this->assertSame('draft', $article->status);
-        $this->assertTrue($article->is_selected_for_publication);
+        $this->assertFalse($article->is_selected_for_publication);
+        $this->assertSame('queued', $article->ai_status);
         $this->assertSame('<p>Original feed content</p>', $article->content);
         $this->assertSame('Original feed content', $item->fresh()->content);
         $this->assertSame('A source summary', $item->fresh()->summary);
@@ -44,6 +53,7 @@ class RssArticleWorkflowTest extends TestCase
             ->assertSessionHas('status', 'Utkastet för det här RSS-inlägget finns redan.');
 
         $this->assertDatabaseCount('articles', 1);
+        Queue::assertPushed(RewriteRssArticle::class, 1);
     }
 
     public function test_rss_item_with_only_a_summary_becomes_a_readable_public_article(): void
@@ -65,6 +75,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
             ->assertSessionHas('status', 'Artikeln har publicerats.');
         $superblog->update(['status' => 'published']);
+        $article->refresh();
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -400,11 +411,18 @@ class RssArticleWorkflowTest extends TestCase
         $this->assertSame('Updated published body', $this->articleIntroduction($article));
         $this->assertSame('published', $article->status);
         $this->assertTrue($publishedAt->equalTo($article->published_at));
-        $this->assertTrue($contentEditAt->equalTo($article->content_modified_at));
+        $this->assertNull($article->content_modified_at, 'Working edits must not change the public modified date before publication.');
+        $this->assertSame('A source story', $article->published_snapshot['title']);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
             ->assertSessionHasErrors('status');
         $this->assertSame('published', $article->fresh()->status);
+        $this->assertTrue($publishedAt->equalTo($article->fresh()->published_at));
+        $this->assertNull($article->fresh()->content_modified_at);
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertSessionHas('status');
+        $this->assertSame('Updated published title', $article->fresh()->published_snapshot['title']);
         $this->assertTrue($publishedAt->equalTo($article->fresh()->published_at));
         $this->assertTrue($contentEditAt->equalTo($article->fresh()->content_modified_at));
 
@@ -503,7 +521,11 @@ class RssArticleWorkflowTest extends TestCase
             ->post(route('admin.superblogs.rss-sources.items.article.store', [$superblog, $source, $item]))
             ->assertRedirect();
 
-        return Article::query()->where('rss_item_id', $item->getKey())->firstOrFail();
+        $article = Article::query()->where('rss_item_id', $item->getKey())->firstOrFail();
+        // Publication-flow fixtures represent an already completed rewrite; queue behavior is tested separately.
+        $article->forceFill(['ai_status' => 'ready', 'is_selected_for_publication' => true])->save();
+
+        return $article->fresh();
     }
 
     private function makeUser(bool $superAdmin = false): User

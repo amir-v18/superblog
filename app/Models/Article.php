@@ -20,6 +20,9 @@ class Article extends Model
             'published_at' => 'datetime',
             'content_modified_at' => 'datetime',
             'content_format' => ArticleContentFormat::class,
+            'published_snapshot' => 'array',
+            'ai_attempts' => 'integer',
+            'ai_processing_started_at' => 'datetime',
         ];
     }
 

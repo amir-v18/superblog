@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ArticleContentFormat;
+use App\Models\Article;
 use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
@@ -27,8 +28,12 @@ class RssFeedFetcher
         private readonly ArticleHtmlSanitizer $htmlSanitizer,
     ) {}
 
-    public function fetch(RssSource $rssSource): int
+    public function fetch(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity = 5): int
     {
+        if ($quantity < 1 || $quantity > self::MAX_ITEMS) {
+            throw new InvalidArgumentException('RSS fetch quantity must be between 1 and '.self::MAX_ITEMS.'.');
+        }
+
         $target = $this->safeTarget($rssSource->url);
         $bytes = 0;
         $sizeExceeded = false;
@@ -88,13 +93,18 @@ class RssFeedFetcher
 
         $items = $this->parse($body);
 
-        return DB::transaction(function () use ($rssSource, $items): int {
+        return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity): int {
             // Lock in the same order as article creation so concurrent fetches share slug allocation safely.
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($rssSource->superblog_id);
             $lockedSource = $lockedSuperblog->rssSources()->whereKey($rssSource->getKey())->lockForUpdate()->firstOrFail();
             $imported = 0;
+            $articlesQueued = 0;
 
             foreach ($items as $item) {
+                if ($articlesQueued >= $quantity) {
+                    break;
+                }
+
                 $identity = $item['guid'] ?: ($item['url'] ?: hash('sha256', $item['title'].'|'.$item['published_at'].'|'.$item['content']));
                 $externalId = hash('sha256', $identity);
 
@@ -109,6 +119,10 @@ class RssFeedFetcher
                 })->first();
 
                 if (! $rssItem) {
+                    if ($imported >= $quantity) {
+                        break;
+                    }
+
                     $rssItem = $lockedSource->rssItems()->create([
                         'external_id' => $externalId,
                         'guid' => $item['guid'],
@@ -124,7 +138,11 @@ class RssFeedFetcher
                     $imported++;
                 }
 
-                $this->createArticleIfMissing($lockedSuperblog, $rssItem);
+                $article = $this->createArticleIfMissing($lockedSuperblog, $rssItem);
+                if ($article) {
+                    $rewriteDispatcher->queue($article);
+                    $articlesQueued++;
+                }
             }
 
             $lockedSource->forceFill(['last_fetched_at' => now()])->save();
@@ -133,10 +151,10 @@ class RssFeedFetcher
         });
     }
 
-    private function createArticleIfMissing(Superblog $superblog, RssItem $rssItem): void
+    private function createArticleIfMissing(Superblog $superblog, RssItem $rssItem): ?Article
     {
         if ($rssItem->article()->exists()) {
-            return;
+            return null;
         }
 
         $baseSlug = Str::slug($rssItem->title) ?: 'rss-item-'.$rssItem->getKey();
@@ -149,7 +167,7 @@ class RssFeedFetcher
             $slug = rtrim(mb_substr($baseSlug, 0, 255 - strlen($ending)), '-').$ending;
         }
 
-        $superblog->articles()->create([
+        return $superblog->articles()->create([
             'rss_item_id' => $rssItem->getKey(),
             'content_format' => ArticleContentFormat::LegacyHtml,
             'title' => $rssItem->title,
@@ -157,7 +175,7 @@ class RssFeedFetcher
             'content' => $this->articleContent($rssItem),
             'source_type' => 'rss',
             'status' => 'draft',
-            'is_selected_for_publication' => true,
+            'is_selected_for_publication' => false,
         ]);
     }
 

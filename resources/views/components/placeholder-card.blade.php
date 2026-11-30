@@ -11,7 +11,7 @@
     </div>
     @if ($article && $superblog)
         <h3 class="my-1.75 line-clamp-2 min-h-11 font-display text-sm leading-[1.35] font-semibold">
-            <a href="{{ route('public.superblogs.articles.show', [$superblog, $article]) }}" target="_blank" rel="noopener" class="hover:underline">{{ $article->title }}</a>
+            <a href="{{ route('public.superblogs.articles.show', [$superblog, $article->published_slug ?: $article->slug]) }}" target="_blank" rel="noopener" class="hover:underline">{{ $article->title }}</a>
         </h3>
         <x-article-date-lines :article="$article" class="text-[11px] text-ink/60" />
     @else
