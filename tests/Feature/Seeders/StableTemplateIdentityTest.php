@@ -5,8 +5,10 @@ namespace Tests\Feature\Seeders;
 use App\Models\Template;
 use App\Models\User;
 use Database\Seeders\TemplateSeeder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -14,13 +16,14 @@ class StableTemplateIdentityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_explicit_id_migration_maps_renamed_templates_without_changing_superblog_relationships(): void
+    public function test_migration_maps_templates_by_slug_when_database_ids_differ_and_preserves_relationships(): void
     {
-        $this->insertLegacyTemplate(3, 'A name an admin chose', 'a-custom-slug', true);
-        $this->insertLegacyTemplate(4, 'Another custom name', 'another-custom-slug', false);
+        // Oliver's database uses ID 2 for Modern and ID 4 for Classic; IDs are not template identities.
+        $this->insertLegacyTemplate(2, 'Modern magasin', 'modern', true);
+        $this->insertLegacyTemplate(4, 'Klassisk tidning', 'classic', false);
         $user = User::factory()->create();
         $modernBlog = $user->superblogs()->create([
-            'template_id' => 3,
+            'template_id' => 2,
             'name' => 'Modern Superblog',
             'slug' => 'modern-superblog',
         ]);
@@ -33,53 +36,125 @@ class StableTemplateIdentityTest extends TestCase
         $this->stableKeyMigration()->up();
 
         $this->assertDatabaseHas('templates', [
-            'id' => 3,
-            'name' => 'A name an admin chose',
-            'slug' => 'a-custom-slug',
+            'id' => 2,
+            'name' => 'Modern magasin',
+            'slug' => 'modern',
             'seed_key' => 'template-modern',
             'is_active' => true,
         ]);
         $this->assertDatabaseHas('templates', [
             'id' => 4,
-            'name' => 'Another custom name',
-            'slug' => 'another-custom-slug',
+            'name' => 'Klassisk tidning',
+            'slug' => 'classic',
             'seed_key' => 'template-classic',
             'is_active' => false,
         ]);
-        $this->assertSame(3, $modernBlog->fresh()->template_id);
+        $this->assertSame(2, $modernBlog->fresh()->template_id);
         $this->assertSame(4, $classicBlog->fresh()->template_id);
     }
 
-    public function test_mapping_migration_fails_safely_when_an_existing_row_owns_the_requested_key(): void
+    public function test_migration_fails_without_partial_changes_when_a_required_template_is_missing(): void
     {
-        $this->insertLegacyTemplate(3, 'Modern', 'modern', true, 'template-classic');
-        $this->insertLegacyTemplate(4, 'Classic', 'classic', true);
+        $this->insertLegacyTemplate(2, 'Modern magasin', 'modern', true);
 
         try {
             $this->stableKeyMigration()->up();
-            $this->fail('Expected the migration to reject a key assigned to the wrong template ID.');
+            $this->fail('Expected the migration to reject a missing classic template.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('template ID 3 already has a different key', $exception->getMessage());
+            $this->assertStringContainsString("template slug 'classic' is missing", $exception->getMessage());
         }
 
-        $this->assertNull(Template::findOrFail(4)->seed_key);
-        $this->assertSame('template-classic', Template::findOrFail(3)->seed_key);
+        $this->assertNull(Template::findOrFail(2)->seed_key);
     }
 
-    public function test_mapping_migration_rolls_back_if_an_unmapped_template_exists(): void
+    public function test_migration_rejects_duplicate_template_slugs_before_updating_any_key(): void
     {
-        $this->insertLegacyTemplate(3, 'Modern', 'modern', true);
-        $this->insertLegacyTemplate(4, 'Classic', 'classic', true);
+        // The production schema has a unique slug index; remove it here to simulate a corrupted legacy table.
+        Schema::table('templates', fn (Blueprint $table) => $table->dropUnique(['slug']));
+        $this->insertLegacyTemplate(2, 'Modern magasin', 'modern', true);
+        $this->insertLegacyTemplate(4, 'Klassisk tidning', 'classic', true);
+        $this->insertLegacyTemplate(5, 'Duplicate Modern', 'modern', true);
+
+        try {
+            $this->stableKeyMigration()->up();
+            $this->fail('Expected the migration to reject an ambiguous modern slug.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString("template slug 'modern' is ambiguous", $exception->getMessage());
+        }
+
+        $this->assertNull(Template::findOrFail(2)->seed_key);
+        $this->assertNull(Template::findOrFail(4)->seed_key);
+        $this->assertNull(Template::findOrFail(5)->seed_key);
+    }
+
+    public function test_migration_rejects_a_template_with_an_unexpected_existing_key(): void
+    {
+        $this->insertLegacyTemplate(2, 'Modern magasin', 'modern', true, 'template-classic');
+        $this->insertLegacyTemplate(4, 'Klassisk tidning', 'classic', true);
+
+        try {
+            $this->stableKeyMigration()->up();
+            $this->fail('Expected the migration to reject the unexpected key on Modern.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString("template slug 'modern' already has unexpected key 'template-classic'", $exception->getMessage());
+        }
+
+        $this->assertSame('template-classic', Template::findOrFail(2)->seed_key);
+        $this->assertNull(Template::findOrFail(4)->seed_key);
+    }
+
+    public function test_migration_rejects_a_stable_key_already_assigned_to_another_slug(): void
+    {
+        $this->insertLegacyTemplate(2, 'Modern magasin', 'modern', true);
+        $this->insertLegacyTemplate(4, 'Klassisk tidning', 'classic', true);
+        $this->insertLegacyTemplate(8, 'Legacy template', 'legacy', false, 'template-modern');
+
+        try {
+            $this->stableKeyMigration()->up();
+            $this->fail('Expected the migration to reject a key assigned to a different slug.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString("the key already belongs to template slug 'legacy'", $exception->getMessage());
+        }
+
+        $this->assertNull(Template::findOrFail(2)->seed_key);
+        $this->assertNull(Template::findOrFail(4)->seed_key);
+        $this->assertSame('template-modern', Template::findOrFail(8)->seed_key);
+    }
+
+    public function test_migration_rejects_duplicate_existing_stable_keys_before_updating_any_key(): void
+    {
+        // The production schema makes seed_key unique; remove the index to simulate a corrupted legacy table.
+        Schema::table('templates', fn (Blueprint $table) => $table->dropUnique(['seed_key']));
+        $this->insertLegacyTemplate(2, 'Modern magasin', 'modern', true);
+        $this->insertLegacyTemplate(4, 'Klassisk tidning', 'classic', true);
+        $this->insertLegacyTemplate(6, 'Legacy one', 'legacy-one', false, 'unexpected-key');
+        $this->insertLegacyTemplate(7, 'Legacy two', 'legacy-two', false, 'unexpected-key');
+
+        try {
+            $this->stableKeyMigration()->up();
+            $this->fail('Expected the migration to reject duplicate existing stable keys.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('Duplicate existing keys: unexpected-key', $exception->getMessage());
+        }
+
+        $this->assertNull(Template::findOrFail(2)->seed_key);
+        $this->assertNull(Template::findOrFail(4)->seed_key);
+    }
+
+    public function test_migration_rejects_unmapped_unkeyed_templates_without_partial_updates(): void
+    {
+        $this->insertLegacyTemplate(2, 'Modern magasin', 'modern', true);
+        $this->insertLegacyTemplate(4, 'Klassisk tidning', 'classic', true);
         $this->insertLegacyTemplate(5, 'Unknown legacy template', 'unknown', false);
 
         try {
             $this->stableKeyMigration()->up();
-            $this->fail('Expected the migration to reject the unkeyed template ID 5.');
+            $this->fail('Expected the migration to reject an unmapped legacy template.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('Explicitly map these template IDs first: 5', $exception->getMessage());
+            $this->assertStringContainsString('unknown (ID 5)', $exception->getMessage());
         }
 
-        $this->assertNull(Template::findOrFail(3)->seed_key);
+        $this->assertNull(Template::findOrFail(2)->seed_key);
         $this->assertNull(Template::findOrFail(4)->seed_key);
         $this->assertNull(Template::findOrFail(5)->seed_key);
     }
