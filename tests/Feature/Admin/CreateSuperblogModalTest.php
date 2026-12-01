@@ -66,7 +66,7 @@ class CreateSuperblogModalTest extends TestCase
             ->assertSee('id="create-domain" name="domain" value="ogiltig"', false)
             ->assertSee('id="domain" name="domain" value=""', false)
             // The error sits under the modal's domain field and is announced with it.
-            ->assertSee('aria-describedby="create-domain-error create-domain-help"', false)
+            ->assertSee('aria-describedby="create-domain-error"', false)
             ->assertSee('aria-invalid="true"', false)
             ->assertSee('<p id="create-domain-error" class="mt-2 text-[13px] font-semibold text-studio-bad">The domain field format is invalid.</p>', false);
 
@@ -92,7 +92,6 @@ class CreateSuperblogModalTest extends TestCase
         $modal = $this->modal($admin);
         $form = $this->modalForm($admin);
 
-        $this->assertStringContainsString('Välj en aktiv mall när du skapar magasinet.', $modal);
         $this->assertStringContainsString('Observera: Mallen kan inte bytas efter att Superbloggen har skapats.', $form);
         $this->assertStringNotContainsString('mallen kan bytas senare', $modal);
 

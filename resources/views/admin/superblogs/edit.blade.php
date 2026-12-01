@@ -68,17 +68,15 @@
 
                         <div>
                             <label for="slug" class="block text-sm font-medium">Slug</label>
-                            <x-admin.input id="slug" name="slug" value="{{ $old('slug', $superblog->slug) }}" required maxlength="255" aria-describedby="slug-help" class="mt-2" />
-                            <p id="slug-help" class="mt-1 text-sm text-studio-muted">Adressen blir /superblogs/{slug}. Använd små bokstäver och bindestreck. Måste vara unik.</p>
+                            <x-admin.input id="slug" name="slug" value="{{ $old('slug', $superblog->slug) }}" required maxlength="255" class="mt-2" />
                         </div>
 
                         <div>
                             <span class="block text-sm font-medium">Vald mall</span>
                             <p class="mt-2 rounded-lg border border-studio-line bg-studio-bg p-3 text-sm">{{ $superblog->template?->name ?? 'Okänd mall' }}</p>
-                            <p class="mt-1 text-sm text-studio-muted">Mallen väljs när Superblocket skapas och kan inte ändras senare.</p>
                         </div>
 
-                        <x-admin.domain-input id="domain" :value="$old('domain', $superblog->domain)" help="Skriv bara domänen, utan https://.">
+                        <x-admin.domain-input id="domain" :value="$old('domain', $superblog->domain)">
                             Webbadress (valfri)
                         </x-admin.domain-input>
 
@@ -88,7 +86,6 @@
                     </form>
                     <section aria-labelledby="delete-superblog-heading" class="rounded-lg border border-studio-bad/35 bg-studio-panel p-4">
                         <h3 id="delete-superblog-heading" class="font-semibold text-studio-bad">Ta bort Superblog</h3>
-                        <p class="mt-1 text-sm text-studio-muted">Tar permanent bort sajten och dess innehåll.</p>
                         <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="mt-3 inline-flex rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort Superblog permanent</a>
                     </section>
                 @elseif ($tab === 'floden')
@@ -183,7 +180,6 @@
                 @elseif ($tab === 'innehall')
                     <section aria-labelledby="articles-heading" data-ai-status-poll-url="{{ route('admin.superblogs.articles.ai-status', $superblog) }}" data-ai-status-active="{{ $hasActiveAiRewrites ? 'true' : 'false' }}">
                         <h2 id="articles-heading" class="text-lg font-semibold">Innehåll</h2>
-                        <p class="mt-1 text-sm text-studio-muted">Välj vilka artiklar som ska ingå i publiceringen. På ett publicerat Superblogg tillämpas urvalet direkt när du sparar. När Superblogget är offline sparas bara urvalet.</p>
                         <p data-ai-status-poll-error hidden role="alert" class="mt-3 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">AI-statusen kunde inte uppdateras. Vi försöker igen automatiskt.</p>
                         <div hidden data-article-delete-notice role="status" aria-live="polite" class="fixed top-4 right-4 left-4 z-50 mx-auto max-w-md rounded-lg border border-studio-ok/30 bg-studio-live p-3 text-sm text-studio-ok shadow-xl"></div>
 
@@ -197,26 +193,11 @@
                 @elseif ($tab === 'skriv-artikel')
                     <section aria-labelledby="write-article-heading">
                         <h2 id="write-article-heading" class="text-lg font-semibold">Skriv artikel</h2>
-                        <p class="mt-1 text-sm text-studio-muted">Skapa en manuell artikel som sparas som utkast. Den publiceras inte automatiskt.</p>
                         <a href="{{ route('admin.superblogs.articles.create', $superblog) }}" class="mt-4 inline-flex rounded-lg bg-studio-brand px-4 py-2 text-sm font-medium text-studio-on-brand hover:bg-studio-brand-hover studio-focus-ring">Skapa artikel</a>
-                        <p class="mt-5 text-sm text-studio-muted">Redigera befintliga artiklar under <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="font-medium text-studio-ink underline underline-offset-4 studio-focus-ring">Innehåll</a>. Där visas manuella artiklar tillsammans med RSS-artiklar.</p>
                     </section>
                 @elseif ($tab === 'publicera')
                     <section aria-labelledby="publish-heading">
-                        @if ($canManageSettings)
-                            <aside aria-label="Tillfällig information om publiceringsinställningar" class="mb-5 rounded-lg border border-studio-line bg-studio-panel p-4">
-                                <h2 class="text-sm font-semibold">Slutlig publiceringskonfiguration återstår</h2>
-                                <p class="mt-1 text-sm text-studio-muted">Domän, DNS och hosting konfigureras när vi har fått de uppgifter som behövs. Den här delen av inställningarna är tillfällig och ännu inte färdigställd.</p>
-                            </aside>
-                        @endif
                         <h2 id="publish-heading" class="text-lg font-semibold">{{ $canManageSettings ? 'Publicera innehåll' : 'Publicera artiklar' }}</h2>
-                        <p class="mt-1 text-sm text-studio-muted">
-                                @if ($canManageSettings)
-                                    Här visas bara ändringar jämfört med den version som redan är publicerad. Spara först urvalet i Innehåll; inget publiceras när du sparar där.
-                                @else
-                                    Här visas ändringar för artiklar i den här Superbloggen. Du kan publicera eller dra tillbaka enskilda artiklar, men Superbloggens egen status ändras inte här.
-                                @endif
-                        </p>
 
                             @if ($publicationErrors !== [])
                                 @php
@@ -272,7 +253,6 @@
                         @if ($canManageSettings && $superblog->status === 'published')
                             <section aria-labelledby="unpublish-heading" class="mt-8 border-t border-studio-line pt-5">
                                 <h3 id="unpublish-heading" class="text-sm font-semibold">Ta hela Superbloggen offline</h3>
-                                <p class="mt-1 text-sm text-studio-muted">Artiklarnas publicerade versioner och första publiceringsdatum bevaras.</p>
                                 <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-4">
                                     @csrf
                                     <button type="submit" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 studio-focus-ring studio-light:border-studio-bad">Avpublicera Superblog</button>
@@ -295,7 +275,6 @@
 
                         <div>
                             <h2 class="text-lg font-semibold">Utseende</h2>
-                            <p class="mt-1 text-sm text-studio-muted">Välj ett tema för magasinets publika sida. Fler färger och typsnitt kommer senare.</p>
                             @if ($currentTheme === null)
                                 <p class="mt-2 text-sm text-studio-muted">Inget tema är valt än.</p>
                             @endif

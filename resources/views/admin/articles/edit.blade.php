@@ -71,7 +71,6 @@
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-studio-line pb-4">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[.12em] text-studio-muted">Artikelredigerare</p>
-                        <p class="mt-1 text-sm text-studio-muted">Klicka i artikeln och skriv. Titeln är sidans enda huvudrubrik.</p>
                     </div>
                     <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
                 </div>
@@ -97,8 +96,6 @@
                 </div>
 
                 <p data-article-link-notice class="mb-4 rounded-lg border border-studio-warn-line bg-studio-warn-bg px-3 py-2 text-sm text-studio-warn-ink" role="status" aria-live="polite" hidden></p>
-                <p class="mb-4 text-xs text-studio-muted">Använd rubriker för att strukturera artikeln. En underrubrik kan läggas till efter en huvudrubrik.</p>
-
                 <div class="mx-auto max-w-3xl rounded-lg bg-paper p-5 font-body text-ink shadow-sm sm:p-10" data-theme="{{ $articleTheme }}" data-article-editor-preview>
                     <article>
                         <header class="pb-6">
@@ -149,9 +146,7 @@
             </div>
 
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="article-image-heading">
-                <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild</h2>
-                <p class="mt-1 text-sm text-studio-muted">En valfri bild lagras privat och visas bara för behöriga användare eller via en publicerad artikel.</p>
-                @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
+                <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild</h2>                @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-start">
                     <label class="block text-sm font-medium" for="article-image">Ladda upp eller byt bild
                         <input id="article-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" data-article-image-input class="mt-2 block h-11 w-full rounded-lg border border-studio-line bg-studio-bg p-1 text-sm text-studio-ink file:mr-3 file:rounded-md file:border-0 file:bg-studio-pill file:px-3 file:py-1 file:text-sm file:font-medium file:text-studio-ink">
@@ -171,9 +166,7 @@
             </section>
 
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading">
-                <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Varumärkeslänk</h2>
-                <p class="mt-1 text-sm text-studio-muted">Varumärkeslänken visas under ”Källor”. Produkt- och tjänstelänkar läggs direkt i markerad artikeltext med knappen Infoga länk.</p>
-                <div class="mt-4 max-w-xl space-y-3">
+                <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Varumärkeslänk</h2>                <div class="mt-4 max-w-xl space-y-3">
                     <input type="hidden" name="links[product][url]" value="{{ old('links.product.url', $productLink->url ?? '') }}" data-editor-link-url="product">
                     <input type="hidden" name="links[product][anchor_text]" value="{{ old('links.product.anchor_text', $productLink->anchor_text ?? '') }}" data-editor-link-anchor="product">
                     <label class="block text-sm font-medium" for="brand-url">Varumärkets webbadress <span data-required-marker="brand-url" hidden class="font-semibold text-studio-bad" aria-hidden="true">*</span>
@@ -187,8 +180,7 @@
 
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5">
                 <label for="slug" class="block text-sm font-medium">Artikelns URL-slug <span data-required-marker="slug" class="font-semibold text-studio-bad" aria-hidden="true">*</span></label>
-                <input id="slug" name="slug" value="{{ old('slug', $article->slug) }}" required maxlength="255" aria-describedby="slug-help" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-                <p id="slug-help" class="mt-1 text-sm text-studio-muted">Använd små bokstäver och bindestreck. Sluggen måste vara unik inom den här Superbloggen.</p>
+                <input id="slug" name="slug" value="{{ old('slug', $article->slug) }}" required maxlength="255" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
             </section>
 
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">

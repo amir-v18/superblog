@@ -24,7 +24,6 @@ class SuperblogBuilderTest extends TestCase
             ->assertSee('id="slug" name="slug"', false)
             ->assertSee('Vald mall')
             ->assertSee('News')
-            ->assertSee('Mallen väljs när Superblocket skapas och kan inte ändras senare.')
             ->assertDontSee('name="theme"', false);
         $this->assertSame(1, substr_count($basics->getContent(), 'name="template_id"'));
 
