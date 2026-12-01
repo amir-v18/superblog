@@ -110,9 +110,8 @@
                             {{-- The backend requires is_active, so new feeds are added as active. --}}
                             <input type="hidden" name="is_active" value="1">
                             <h3 class="text-[13px] font-semibold">Lägg till flöde</h3>
-                            {{-- A failed card save also flashes name and url, so andrar keeps that text out of this form. --}}
-                            <x-admin.input name="name" value="{{ old('andrar') ? '' : $old('name') }}" required maxlength="255" placeholder="Namn, t.ex. Lokalnytt" aria-label="Flödets namn" class="text-sm" />
-                            <x-admin.input name="url" type="url" value="{{ old('andrar') ? '' : $old('url') }}" required maxlength="65535" placeholder="https://exempel.se/rss.xml" aria-label="Flödets adress" class="text-sm" />
+                            <x-admin.input name="name" value="{{ $old('name') }}" required maxlength="255" placeholder="Namn, t.ex. Lokalnytt" aria-label="Flödets namn" class="text-sm" />
+                            <x-admin.input name="url" type="url" value="{{ $old('url') }}" required maxlength="65535" placeholder="https://exempel.se/rss.xml" aria-label="Flödets adress" class="text-sm" />
                             <x-admin.button class="self-end">Lägg till</x-admin.button>
                         </form>
 
@@ -126,13 +125,10 @@
                         @else
                             <ul class="flex flex-col gap-2.5">
                                 @foreach ($rssSources as $rssSource)
-                                    @php
-                                        $isEditing = (string) old('andrar') === (string) $rssSource->id;
-                                    @endphp
                                     <li @class(['flex flex-col gap-2 rounded-[10px] border border-studio-line p-[11px]', 'opacity-60' => ! $rssSource->is_active])>
                                         <div class="flex items-center gap-2.5">
-                                            <x-admin.input form="feed-{{ $rssSource->id }}" name="name" value="{{ $isEditing ? old('name') : $rssSource->name }}" required maxlength="255" aria-label="Flödets namn" class="min-w-0 text-sm font-semibold" />
-                                            {{-- A separate form sending the saved values: Enter in a text field saves instead of toggling, and unsaved text is never saved by the toggle. --}}
+                                            <p class="min-w-0 flex-1 truncate text-sm font-semibold" title="{{ $rssSource->name }}">{{ $rssSource->name }}</p>
+                                            {{-- The toggle resends the saved name and url, which the update endpoint requires. --}}
                                             <form method="POST" action="{{ route('admin.superblogs.rss-sources.update', [$superblog, $rssSource]) }}" class="flex shrink-0">
                                                 @csrf
                                                 @method('PUT')
@@ -149,27 +145,20 @@
                                                 <input type="hidden" name="fran" value="byggaren">
                                             </form>
                                         @endif
-                                        <form id="feed-{{ $rssSource->id }}" method="POST" action="{{ route('admin.superblogs.rss-sources.update', [$superblog, $rssSource]) }}" class="flex flex-col gap-2">
-                                            @csrf
-                                            @method('PUT')
-                                            <input type="hidden" name="fran" value="byggaren">
-                                            <input type="hidden" name="andrar" value="{{ $rssSource->id }}">
-                                            <input type="hidden" name="is_active" value="{{ $rssSource->is_active ? 1 : 0 }}">
-                                            <x-admin.input name="url" type="url" value="{{ $isEditing ? old('url') : $rssSource->url }}" required maxlength="65535" aria-label="Flödets adress" class="text-sm" />
-                                            <div class="flex items-center justify-end gap-3">
-                                                @if ($rssSource->is_active)
-                                                    {{-- form= ties this button to its own form, so Enter in a text field still saves. --}}
-                                                    <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
-                                                        <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
-                                                        <label for="fetch-quantity-{{ $rssSource->id }}" class="text-xs text-studio-muted">Högst</label>
-                                                        <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-                                                        <span class="text-xs text-studio-muted">artiklar</span>
-                                                    </div>
-                                                @endif
-                                                <a href="{{ route('admin.superblogs.rss-sources.delete', [$superblog, $rssSource, 'fran' => 'byggaren']) }}" class="text-[13px] font-semibold text-studio-bad underline underline-offset-4 studio-focus-ring">Ta bort</a>
-                                                <button type="submit" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring">Spara</button>
-                                            </div>
-                                        </form>
+                                        <p class="break-all text-sm text-studio-muted">{{ $rssSource->url }}</p>
+                                        <div class="flex items-center justify-end gap-3">
+                                            @if ($rssSource->is_active)
+                                                <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
+                                                    <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
+                                                    <label for="fetch-quantity-{{ $rssSource->id }}" class="text-xs text-studio-muted">Högst</label>
+                                                    <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
+                                                    <span class="text-xs text-studio-muted">artiklar</span>
+                                                </div>
+                                            @endif
+                                            <a href="{{ route('admin.superblogs.rss-sources.delete', [$superblog, $rssSource, 'fran' => 'byggaren']) }}" aria-label="Ta bort {{ $rssSource->name }}" title="Ta bort" class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-studio-bad hover:bg-studio-bad/12 studio-focus-ring">
+                                                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-4" xmlns="http://www.w3.org/2000/svg"><path d="M3.5 5.5h13m-11.5 0 .7 11h8.6l.7-11M7.5 5.5V3.75h5V5.5m-4.25 3v5m3.5-5v5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>
+                                            </a>
+                                        </div>
                                         {{-- The count is stored RSS items, not published articles. --}}
                                         <small class="text-[13px] text-studio-muted">{{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : 'Pausad' }}</small>
                                     </li>
