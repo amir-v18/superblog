@@ -232,7 +232,11 @@ class PublicSuperblogTest extends TestCase
         preg_match('/<main.*?<\/main>/s', $publicHtml, $publicMain);
         preg_match('/<main.*?<\/main>/s', $previewHtml, $previewMain);
         $this->assertNotEmpty($publicMain);
-        $this->assertSame($publicMain[0], $previewMain[0]);
+        // The preview adds a "Redigera" link to every shown article (the manual one appears twice: lead story and
+        // "Mest lästa"); apart from those links, the content must match.
+        $this->assertSame(3, substr_count($previewMain[0], 'data-preview-edit-link'));
+        $withoutEditLinks = preg_replace('/<a [^>]*data-preview-edit-link.*?<\/a>/s', '', $previewMain[0]);
+        $this->assertSame(preg_replace('/\s+/', ' ', $publicMain[0]), preg_replace('/\s+/', ' ', $withoutEditLinks));
     }
 
     public function test_only_the_admin_preview_is_kept_out_of_search_results(): void

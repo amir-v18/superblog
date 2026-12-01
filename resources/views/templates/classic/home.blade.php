@@ -61,6 +61,7 @@
                                     <a href="{{ route('public.superblogs.articles.show', [$superblog, $story->published_slug ?: $story->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
                                 </h3>
                                 <x-classic.date :article="$story" :class="$byline" />
+                                <x-preview-edit-link :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1.5" />
                             @else
                                 <div class="my-[7px] w-[92%] {{ $textLine }}"></div>
                                 <div class="my-[7px] w-[70%] {{ $textLine }}"></div>
@@ -78,6 +79,7 @@
                             <a href="{{ route('public.superblogs.articles.show', [$superblog, $lead->published_slug ?: $lead->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $lead->title }}</a>
                         </h2>
                         <div class="mt-2 mb-3.5 border-y border-line py-[5px] text-center {{ $byline }}"><x-classic.date :article="$lead" /></div>
+                        <x-preview-edit-link :article="$lead" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mx-auto mb-3.5 flex" />
                     @else
                         <div class="my-2.5 {{ $headLine }}"></div>
                         <div class="mx-auto my-2 w-[70%] {{ $headLine }}"></div>
@@ -114,6 +116,7 @@
                                     <div class="min-w-0">
                                         <a href="{{ route('public.superblogs.articles.show', [$superblog, $article->published_slug ?: $article->slug]) }}" target="_blank" rel="noopener" class="hover:underline">{{ $article->title }}</a>
                                         <x-classic.date :article="$article" :class="$byline" />
+                                        <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1" />
                                     </div>
                                 </li>
                             @empty
@@ -158,6 +161,7 @@
                                         <a href="{{ route('public.superblogs.articles.show', [$superblog, $story->published_slug ?: $story->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
                                     </h3>
                                     <x-classic.date :article="$story" :class="$byline" />
+                                    <x-preview-edit-link :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1.5" />
                                 @else
                                     <div class="my-[7px] w-[92%] {{ $textLine }}"></div>
                                     <div class="my-[7px] w-[70%] {{ $textLine }}"></div>

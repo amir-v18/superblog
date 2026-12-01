@@ -187,6 +187,37 @@ class SuperblogPreviewTest extends TestCase
             ->assertDontSee('Här visas din första artikel');
     }
 
+    public function test_preview_links_each_article_to_its_editor_but_the_public_site_does_not(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $superblog = $this->makeSuperblog($admin);
+        $superblog->update(['status' => 'published']);
+        $articles = collect(range(1, 4))->map(fn (int $number) => $this->snapshotPublishedArticle($superblog->articles()->create([
+            'title' => "Editable preview article {$number}",
+            'slug' => "editable-preview-article-{$number}",
+            'content' => 'Live article content.',
+            'source_type' => 'manual',
+            'status' => 'published',
+            'is_selected_for_publication' => true,
+            'published_at' => now()->subMinutes($number),
+        ])));
+
+        foreach (['template-modern', 'template-classic'] as $seedKey) {
+            $superblog->template->forceFill(['seed_key' => $seedKey])->save();
+
+            $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();
+            foreach ($articles as $article) {
+                $preview->assertSee('href="'.route('admin.superblogs.articles.edit', [$superblog, $article]).'" target="_top"', false);
+            }
+
+            $this->get(route('public.superblogs.show', $superblog))
+                ->assertOk()
+                ->assertSee('Editable preview article 1')
+                ->assertDontSee('data-preview-edit-link', false)
+                ->assertDontSee(route('admin.superblogs.articles.edit', [$superblog, $articles->first()]), false);
+        }
+    }
+
     public function test_offline_preview_shows_checked_articles_after_saving_selection(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);

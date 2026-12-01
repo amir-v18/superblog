@@ -52,6 +52,7 @@
                                 <a href="{{ route('public.superblogs.articles.show', [$superblog, $featuredArticle->published_slug ?: $featuredArticle->slug]) }}" target="_blank" rel="noopener" class="hover:underline">{{ $featuredArticle->title }}</a>
                             </h2>
                             <x-article-date-lines :article="$featuredArticle" class="text-xs text-ink/60" />
+                            <x-preview-edit-link :article="$featuredArticle" :superblog="$superblog" :is-preview="$isPreview" />
                         </div>
                     @else
                         <div class="absolute right-5 bottom-5 left-5 flex flex-col gap-2 rounded-md bg-paper/92 p-4">
@@ -74,6 +75,7 @@
                         <div class="border-b border-ink/12 py-3">
                             <a href="{{ route('public.superblogs.articles.show', [$superblog, $article->published_slug ?: $article->slug]) }}" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ $article->title }}</a>
                             <x-article-date-lines :article="$article" class="mt-1 text-[11px] text-ink/60" />
+                            <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview" class="mt-1.5" />
                         </div>
                     @empty
                         @if ($articles->isEmpty())
