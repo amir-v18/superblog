@@ -293,7 +293,7 @@ class ArticlePublicationTest extends TestCase
         $this->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
             ->assertSee('Still published article')
-            ->assertSee(route('public.superblogs.articles.show', [$superblog, $article]), false);
+            ->assertSee(route('admin.superblogs.preview.article', [$superblog, $article]), false);
     }
 
     public function test_unassigned_user_cannot_unpublish_a_superblog(): void

@@ -267,6 +267,8 @@ The public request host resolves the Superblog by its exact current configured d
 
 Admin preview uses the same template views/content rules, but may render selected drafts for an offline Superblog. Preview routes stay authenticated and authorized and are never exposed as public routes. The homepage shows the combined chronological timeline, fills template positions first, and continues with all remaining eligible articles. The manual-only “Mest lästa artiklar just nu” sidebar remains separate from that timeline.
 
+Status: the admin preview has its own authorized, noindexed article page (`admin.superblogs.preview.article`) that follows the preview homepage's rules: the published snapshot for a published Superblog, otherwise the working version of a selected article. Preview article links stay inside the preview and each preview article has an editor link; public article links open in the same tab, and article pages link back to their Superblog's homepage (the preview homepage inside the preview). Verified with SQLite feature tests only, not in a browser.
+
 ## 8. Duplicate protection and source audit
 
 RSS ingestion deduplicates within a source using stable feed identifiers such as GUID, external ID, source URL, and content hash. The database unique key on `articles.rss_item_id` is the final guard against duplicate Article creation. Repeated fetches must not overwrite the RSS source snapshot, AI content, or article publication selection, and must not queue a rewrite for an existing article.

@@ -62,7 +62,7 @@ class ClassicFrontPageTest extends TestCase
 
         // Links go to the public article page, in a new tab, as on the Modern front page.
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
-        $this->assertStringContainsString('href="'.route('public.superblogs.articles.show', [$superblog, $story1]).'" target="_blank" rel="noopener"', $lead);
+        $this->assertStringContainsString('href="'.route('admin.superblogs.preview.article', [$superblog, $story1]).'"', $lead);
     }
 
     public function test_classic_homepage_uses_an_articles_attached_image_in_its_existing_image_slot(): void
@@ -129,7 +129,7 @@ class ClassicFrontPageTest extends TestCase
         $manual1CreatedDate = $manual1->created_at->locale('sv')->isoFormat('D MMM YYYY');
         $this->assertStringContainsString('<span>Skapad:</span>', $mostRead);
         $this->assertStringContainsString('>'.$manual1CreatedDate.'</time>', $mostRead);
-        $this->assertStringContainsString('href="'.route('public.superblogs.articles.show', [$superblog, $manual1]).'" target="_blank" rel="noopener"', $mostRead);
+        $this->assertStringContainsString('href="'.route('admin.superblogs.preview.article', [$superblog, $manual1]).'"', $mostRead);
     }
 
     public function test_most_read_explains_itself_when_there_are_articles_but_no_manual_ones(): void

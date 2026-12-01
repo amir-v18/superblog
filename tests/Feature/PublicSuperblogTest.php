@@ -218,8 +218,8 @@ class PublicSuperblogTest extends TestCase
     {
         $admin = User::factory()->create(['approval_status' => 'approved', 'is_super_admin' => true]);
         $superblog = $this->makeSuperblog('published', 'matching-home', $admin);
-        $this->makeArticle($superblog, 'Manual home story', 'manual', 'published', true, now());
-        $this->makeArticle($superblog, 'RSS home story', 'rss', 'published', true, now()->subDay());
+        $manual = $this->makeArticle($superblog, 'Manual home story', 'manual', 'published', true, now());
+        $rss = $this->makeArticle($superblog, 'RSS home story', 'rss', 'published', true, now()->subDay());
 
         $publicHtml = $this->get(route('public.superblogs.show', $superblog))
             ->assertOk()
@@ -233,10 +233,17 @@ class PublicSuperblogTest extends TestCase
         preg_match('/<main.*?<\/main>/s', $previewHtml, $previewMain);
         $this->assertNotEmpty($publicMain);
         // The preview adds a "Redigera" link to every shown article (the manual one appears twice: lead story and
-        // "Mest lästa"); apart from those links, the content must match.
+        // "Mest lästa") and links articles to the preview article page; apart from that, the content must match.
         $this->assertSame(3, substr_count($previewMain[0], 'data-preview-edit-link'));
-        $withoutEditLinks = preg_replace('/<a [^>]*data-preview-edit-link.*?<\/a>/s', '', $previewMain[0]);
-        $this->assertSame(preg_replace('/\s+/', ' ', $publicMain[0]), preg_replace('/\s+/', ' ', $withoutEditLinks));
+        $previewAsPublic = preg_replace('/<a [^>]*data-preview-edit-link.*?<\/a>/s', '', $previewMain[0]);
+        foreach ([$manual, $rss] as $article) {
+            $previewAsPublic = str_replace(
+                route('admin.superblogs.preview.article', [$superblog, $article]),
+                route('public.superblogs.articles.show', [$superblog, $article->published_slug]),
+                $previewAsPublic,
+            );
+        }
+        $this->assertSame(preg_replace('/\s+/', ' ', $publicMain[0]), preg_replace('/\s+/', ' ', $previewAsPublic));
     }
 
     public function test_only_the_admin_preview_is_kept_out_of_search_results(): void
