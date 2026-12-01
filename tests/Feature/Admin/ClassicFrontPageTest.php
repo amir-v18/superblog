@@ -7,6 +7,7 @@ use App\Models\Superblog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\Concerns\CreatesSuperblogs;
 use Tests\TestCase;
 
@@ -16,13 +17,14 @@ use Tests\TestCase;
  */
 class ClassicFrontPageTest extends TestCase
 {
-    use CreatesSuperblogs, RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
     /** Sample texts from the design that must never reach a real page. */
     private const DESIGN_SAMPLES = ['5 kronor', 'Vädret', 'Pris', 'Årg.', 'Grundad', 'Prenumerera', 'Annons', 'Små annonser', 'Allmän Tidning', 'Budbäraren', 'Fortsättning', 'vår medarbetare'];
 
     public function test_articles_fill_the_lead_the_news_and_the_row_in_order(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-19 15:00:00'));
         [$admin, $superblog] = $this->classicMagazine('published');
         // Story 1 is the newest. Each one is a minute older than the one before.
         foreach (range(1, 7) as $number) {
@@ -41,7 +43,10 @@ class ClassicFrontPageTest extends TestCase
         // Exactly seven articles fill the first row, so no extra row follows.
         $this->assertSame(1, substr_count($row, 'grid grid-cols-4'));
         $this->assertSame(4, substr_count($row, '<article'));
-        $this->assertStringContainsString('>9 november 2026</time>', $lead);
+        $leadArticle = Article::where('title', 'Story 1')->firstOrFail();
+        $leadCreatedDate = $leadArticle->created_at->locale('sv')->isoFormat('D MMM YYYY');
+        $this->assertStringContainsString('<span>Skapad:</span>', $lead);
+        $this->assertStringContainsString('>'.$leadCreatedDate.'</time>', $lead);
 
         // Every slot is taken, so no stand-ins are left, and the "Mest lästa" list is full as well.
         foreach (['Här visas din första artikel', 'Av redaktionen', 'rounded-[3px] bg-ink/14', 'Manuella artiklar visas här'] as $standIn) {
@@ -58,6 +63,26 @@ class ClassicFrontPageTest extends TestCase
         // Links go to the public article page, in a new tab, as on the Modern front page.
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
         $this->assertStringContainsString('href="'.route('public.superblogs.articles.show', [$superblog, $story1]).'" target="_blank" rel="noopener"', $lead);
+    }
+
+    public function test_classic_homepage_uses_an_articles_attached_image_in_its_existing_image_slot(): void
+    {
+        [$admin, $superblog] = $this->classicMagazine('draft');
+        $article = $this->makeArticle($superblog, 'Story with image', null, status: 'draft');
+        $article->image()->create([
+            'path' => "articles/{$article->getKey()}/cover.jpg",
+            'filename' => 'cover.jpg',
+            'mime_type' => 'image/jpeg',
+            'alt_text' => 'A quiet lakeside',
+        ]);
+        $adminImageUrl = route('admin.superblogs.articles.image', [$superblog, $article]);
+
+        $html = $this->preview($admin, $superblog);
+        $lead = $this->part($html, '<section aria-label="Huvudartikel"');
+
+        $this->assertStringContainsString('src="'.$adminImageUrl.'"', $lead);
+        $this->assertStringContainsString('alt="A quiet lakeside"', $lead);
+        $this->assertStringNotContainsString('Huvudbild</span>', $lead);
     }
 
     public function test_articles_after_the_seventh_get_more_rows_of_four_without_stand_ins(): void
@@ -78,6 +103,7 @@ class ClassicFrontPageTest extends TestCase
 
     public function test_most_read_lists_the_newest_published_manual_articles_numbered(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-19 15:00:00'));
         [$admin, $superblog] = $this->classicMagazine('published');
         // The same articles as the Modern front page: manual, published, selected and dated, at most five, newest first.
         foreach (range(1, 6) as $number) {
@@ -91,13 +117,18 @@ class ClassicFrontPageTest extends TestCase
         $this->assertStringContainsString('>Mest lästa</h2>', $mostRead);
         $this->assertTrue($this->inOrder($mostRead, ['>1<', 'Manual 1<', '>2<', 'Manual 2<', '>3<', 'Manual 3<', '>4<', 'Manual 4<', '>5<', 'Manual 5<']));
         $this->assertSame(5, substr_count($mostRead, '<li'));
-        foreach (['Manual 6', 'From a feed', 'Not selected', 'rounded-[3px] bg-ink/14', '<time'] as $missing) {
+        $this->assertSame(5, substr_count($mostRead, '<time datetime='));
+        $this->assertStringContainsString('>19 nov 2026</time>', $mostRead);
+        foreach (['Manual 6', 'From a feed', 'Not selected', 'rounded-[3px] bg-ink/14'] as $missing) {
             $this->assertStringNotContainsString($missing, $mostRead);
         }
         // The list is numbered for screen readers already, so the printed numbers are skipped by them.
         $this->assertSame(5, substr_count($mostRead, '<span aria-hidden="true"'));
 
         $manual1 = Article::where('title', 'Manual 1')->firstOrFail();
+        $manual1CreatedDate = $manual1->created_at->locale('sv')->isoFormat('D MMM YYYY');
+        $this->assertStringContainsString('<span>Skapad:</span>', $mostRead);
+        $this->assertStringContainsString('>'.$manual1CreatedDate.'</time>', $mostRead);
         $this->assertStringContainsString('href="'.route('public.superblogs.articles.show', [$superblog, $manual1]).'" target="_blank" rel="noopener"', $mostRead);
     }
 
@@ -162,10 +193,11 @@ class ClassicFrontPageTest extends TestCase
         $this->assertSame(2, substr_count($html, 'data-live-name'));
     }
 
-    public function test_selected_drafts_show_in_the_offline_preview_without_a_made_up_time(): void
+    public function test_selected_drafts_show_their_created_date_in_the_offline_preview(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-19 15:00:00'));
         [$admin, $superblog] = $this->classicMagazine('draft');
-        // Undated drafts are sorted by id, newest first: draft 4 leads and draft 1 opens the row.
+        // Drafts have no publication timestamp, but still have a real creation date.
         foreach (range(1, 4) as $number) {
             $this->makeArticle($superblog, "Draft {$number}", null, status: 'draft');
         }
@@ -175,9 +207,11 @@ class ClassicFrontPageTest extends TestCase
 
         $this->assertStringContainsString('Draft 4<', $this->part($html, '<section aria-label="Huvudartikel"'));
         $this->assertStringContainsString('Draft 1<', $row);
-        $this->assertStringContainsString('>Utkast</span>', $row);
-        $this->assertSame(4, substr_count($html, '>Utkast</span>'));
-        $this->assertStringNotContainsString('<time datetime="', $this->part($html, '<main'));
+        $main = $this->part($html, '<main');
+        $this->assertSame(1, substr_count($row, '<span>Skapad:</span>'));
+        $this->assertSame(4, substr_count($main, '<span>Skapad:</span>'));
+        $this->assertSame(4, substr_count($main, '<time datetime="'));
+        $this->assertStringContainsString('>19 nov 2026</time>', $row);
         // Drafts are not published, so "Mest lästa" has none of them, as on the Modern front page.
         $this->assertStringContainsString('Manuella artiklar visas här när de publiceras.', $this->part($html, '<section aria-labelledby="most-read-heading"'));
     }
@@ -187,7 +221,7 @@ class ClassicFrontPageTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
-        $superblog->template->update(['slug' => 'classic']);
+        $superblog->template->forceFill(['seed_key' => 'template-classic'])->save();
         $superblog->update(['status' => $status]);
 
         return [$admin, $superblog];
@@ -195,7 +229,7 @@ class ClassicFrontPageTest extends TestCase
 
     private function makeArticle(Superblog $superblog, string $title, ?Carbon $publishedAt, string $status = 'published', bool $selected = true, string $source = 'manual'): Article
     {
-        return $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => str($title)->slug(),
             'content' => "<p>{$title} content.</p>",
@@ -203,7 +237,10 @@ class ClassicFrontPageTest extends TestCase
             'status' => $status,
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
+            'created_at' => $publishedAt ?? now(),
         ]);
+
+        return $this->snapshotPublishedArticle($article);
     }
 
     private function preview(User $admin, Superblog $superblog): string

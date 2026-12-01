@@ -2,8 +2,14 @@
 
 namespace App\Providers;
 
+use App\Contracts\ArticleRewriteProvider;
 use App\Models\Superblog;
 use App\Models\User;
+use App\Services\AnthropicArticleRewriteProvider;
+use App\Services\GeminiArticleRewriteProvider;
+use App\Services\OpenAiArticleRewriteProvider;
+use App\Support\ArticleRewriteTimeoutConfiguration;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -15,7 +21,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(ArticleRewriteProvider::class, function ($app): ArticleRewriteProvider {
+            return match (config('services.article_rewriter.provider')) {
+                'openai' => $app->make(OpenAiArticleRewriteProvider::class),
+                'anthropic' => $app->make(AnthropicArticleRewriteProvider::class),
+                'gemini' => $app->make(GeminiArticleRewriteProvider::class),
+                default => throw new \InvalidArgumentException('The configured article rewrite provider is not supported.'),
+            };
+        });
     }
 
     /**
@@ -23,13 +36,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->app->make(ArticleRewriteTimeoutConfiguration::class)->validate();
+
         Gate::define('access-admin', fn (User $user): bool => $user->canAccessAdmin());
         Gate::define('manage-staff', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
 
         // The sidebar lists the user's magazines on every admin page, so the layout fetches them itself.
         View::composer('layouts.admin', function ($view): void {
-            $user = auth()->user();
-            $isAdmin = $user?->canAccessAdmin() && $user->is_super_admin === true;
+            $user = Auth::user();
+            $isAdmin = $user?->is_super_admin === true;
 
             // Editors open all assigned sites from Översikt; only admins need per-site sidebar links.
             $superblogs = $isAdmin

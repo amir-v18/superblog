@@ -8,11 +8,12 @@ use App\Models\Template;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class PublicSuperblogTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     public function test_published_superblog_homepage_renders_public_articles_and_sidebar(): void
     {
@@ -50,6 +51,84 @@ class PublicSuperblogTest extends TestCase
         $this->assertNotFalse($newestSidebarPosition);
         $this->assertLessThan($olderSidebarPosition, $newestSidebarPosition);
         $this->assertStringNotContainsString($newerRss->title, $sidebar);
+    }
+
+    public function test_homepage_shows_manual_and_rss_bylines_above_article_dates_in_both_templates(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'homepage-bylines');
+        $manual = $this->makeArticle($superblog, 'Manual byline story', 'manual', 'published', true, now());
+        $createdAt = now()->subDays(2);
+        $manual->forceFill([
+            'author_name' => 'Editor Example',
+            'created_at' => $createdAt,
+            'content_modified_at' => $createdAt->copy()->addDay(),
+        ])->save();
+        $manual = $this->snapshotPublishedArticle($manual);
+        $legacyManual = $this->makeArticle($superblog, 'Legacy manual story', 'manual', 'published', true, now()->subMinute());
+
+        $source = $superblog->rssSources()->create([
+            'name' => 'Byline feed',
+            'url' => 'https://feeds.example.test/bylines.xml',
+            'is_active' => true,
+        ]);
+        $item = $source->rssItems()->create([
+            'title' => 'RSS source title',
+            'url' => 'https://news.example.test/byline-story',
+            'author' => 'Feed Writer',
+            'content' => 'Original feed content.',
+        ]);
+        $rss = $this->makeArticle($superblog, 'RSS byline story', 'rss', 'published', true, now()->subSeconds(30));
+        $rss->update([
+            'rss_item_id' => $item->getKey(),
+            'author_name' => 'AI Editor Example',
+            'ai_status' => 'ready',
+        ]);
+        $rss = $this->snapshotPublishedArticle($rss);
+
+        foreach (['template-modern', 'template-classic'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+            $html = $this->get(route('public.superblogs.show', $superblog))
+                ->assertOk()
+                ->assertSee('Editor Example')
+                ->assertSee('AI Editor Example')
+                ->assertDontSee('Feed Writer')
+                ->assertSee('Redaktionen')
+                ->assertSee('Skapad:')
+                ->assertSee('Senast ändrad:')
+                ->getContent();
+
+            $this->assertSame(1, preg_match(
+                '/<div><span>Av <\/span><span class="font-semibold">Editor Example<\/span><\/div>\s*<div>\s*<span>Skapad:<\/span>.*?<\/div>\s*<div>\s*<span>Senast ändrad:<\/span>/s',
+                $html,
+            ));
+            $this->assertStringContainsString($manual->title, $html);
+            $this->assertStringContainsString($legacyManual->title, $html);
+            $this->assertStringContainsString($rss->title, $html);
+        }
+    }
+
+    public function test_homepage_and_article_page_use_the_same_attached_article_image(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'article-image-home');
+        $article = $this->makeArticle($superblog, 'Article with a picture', 'manual', 'published', true, now());
+        $article->image()->create([
+            'path' => "articles/{$article->getKey()}/cover.jpg",
+            'filename' => 'cover.jpg',
+            'mime_type' => 'image/jpeg',
+            'alt_text' => 'A bright summer field',
+        ]);
+        $article = $this->snapshotPublishedArticle($article);
+        $imageUrl = route('public.superblogs.articles.image', [$superblog, $article]);
+
+        $this->get(route('public.superblogs.show', $superblog))
+            ->assertOk()
+            ->assertSee('src="'.$imageUrl.'"', false)
+            ->assertSee('alt="A bright summer field"', false);
+
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
+            ->assertOk()
+            ->assertSee('src="'.$imageUrl.'"', false)
+            ->assertSee('alt="A bright summer field"', false);
     }
 
     public function test_published_homepage_shows_all_selected_manual_and_rss_articles_after_existing_slots(): void
@@ -241,7 +320,7 @@ class PublicSuperblogTest extends TestCase
         $number++;
         $slug = 'article-'.$number;
 
-        return $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => $slug,
             'content' => "Content for {$title}",
@@ -250,5 +329,7 @@ class PublicSuperblogTest extends TestCase
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+
+        return $this->snapshotPublishedArticle($article);
     }
 }

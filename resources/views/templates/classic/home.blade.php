@@ -52,8 +52,13 @@
                         @php($story = $news->get($slot))
                         <article class="mb-3.5 border-b border-line pb-3.5 last:border-b-0">
                             @if ($story)
+                                @if ($story->image)
+                                    <div class="classic-plate mb-2.5 aspect-[16/9] overflow-hidden">
+                                        <x-article-image :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="size-full object-cover" />
+                                    </div>
+                                @endif
                                 <h3 class="mb-1.5 font-display text-[21px] leading-[1.12] font-bold text-balance">
-                                    <a href="{{ route('public.superblogs.articles.show', [$superblog, $story]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
+                                    <a href="{{ route('public.superblogs.articles.show', [$superblog, $story->published_slug ?: $story->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
                                 </h3>
                                 <x-classic.date :article="$story" :class="$byline" />
                             @else
@@ -70,16 +75,22 @@
                 <section aria-label="Huvudartikel" class="min-w-0 border-x border-line px-5 @max-[1000px]:order-first @max-[1000px]:col-span-full @max-[1000px]:mb-3.5 @max-[1000px]:border-x-0 @max-[1000px]:border-b @max-[1000px]:px-0 @max-[1000px]:pb-3.5 @max-[640px]:border-b-0 @max-[640px]:pb-0">
                     @if ($lead)
                         <h2 class="mt-1 text-center font-display text-[clamp(34px,4.4cqw,62px)] leading-[1.02] font-black tracking-[-.01em] text-balance @max-[640px]:text-[34px]">
-                            <a href="{{ route('public.superblogs.articles.show', [$superblog, $lead]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $lead->title }}</a>
+                            <a href="{{ route('public.superblogs.articles.show', [$superblog, $lead->published_slug ?: $lead->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $lead->title }}</a>
                         </h2>
-                        <p class="mt-2 mb-3.5 border-y border-line py-[5px] text-center {{ $byline }}"><x-classic.date :article="$lead" /></p>
+                        <div class="mt-2 mb-3.5 border-y border-line py-[5px] text-center {{ $byline }}"><x-classic.date :article="$lead" /></div>
                     @else
                         <div class="my-2.5 {{ $headLine }}"></div>
                         <div class="mx-auto my-2 w-[70%] {{ $headLine }}"></div>
                         <p class="mt-2 mb-3.5 border-y border-line py-[5px] text-center {{ $byline }}">Här visas din första artikel</p>
                     @endif
                     <div class="classic-plate mb-3">
-                        <div class="aspect-[16/9] {{ $stripes }}"><span class="{{ $stripeLabel }}">Huvudbild</span></div>
+                        <div class="aspect-[16/9] {{ $lead?->image ? '' : $stripes }}">
+                            @if ($lead?->image)
+                                <x-article-image :article="$lead" :superblog="$superblog" :is-preview="$isPreview ?? false" class="size-full object-cover" />
+                            @else
+                                <span class="{{ $stripeLabel }}">Huvudbild</span>
+                            @endif
+                        </div>
                     </div>
                     {{-- Stand-in body text only while there is no lead story. A real one shows no body on the front page. --}}
                     @unless ($lead)
@@ -100,7 +111,10 @@
                             @forelse ($manualArticles as $article)
                                 <li class="grid grid-cols-[22px_1fr] items-center gap-2 border-b border-dotted border-line py-[7px] text-sm leading-[1.3]">
                                     <span aria-hidden="true" class="font-display text-[22px] leading-none font-medium text-primary">{{ $loop->iteration }}</span>
-                                    <a href="{{ route('public.superblogs.articles.show', [$superblog, $article]) }}" target="_blank" rel="noopener" class="min-w-0 hover:underline">{{ $article->title }}</a>
+                                    <div class="min-w-0">
+                                        <a href="{{ route('public.superblogs.articles.show', [$superblog, $article->published_slug ?: $article->slug]) }}" target="_blank" rel="noopener" class="hover:underline">{{ $article->title }}</a>
+                                        <x-classic.date :article="$article" :class="$byline" />
+                                    </div>
                                 </li>
                             @empty
                                 @foreach (range(1, 5) as $rank)
@@ -131,11 +145,17 @@
                             @php($story = $row->get($slot))
                             <article class="min-w-0 border-l border-line px-4 first:border-l-0 first:pl-0 last:pr-0 @max-[1000px]:nth-3:border-l-0 @max-[1000px]:nth-3:pl-0 @max-[640px]:border-b @max-[640px]:border-l-0 @max-[640px]:px-0 @max-[640px]:pb-3">
                                 <div class="classic-plate mb-3">
-                                    <div class="aspect-[16/9] {{ $stripes }}"><span class="{{ $stripeLabel }}">Bild</span></div>
+                                    <div class="aspect-[16/9] {{ $story?->image ? '' : $stripes }}">
+                                        @if ($story?->image)
+                                            <x-article-image :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="size-full object-cover" />
+                                        @else
+                                            <span class="{{ $stripeLabel }}">Bild</span>
+                                        @endif
+                                    </div>
                                 </div>
                                 @if ($story)
                                     <h3 class="mb-1.5 font-display text-[19px] leading-[1.12] font-bold text-balance">
-                                        <a href="{{ route('public.superblogs.articles.show', [$superblog, $story]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
+                                        <a href="{{ route('public.superblogs.articles.show', [$superblog, $story->published_slug ?: $story->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
                                     </h3>
                                     <x-classic.date :article="$story" :class="$byline" />
                                 @else

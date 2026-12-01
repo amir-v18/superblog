@@ -2,19 +2,30 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\ArticleContentFormat;
+use App\Jobs\RewriteRssArticle;
 use App\Models\Article;
 use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
 use App\Models\Template;
 use App\Models\User;
+use App\Support\ArticleContentDocument;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class RssArticleWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+    }
 
     public function test_staff_can_create_one_draft_from_an_rss_item_without_changing_original_content(): void
     {
@@ -29,17 +40,20 @@ class RssArticleWorkflowTest extends TestCase
         $this->assertSame($superblog->getKey(), $article->superblog_id);
         $this->assertSame($item->getKey(), $article->rss_item_id);
         $this->assertSame('rss', $article->source_type);
+        $this->assertSame(ArticleContentFormat::LegacyHtml, $article->content_format);
         $this->assertSame('draft', $article->status);
-        $this->assertTrue($article->is_selected_for_publication);
-        $this->assertSame('Original feed content', $article->content);
+        $this->assertFalse($article->is_selected_for_publication);
+        $this->assertSame('queued', $article->ai_status);
+        $this->assertSame('<p>Original feed content</p>', $article->content);
         $this->assertSame('Original feed content', $item->fresh()->content);
         $this->assertSame('A source summary', $item->fresh()->summary);
 
         $this->post(route('admin.superblogs.rss-sources.items.article.store', [$superblog, $source, $item]))
             ->assertRedirect(route('admin.superblogs.articles.edit', [$superblog, $article]))
-            ->assertSessionHas('status', 'The draft for this RSS item is already created.');
+            ->assertSessionHas('status', 'Utkastet för det här RSS-inlägget finns redan.');
 
         $this->assertDatabaseCount('articles', 1);
+        Queue::assertPushed(RewriteRssArticle::class, 1);
     }
 
     public function test_rss_item_with_only_a_summary_becomes_a_readable_public_article(): void
@@ -54,13 +68,14 @@ class RssArticleWorkflowTest extends TestCase
         $article = $this->createDraft($staff, $superblog, $source, $item);
 
         // The summary becomes the article body, while the RSS item keeps its own copy unchanged.
-        $this->assertSame('Only the feed summary.', $article->content);
+        $this->assertSame('<p>Only the feed summary.</p>', $article->content);
         $this->assertNull($item->fresh()->content);
         $this->assertSame('Only the feed summary.', $item->fresh()->summary);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
-            ->assertSessionHas('status', 'Article published.');
+            ->assertSessionHas('status', 'Artikeln har publicerats.');
         $superblog->update(['status' => 'published']);
+        $article->refresh();
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
@@ -247,7 +262,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.superblogs.articles.edit', [$superblog, $article]))
             ->assertOk()
-            ->assertSee('Original RSS source (read only)')
+            ->assertSee('Ursprungligt RSS-innehåll (skrivskyddat)')
             ->assertSee('Original feed content');
 
         $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
@@ -263,11 +278,12 @@ class RssArticleWorkflowTest extends TestCase
         $article->refresh();
         $this->assertSame('Edited title', $article->title);
         $this->assertSame('edited-title', $article->slug);
-        $this->assertSame('Edited article body', $article->content);
+        $this->assertSame('Edited article body', $this->articleIntroduction($article));
         $this->assertSame('draft', $article->status);
         $this->assertSame('rss', $article->source_type);
         $this->assertSame($item->getKey(), $article->rss_item_id);
         $this->assertNull($article->published_at);
+        $this->assertNull($article->content_modified_at);
         $this->assertSame('Original feed content', $item->fresh()->content);
     }
 
@@ -280,16 +296,38 @@ class RssArticleWorkflowTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
-            ->assertSessionHas('status', 'Article published.');
+            ->assertSessionHas('status', 'Artikeln har publicerats.');
 
         $article->refresh();
         $this->assertSame('published', $article->status);
         $this->assertNotNull($article->published_at);
+        $this->assertNull($article->content_modified_at);
         $this->assertTrue($article->is_selected_for_publication);
         $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertOk()
             ->assertSee('name="selected_article_ids[]" value="'.$article->getKey().'" checked', false);
         $this->assertSame('Original feed content', $item->fresh()->content);
+    }
+
+    public function test_individual_republication_preserves_the_first_publication_date(): void
+    {
+        [$staff, $superblog, $source, $item] = $this->makeAssignedSourceAndItem();
+        $article = $this->createDraft($staff, $superblog, $source, $item);
+        $firstPublishedAt = now()->subDays(6)->startOfSecond();
+        $firstModifiedAt = now()->subDays(2)->startOfSecond();
+        $article->forceFill([
+            'published_at' => $firstPublishedAt,
+            'content_modified_at' => $firstModifiedAt,
+        ])->save();
+        $this->travelTo(now()->addMinute()->startOfSecond());
+
+        $this->actingAs($staff)
+            ->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
+            ->assertRedirect();
+
+        $this->assertSame('published', $article->fresh()->status);
+        $this->assertTrue($firstPublishedAt->equalTo($article->fresh()->published_at));
+        $this->assertTrue($firstModifiedAt->equalTo($article->fresh()->content_modified_at));
     }
 
     public function test_super_admin_can_publish_an_article(): void
@@ -350,11 +388,14 @@ class RssArticleWorkflowTest extends TestCase
             ->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']));
         $publishedAt = $article->fresh()->published_at;
+        $contentEditAt = now()->addMinute()->startOfSecond();
+        $this->travelTo($contentEditAt);
 
         $this->get(route('admin.superblogs.articles.edit', [$superblog, $article]))
             ->assertOk()
-            ->assertSee('Edit article')
-            ->assertSee('Save changes')
+            ->assertSee('Redigera artikel')
+            ->assertSee('Spara och publicera')
+            ->assertDontSee('Save changes')
             ->assertDontSee('Publish now');
 
         $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
@@ -367,14 +408,33 @@ class RssArticleWorkflowTest extends TestCase
 
         $article->refresh();
         $this->assertSame('Updated published title', $article->title);
-        $this->assertSame('Updated published body', $article->content);
+        $this->assertSame('Updated published body', $this->articleIntroduction($article));
         $this->assertSame('published', $article->status);
         $this->assertTrue($publishedAt->equalTo($article->published_at));
+        $this->assertNull($article->content_modified_at, 'Working edits must not change the public modified date before publication.');
+        $this->assertSame('A source story', $article->published_snapshot['title']);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
             ->assertSessionHasErrors('status');
         $this->assertSame('published', $article->fresh()->status);
         $this->assertTrue($publishedAt->equalTo($article->fresh()->published_at));
+        $this->assertNull($article->fresh()->content_modified_at);
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertSessionHas('status');
+        $this->assertSame('Updated published title', $article->fresh()->published_snapshot['title']);
+        $this->assertTrue($publishedAt->equalTo($article->fresh()->published_at));
+        $this->assertTrue($contentEditAt->equalTo($article->fresh()->content_modified_at));
+
+        $slugEditAt = $contentEditAt->copy()->addMinute();
+        $this->travelTo($slugEditAt);
+        $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'Updated published title',
+            'slug' => 'slug-only-change',
+            'document' => $this->document('Updated published body'),
+        ])->assertRedirect();
+
+        $this->assertTrue($contentEditAt->equalTo($article->fresh()->content_modified_at));
     }
 
     public function test_article_validation_rejects_missing_fields_and_duplicate_blog_slugs(): void
@@ -461,7 +521,11 @@ class RssArticleWorkflowTest extends TestCase
             ->post(route('admin.superblogs.rss-sources.items.article.store', [$superblog, $source, $item]))
             ->assertRedirect();
 
-        return Article::query()->where('rss_item_id', $item->getKey())->firstOrFail();
+        $article = Article::query()->where('rss_item_id', $item->getKey())->firstOrFail();
+        // Publication-flow fixtures represent an already completed rewrite; queue behavior is tested separately.
+        $article->forceFill(['ai_status' => 'ready', 'is_selected_for_publication' => true])->save();
+
+        return $article->fresh();
     }
 
     private function makeUser(bool $superAdmin = false): User
@@ -498,5 +562,24 @@ class RssArticleWorkflowTest extends TestCase
             'url' => 'https://feeds.example.com/feed.xml',
             'is_active' => true,
         ]);
+    }
+
+    private function articleIntroduction(Article $article): string
+    {
+        $document = (new ArticleContentDocument)->readFrom($article);
+
+        return implode('', array_column($document['blocks'][0]['runs'] ?? [], 'text'));
+    }
+
+    private function document(string $introduction): string
+    {
+        return json_encode([
+            'version' => 1,
+            'blocks' => [[
+                'id' => (string) Str::uuid(),
+                'type' => 'introduction',
+                'runs' => [['text' => $introduction]],
+            ]],
+        ], JSON_THROW_ON_ERROR);
     }
 }

@@ -29,12 +29,39 @@
                             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-4" xmlns="http://www.w3.org/2000/svg"><path d="M3.5 5.5h13m-11.5 0 .7 11h8.6l.7-11M7.5 5.5V3.75h5V5.5m-4.25 3v5m3.5-5v5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>
                         </button>
                         <label class="flex min-w-0 flex-1 items-start gap-3">
-                            <input form="{{ $selectionFormId }}" type="checkbox" name="selected_article_ids[]" value="{{ $article->id }}" @checked($article->is_selected_for_publication) class="mt-1 size-4 shrink-0 accent-studio-brand">
+                            @php($aiBlocked = $article->source_type === 'rss' && in_array($article->ai_status, ['queued', 'processing', 'failed'], true))
+                            <input form="{{ $selectionFormId }}" type="checkbox" name="selected_article_ids[]" value="{{ $article->id }}" @checked($article->is_selected_for_publication) @disabled($aiBlocked) class="mt-1 size-4 shrink-0 accent-studio-brand disabled:cursor-not-allowed disabled:opacity-50">
                             <span class="min-w-0">
                                 <a href="{{ route('admin.superblogs.articles.edit', [$superblog, $article]) }}" class="wrap-break-word font-medium underline decoration-studio-line underline-offset-4 hover:decoration-current">{{ $article->title }}</a>
-                                <span class="mt-1 flex flex-wrap gap-x-2 text-xs text-studio-muted">
+                                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-studio-muted">
                                     <span>{{ $article->source_type === 'rss' ? 'RSS' : 'Manuell' }}</span>
-                                </span>
+                                    @if ($article->status === 'published')
+                                        <span class="inline-flex items-center gap-1.5 font-medium text-studio-ok"><span aria-hidden="true" class="text-sm">✓</span>Publicerad</span>
+                                    @elseif (in_array($article->ai_status, ['queued', 'processing', 'ready', 'failed'], true))
+                                        <div data-ai-status-container data-article-id="{{ $article->id }}" data-ai-status="{{ $article->ai_status }}" role="status" aria-live="polite" class="flex min-w-0 flex-wrap items-center gap-2">
+                                            <span data-ai-state="queued" @if ($article->ai_status !== 'queued') hidden @endif class="inline-flex items-center gap-1.5 text-studio-pending">
+                                                <span aria-hidden="true" class="size-2 rounded-full bg-current animate-pulse"></span>AI väntar
+                                            </span>
+                                            <span data-ai-state="processing" @if ($article->ai_status !== 'processing') hidden @endif class="inline-flex items-center gap-1.5 text-studio-brand-text">
+                                                <span aria-hidden="true" class="inline-block size-3 animate-spin rounded-full border-2 border-current border-r-transparent"></span>AI skriver om artikeln...
+                                            </span>
+                                            <span data-ai-state="ready" @if ($article->ai_status !== 'ready') hidden @endif class="inline-flex items-center gap-1.5 font-medium text-studio-ok">
+                                                <span aria-hidden="true" class="text-sm">✓</span>AI redo för granskning
+                                            </span>
+                                            <span data-ai-state="failed" @if ($article->ai_status !== 'failed') hidden @endif class="inline-flex items-center gap-1.5 font-medium text-studio-bad">
+                                                <span aria-hidden="true" class="text-sm">!</span>AI-omskrivningen misslyckades
+                                            </span>
+                                            <div data-ai-state="processing" @if ($article->ai_status !== 'processing') hidden @endif role="progressbar" aria-label="AI skriver om artikeln" aria-valuetext="Bearbetning pågår" class="ai-status-progress h-1.5 w-32 overflow-hidden rounded-full bg-studio-line">
+                                                <span class="ai-status-indeterminate-bar block h-full w-2/5 rounded-full bg-studio-brand"></span>
+                                            </div>
+                                            <p data-ai-error @if ($article->ai_status !== 'failed') hidden @endif class="basis-full text-studio-bad">{{ $article->ai_error ?: 'Försök igen eller kontakta en admin.' }}</p>
+                                            <form data-ai-retry-form method="POST" action="{{ route('admin.superblogs.articles.retry-ai', [$superblog, $article]) }}" @if ($article->ai_status !== 'failed') hidden @endif>
+                                                @csrf
+                                                <button type="submit" class="rounded-md border border-studio-line px-2.5 py-1 text-xs font-semibold text-studio-ink hover:border-studio-line-bright studio-focus-ring">Försök igen</button>
+                                            </form>
+                                        </div>
+                                    @endif
+                                </div>
                             </span>
                         </label>
                     </div>
@@ -59,6 +86,6 @@
             <div class="mt-3 w-full min-w-0 max-w-full overflow-hidden">{{ $group['articles']->links('vendor.pagination.contents', ['sectionKey' => $group['key']]) }}</div>
         @endif
 
-        <x-admin.button form="{{ $selectionFormId }}" class="mt-4">Spara urval</x-admin.button>
+        <x-admin.button form="{{ $selectionFormId }}" class="mt-4">Spara och publicera</x-admin.button>
     @endif
 </section>

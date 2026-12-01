@@ -6,6 +6,8 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Models\Template;
 use App\Models\User;
+use App\Support\ArticleContentDocument;
+use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -32,16 +34,16 @@ class ArticlePublicationTest extends TestCase
             ->assertDontSee('3 Flöden')
             ->assertSee('grid grid-cols-3', false)
             ->assertSee('href="'.route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']).'"', false)
-            ->assertSee('>Publicera valda artiklar</button>', false)
+            ->assertSee('>Publicera ändringar</button>', false)
             ->assertSee('action="'.route('admin.superblogs.articles.publish-selected', $superblog).'"', false)
             ->assertSee('method="POST"', false)
-            ->assertSee('Superbloggens publiceringsstatus ändras inte här.');
+            ->assertSee('Superbloggens egen status ändras inte här.');
 
-        $this->assertSame([
-            'selected' => 2,
-            'to_publish' => 1,
-            'to_withdraw' => 1,
-        ], $response->viewData('publicationSummary'));
+        $summary = $response->viewData('publicationSummary');
+        $this->assertSame(2, $summary['selected']);
+        $this->assertCount(1, $summary['to_publish']);
+        $this->assertCount(0, $summary['to_update']);
+        $this->assertCount(1, $summary['to_withdraw']);
     }
 
     public function test_assigned_editor_cannot_unpublish_a_live_superblog_from_the_publicera_step(): void
@@ -52,9 +54,9 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
             ->assertOk()
-            ->assertSee('3 Publicera')
+            ->assertSee('Allt är uppdaterat. Det finns inga ändringar att publicera.')
             ->assertSee('Publicera artiklar')
-            ->assertSee('Superbloggens publiceringsstatus ändras inte här.')
+            ->assertSee('Superbloggens egen status ändras inte här.')
             ->assertDontSee('Avpublicera Superblog')
             ->assertDontSee('action="'.route('admin.superblogs.unpublish', $superblog).'"', false);
 
@@ -80,6 +82,136 @@ class ArticlePublicationTest extends TestCase
         $this->assertSame('draft', $superblog->fresh()->status);
         $this->assertSame('draft', $article->fresh()->status);
         $this->assertNull($article->fresh()->published_at);
+    }
+
+    public function test_invalid_article_structure_is_blocked_by_individual_batch_and_selection_publication(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $article = $this->makeArticle($superblog, 'Invalid structure', selected: true);
+        $article->update(['content' => '<p>Introduction.</p><h3>Orphan subsection</h3>']);
+
+        $this->actingAs($staff)
+            ->from(route('admin.superblogs.articles.edit', [$superblog, $article]))
+            ->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
+            ->assertSessionHasErrors(['content' => 'Artikel ”Invalid structure”: Lägg till en H2-huvudrubrik innan du använder en H3-underrubrik.']);
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertSessionHas('warning')
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, 'Invalid structure')
+                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
+
+        $superblog->update(['status' => 'published']);
+        $this->put(route('admin.superblogs.articles.selection.update', $superblog), [
+            'visible_article_ids' => [$article->id],
+            'selected_article_ids' => [$article->id],
+        ])->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']));
+
+        $article->refresh();
+        $this->assertSame('draft', $article->status);
+        $this->assertTrue($article->is_selected_for_publication);
+        $this->assertNull($article->published_at);
+        $this->assertSame('published', $superblog->fresh()->status);
+    }
+
+    public function test_batch_publication_skips_invalid_articles_and_publishes_valid_articles(): void
+    {
+        [$admin, $superblog] = $this->makeAdminSuperblog();
+        $valid = $this->makeArticle($superblog, 'Valid selected', selected: true);
+        $invalid = $this->makeArticle($superblog, 'Invalid selected', selected: true);
+        $invalid->update(['content' => '<p>Introduction.</p><h3>Orphan subsection</h3>']);
+        $withdrawn = $this->makeArticle($superblog, 'Valid withdrawal', status: 'published', publishedAt: now()->subDay());
+
+        $this->actingAs($admin)
+            ->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel publicerades')
+                && str_contains($message, '1 artikel drogs tillbaka')
+                && str_contains($message, 'Invalid selected')
+                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
+
+        $this->assertSame('published', $valid->fresh()->status);
+        $this->assertNotNull($valid->fresh()->published_at);
+        $this->assertSame('draft', $invalid->fresh()->status);
+        $this->assertNull($invalid->fresh()->published_at);
+        $this->assertSame('draft', $withdrawn->fresh()->status);
+        $this->assertSame('published', $superblog->fresh()->status);
+
+        $this->actingAs($admin)
+            ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
+            ->assertOk()
+            ->assertSee('Invalid selected')
+            ->assertSee('role="alert"', false);
+    }
+
+    public function test_structured_document_can_be_published_and_rendered_publicly(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $article = $this->makeArticle($superblog, 'Structured draft', selected: true);
+        (new ArticleContentDocument)->storeOn($article, [
+            'version' => 1,
+            'blocks' => [[
+                'id' => '1a912ca0-1111-4111-8111-111111111111',
+                'type' => 'introduction',
+                'runs' => [['text' => 'A structured introduction.']],
+            ]],
+        ]);
+        $article->save();
+
+        $this->actingAs($staff)
+            ->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
+            ->assertSessionHas('status', 'Artikeln har publicerats.');
+
+        $this->assertSame('published', $article->fresh()->status);
+        $this->assertNotNull($article->fresh()->published_at);
+
+        $superblog->update(['status' => 'published']);
+        $article->refresh();
+
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
+            ->assertOk()
+            ->assertSee('Structured draft')
+            ->assertSee('A structured introduction.');
+    }
+
+    public function test_published_article_changes_remain_private_until_the_publication_snapshot_is_updated(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $superblog->update(['status' => 'published']);
+        $firstPublishedAt = now()->subDays(4)->startOfSecond();
+        $article = $this->makeArticle($superblog, 'Original public title', status: 'published', selected: true, publishedAt: $firstPublishedAt);
+        $oldPublishedSlug = $article->published_slug;
+
+        $this->actingAs($staff)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'New working title',
+            'slug' => 'new-working-title',
+            'content' => '<p>New working body.</p>',
+        ])->assertRedirect();
+
+        $article->refresh();
+        $this->assertSame('published', $article->status);
+        $this->assertSame('Original public title', $article->published_snapshot['title']);
+        $this->assertNull($article->content_modified_at);
+        $this->get(route('public.superblogs.articles.show', [$superblog, $oldPublishedSlug]))
+            ->assertOk()
+            ->assertSee('Original public title')
+            ->assertSee('Article content')
+            ->assertDontSee('New working title')
+            ->assertDontSee('New working body.');
+
+        $modifiedAt = now()->addMinute()->startOfSecond();
+        $this->travelTo($modifiedAt);
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))->assertRedirect();
+
+        $article->refresh();
+        $this->assertSame('New working title', $article->published_snapshot['title']);
+        $this->assertSame('new-working-title', $article->published_slug);
+        $this->assertTrue($firstPublishedAt->equalTo($article->published_at));
+        $this->assertTrue($modifiedAt->equalTo($article->content_modified_at));
+        $this->get(route('public.superblogs.articles.show', [$superblog, 'new-working-title']))
+            ->assertOk()
+            ->assertSee('New working title')
+            ->assertSee('New working body.');
+        $this->get(route('public.superblogs.articles.show', [$superblog, $oldPublishedSlug]))->assertNotFound();
     }
 
     public function test_valid_placeholder_domain_allows_superblog_publication_without_dns_verification(): void
@@ -139,6 +271,8 @@ class ArticlePublicationTest extends TestCase
         $superblog->update(['status' => 'published']);
         $publishedAt = now()->subDays(4)->startOfSecond();
         $article = $this->makeArticle($superblog, 'Still published article', status: 'published', selected: true, publishedAt: $publishedAt);
+        $contentModifiedAt = now()->subDay()->startOfSecond();
+        $article->forceFill(['content_modified_at' => $contentModifiedAt])->save();
 
         $this->actingAs($staff)
             ->post(route('admin.superblogs.unpublish', $superblog))
@@ -148,6 +282,7 @@ class ArticlePublicationTest extends TestCase
         $this->assertSame('draft', $superblog->fresh()->status);
         $this->assertSame('published', $article->fresh()->status);
         $this->assertTrue($publishedAt->equalTo($article->fresh()->published_at));
+        $this->assertTrue($contentModifiedAt->equalTo($article->fresh()->content_modified_at));
 
         $this->get(route('admin.superblogs.published'))
             ->assertOk()
@@ -186,7 +321,12 @@ class ArticlePublicationTest extends TestCase
         $selectedDraft = $this->makeArticle($superblog, 'Selected draft', selected: true);
         $publishedAt = now()->subDays(3)->startOfSecond();
         $selectedPublished = $this->makeArticle($superblog, 'Selected published', status: 'published', selected: true, publishedAt: $publishedAt);
-        $unselectedPublished = $this->makeArticle($superblog, 'Unselected published', status: 'published', publishedAt: now()->subDays(2));
+        $selectedModifiedAt = now()->subDay()->startOfSecond();
+        $selectedPublished->forceFill(['content_modified_at' => $selectedModifiedAt])->save();
+        $unselectedPublishedAt = now()->subDays(2)->startOfSecond();
+        $unselectedPublished = $this->makeArticle($superblog, 'Unselected published', status: 'published', publishedAt: $unselectedPublishedAt);
+        $unselectedModifiedAt = now()->subHours(10)->startOfSecond();
+        $unselectedPublished->forceFill(['content_modified_at' => $unselectedModifiedAt])->save();
         $unselectedDraft = $this->makeArticle($superblog, 'Unselected draft');
 
         $otherOwner = $this->makeApprovedUser(superAdmin: true);
@@ -198,14 +338,17 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
-            ->assertSessionHas('status', 'Artikelpublicering klar: 1 artikel publicerades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
 
         $this->assertSame('published', $selectedDraft->fresh()->status);
         $this->assertNotNull($selectedDraft->fresh()->published_at);
+        $this->assertNull($selectedDraft->fresh()->content_modified_at);
         $this->assertSame('published', $selectedPublished->fresh()->status);
         $this->assertTrue($publishedAt->equalTo($selectedPublished->fresh()->published_at));
+        $this->assertTrue($selectedModifiedAt->equalTo($selectedPublished->fresh()->content_modified_at));
         $this->assertSame('draft', $unselectedPublished->fresh()->status);
-        $this->assertNull($unselectedPublished->fresh()->published_at);
+        $this->assertTrue($unselectedPublishedAt->equalTo($unselectedPublished->fresh()->published_at));
+        $this->assertTrue($unselectedModifiedAt->equalTo($unselectedPublished->fresh()->content_modified_at));
         $this->assertSame('draft', $unselectedDraft->fresh()->status);
         $this->assertNull($unselectedDraft->fresh()->published_at);
         $this->assertSame('draft', $otherSelectedDraft->fresh()->status);
@@ -217,8 +360,65 @@ class ArticlePublicationTest extends TestCase
         // A repeated submit is safe and does not reset an existing publication date.
         $publishedAtAfterFirstRun = $selectedPublished->fresh()->published_at;
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('status', 'Artikelpublicering klar: 0 artiklar publicerades och 0 artiklar drogs tillbaka. Superbloggens status ändrades inte.');
+            ->assertSessionHas('status', 'Allt är redan uppdaterat. Inga ändringar behövde publiceras.');
         $this->assertTrue($publishedAtAfterFirstRun->equalTo($selectedPublished->fresh()->published_at));
+        $this->assertTrue($selectedModifiedAt->equalTo($selectedPublished->fresh()->content_modified_at));
+    }
+
+    public function test_republishing_preserves_first_publication_and_content_modified_at(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $superblog->update(['status' => 'published']);
+        $firstPublishedAt = now()->subDays(5)->startOfSecond();
+        $article = $this->makeArticle($superblog, 'Republished story', status: 'published', selected: true, publishedAt: $firstPublishedAt);
+        $firstModifiedAt = now()->subDays(2)->startOfSecond();
+        $article->forceFill(['content_modified_at' => $firstModifiedAt])->save();
+
+        $this->actingAs($staff)->put(route('admin.superblogs.articles.selection.update', $superblog), [
+            'visible_article_ids' => [$article->getKey()],
+            'selected_article_ids' => [],
+        ])->assertRedirect();
+
+        $this->assertSame('published', $article->fresh()->status);
+        $this->assertTrue($firstPublishedAt->equalTo($article->fresh()->published_at));
+        $this->assertTrue($firstModifiedAt->equalTo($article->fresh()->content_modified_at));
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))->assertRedirect();
+        $this->assertSame('draft', $article->fresh()->status);
+        $this->assertTrue($firstPublishedAt->equalTo($article->fresh()->published_at));
+
+        $this->travelTo(now()->addMinute()->startOfSecond());
+        $this->put(route('admin.superblogs.articles.selection.update', $superblog), [
+            'visible_article_ids' => [$article->getKey()],
+            'selected_article_ids' => [$article->getKey()],
+        ])->assertRedirect();
+
+        $this->assertSame('draft', $article->fresh()->status);
+        $this->assertTrue($firstPublishedAt->equalTo($article->fresh()->published_at));
+        $this->assertTrue($firstModifiedAt->equalTo($article->fresh()->content_modified_at));
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))->assertRedirect();
+        $this->assertSame('published', $article->fresh()->status);
+        $this->assertTrue($firstPublishedAt->equalTo($article->fresh()->published_at));
+        $this->assertTrue($firstModifiedAt->equalTo($article->fresh()->content_modified_at));
+    }
+
+    public function test_batch_republication_preserves_first_publication_and_content_modified_at(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $firstPublishedAt = now()->subDays(7)->startOfSecond();
+        $article = $this->makeArticle($superblog, 'Batch republished story', status: 'draft', selected: true, publishedAt: $firstPublishedAt);
+        $firstModifiedAt = now()->subDays(3)->startOfSecond();
+        $article->forceFill(['content_modified_at' => $firstModifiedAt])->save();
+        $this->travelTo(now()->addMinute()->startOfSecond());
+
+        $this->actingAs($staff)
+            ->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertRedirect();
+
+        $this->assertSame('published', $article->fresh()->status);
+        $this->assertTrue($firstPublishedAt->equalTo($article->fresh()->published_at));
+        $this->assertTrue($firstModifiedAt->equalTo($article->fresh()->content_modified_at));
     }
 
     public function test_publication_uses_the_saved_innehall_selection_and_reports_actual_counts(): void
@@ -239,10 +439,13 @@ class ArticlePublicationTest extends TestCase
             ->assertOk()
             ->viewData('publicationSummary');
 
-        $this->assertSame(['selected' => 1, 'to_publish' => 1, 'to_withdraw' => 1], $summary);
+        $this->assertSame(1, $summary['selected']);
+        $this->assertCount(1, $summary['to_publish']);
+        $this->assertCount(0, $summary['to_update']);
+        $this->assertCount(1, $summary['to_withdraw']);
 
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('status', 'Artikelpublicering klar: 1 artikel publicerades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
 
         $this->assertSame('published', $selectedDraft->fresh()->status);
         $this->assertSame('draft', $unselectedDraft->fresh()->status);
@@ -289,6 +492,8 @@ class ArticlePublicationTest extends TestCase
         $this->assertTrue($failureInjected);
         $this->assertSame('draft', $selectedDraft->fresh()->status);
         $this->assertNull($selectedDraft->fresh()->published_at);
+        $this->assertNull($selectedDraft->fresh()->published_snapshot);
+        $this->assertNull($selectedDraft->fresh()->published_slug);
         $this->assertSame('published', $unselectedPublished->fresh()->status);
         $this->assertNotNull($unselectedPublished->fresh()->published_at);
         $this->assertSame('draft', $superblog->fresh()->status);
@@ -316,7 +521,7 @@ class ArticlePublicationTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('status', 'Artikelpublicering klar: 1 artikel publicerades och 0 artiklar drogs tillbaka. Superblocket publicerades.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 0 artiklar drogs tillbaka. Superblocket publicerades.');
 
         $this->assertSame('published', $article->fresh()->status);
         $this->assertSame('published', $superblog->fresh()->status);
@@ -364,7 +569,7 @@ class ArticlePublicationTest extends TestCase
         bool $selected = false,
         mixed $publishedAt = null,
     ): Article {
-        return $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => str($title)->slug(),
             'content' => 'Article content',
@@ -373,6 +578,15 @@ class ArticlePublicationTest extends TestCase
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+
+        if ($status === 'published' && $publishedAt !== null) {
+            $article->forceFill([
+                'published_slug' => $article->slug,
+                'published_snapshot' => app(ArticlePublicationSnapshot::class)->capture($article),
+            ])->save();
+        }
+
+        return $article;
     }
 
     private function makeApprovedUser(bool $superAdmin = false): User

@@ -1,0 +1,170 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\Article;
+use App\Services\ArticleRewriteService;
+use App\Support\ArticleContentDocument;
+use App\Support\ArticleWorkingFingerprint;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Throwable;
+
+class RewriteRssArticle implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public const TIMEOUT_SECONDS = 75;
+
+    public int $tries = 3;
+
+    public array $backoff = [60, 300];
+
+    public int $timeout = self::TIMEOUT_SECONDS;
+
+    public function __construct(
+        public readonly int $articleId,
+        public readonly string $jobToken,
+        public readonly string $expectedFingerprint,
+    ) {}
+
+    public function handle(ArticleRewriteService $rewriter, ArticleContentDocument $documents, ArticleWorkingFingerprint $fingerprints): void
+    {
+        $claimed = DB::transaction(function () use ($fingerprints): ?Article {
+            $article = Article::query()->lockForUpdate()->find($this->articleId);
+            if (! $article
+                || $article->source_type !== 'rss'
+                || $article->status === 'published'
+                || $article->ai_job_token !== $this->jobToken) {
+                return null;
+            }
+
+            if ($article->ai_status === 'processing') {
+                $startedAt = $article->ai_processing_started_at;
+                if ($this->attempts() <= 1 || ! $startedAt || $startedAt->gt(now()->subMinutes(2))) {
+                    $this->release(60);
+
+                    return null;
+                }
+            } elseif ($article->ai_status !== 'queued') {
+                return null;
+            }
+
+            if ($fingerprints->for($article) !== $this->expectedFingerprint) {
+                $article->forceFill([
+                    'ai_status' => 'failed',
+                    'ai_error' => 'Artikeln ändrades innan omskrivningen kunde sparas. Granska innehållet och försök igen.',
+                    'ai_job_token' => null,
+                    'ai_processing_started_at' => null,
+                    'is_selected_for_publication' => false,
+                ])->save();
+
+                return null;
+            }
+
+            $article->forceFill([
+                'ai_status' => 'processing',
+                'ai_error' => null,
+                'ai_attempts' => $this->attempts(),
+                'ai_processing_started_at' => now(),
+            ])->save();
+
+            return $article->load('rssItem');
+        });
+
+        if (! $claimed || ! $claimed->rssItem) {
+            if ($claimed) {
+                $this->markFailed('RSS-källan saknas. Omskrivningen kunde inte genomföras.');
+            }
+
+            return;
+        }
+
+        try {
+            $source = $claimed->rssItem->content ?: $claimed->rssItem->summary ?: '';
+            $rewrite = $rewriter->rewrite($claimed->rssItem->title, $source);
+        } catch (Throwable $exception) {
+            // Retry transient provider failures without exposing provider responses or source text to users/logs.
+            Article::query()->whereKey($this->articleId)->where('ai_job_token', $this->jobToken)->update([
+                'ai_status' => 'queued',
+                'ai_processing_started_at' => null,
+            ]);
+            throw $exception;
+        }
+
+        DB::transaction(function () use ($rewrite, $documents, $fingerprints): void {
+            $article = Article::query()->lockForUpdate()->find($this->articleId);
+            if (! $article
+                || $article->source_type !== 'rss'
+                || $article->status === 'published'
+                || $article->ai_job_token !== $this->jobToken
+                || $article->ai_status !== 'processing') {
+                return;
+            }
+
+            if ($fingerprints->for($article) !== $this->expectedFingerprint) {
+                $article->forceFill([
+                    'ai_status' => 'failed',
+                    'ai_error' => 'Artikeln ändrades medan omskrivningen pågick. Dina ändringar har behållits.',
+                    'ai_job_token' => null,
+                    'ai_processing_started_at' => null,
+                    'is_selected_for_publication' => false,
+                ])->save();
+
+                return;
+            }
+
+            $article->title = $rewrite['title'];
+            $article->slug = $this->uniqueSlug($article, $rewrite['title']);
+            $documents->storeOn($article, $rewrite['document']);
+            $article->forceFill([
+                'ai_status' => 'ready',
+                'ai_error' => null,
+                'ai_job_token' => null,
+                'ai_processing_started_at' => null,
+                'is_selected_for_publication' => true,
+                'status' => 'draft',
+            ])->save();
+        });
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $this->markFailed('AI-omskrivningen kunde inte slutföras. Försök igen eller kontakta en admin.');
+    }
+
+    private function markFailed(string $message): void
+    {
+        Article::query()
+            ->whereKey($this->articleId)
+            ->where('ai_job_token', $this->jobToken)
+            ->where('status', '!=', 'published')
+            ->update([
+                'ai_status' => 'failed',
+                'ai_error' => $message,
+                'ai_job_token' => null,
+                'ai_processing_started_at' => null,
+                'is_selected_for_publication' => false,
+            ]);
+    }
+
+    private function uniqueSlug(Article $article, string $title): string
+    {
+        $base = Str::slug($title) ?: 'rss-article-'.$article->getKey();
+        $base = rtrim(mb_substr($base, 0, 240), '-') ?: 'rss-article-'.$article->getKey();
+        $slug = $base;
+        $suffix = 2;
+
+        while ($article->superblog->articles()->where('slug', $slug)->where('id', '<>', $article->getKey())->exists()) {
+            $ending = '-'.$suffix++;
+            $slug = rtrim(mb_substr($base, 0, 255 - strlen($ending)), '-').$ending;
+        }
+
+        return $slug;
+    }
+}

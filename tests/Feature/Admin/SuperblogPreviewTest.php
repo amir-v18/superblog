@@ -4,12 +4,13 @@ namespace Tests\Feature\Admin;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\Concerns\CreatesSuperblogs;
 use Tests\TestCase;
 
 class SuperblogPreviewTest extends TestCase
 {
-    use CreatesSuperblogs, RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
     public function test_users_without_access_cannot_see_the_preview(): void
     {
@@ -45,9 +46,9 @@ class SuperblogPreviewTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
-        $superblog->template->update(['slug' => 'classic']);
+        $superblog->template->forceFill(['seed_key' => 'template-classic'])->save();
         // A folder that does not exist: the error names the view, which shows the registry was read.
-        config(['templates.list.classic.site' => 'templates.registry-check']);
+        config(['templates.list.template-classic.site' => 'templates.registry-check']);
 
         $this->withoutExceptionHandling();
         $this->expectException(InvalidArgumentException::class);
@@ -59,15 +60,15 @@ class SuperblogPreviewTest extends TestCase
     public function test_a_template_missing_from_the_registry_gets_the_default_templates_site(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        // makeSuperblog's template has the slug "news", which is not in the registry.
+        // An unknown stable key falls back to the registry default.
         $superblog = $this->makeSuperblog($admin);
-        config(['templates.list.modern.site' => 'templates.news']);
+        config(['templates.list.template-modern.site' => 'templates.news']);
 
         $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
             ->assertViewIs('templates.news.home');
 
-        $superblog->template->update(['slug' => 'tech']);
+        $superblog->template->forceFill(['seed_key' => 'unknown-template'])->save();
 
         $this->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
@@ -78,7 +79,7 @@ class SuperblogPreviewTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
-        $superblog->template->update(['slug' => 'classic']);
+        $superblog->template->forceFill(['seed_key' => 'template-classic'])->save();
 
         // What the page itself contains (one H1, the name in two places, nothing made up) is tested in
         // ClassicFrontPageTest; this test covers which view the preview picks and how it is kept out of search.
@@ -91,7 +92,7 @@ class SuperblogPreviewTest extends TestCase
             ->assertSee('data-admin-preview-superblog-id="'.$superblog->getKey().'"', false)
             ->assertSee('<span data-live-name>Dagens Budbärare</span>', false);
 
-        $superblog->template->update(['slug' => 'modern']);
+        $superblog->template->forceFill(['seed_key' => 'template-modern'])->save();
 
         $this->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
@@ -116,7 +117,7 @@ class SuperblogPreviewTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
-        $superblog->template->update(['slug' => 'classic']);
+        $superblog->template->forceFill(['seed_key' => 'template-classic'])->save();
 
         $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))
             ->assertSee('data-theme="budbararen"', false)
@@ -128,6 +129,19 @@ class SuperblogPreviewTest extends TestCase
         $this->get(route('admin.superblogs.preview', $superblog))
             ->assertSee('data-theme="techenspraket"', false)
             ->assertDontSee('data-theme="budbararen"', false);
+    }
+
+    public function test_an_inactive_assigned_template_still_renders_in_the_admin_preview(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $superblog = $this->makeSuperblog($admin);
+        $superblog->template->forceFill(['seed_key' => 'template-classic'])->save();
+        $superblog->template->update(['is_active' => false]);
+
+        $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))
+            ->assertOk()
+            ->assertViewIs('templates.classic.home')
+            ->assertSee('data-theme="budbararen"', false);
     }
 
     public function test_saved_theme_is_used_in_the_preview(): void
@@ -155,6 +169,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now(),
         ]);
+        $published = $this->snapshotPublishedArticle($published);
         $superblog->articles()->create([
             'title' => 'Draft must stay hidden',
             'slug' => 'draft-must-stay-hidden',
@@ -194,6 +209,8 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => null,
         ]);
+        $article = $this->snapshotPublishedArticle($article);
+        $unselectedArticle = $this->snapshotPublishedArticle($unselectedArticle);
 
         $this->actingAs($admin)
             ->put(route('admin.superblogs.articles.selection.update', $superblog), [
@@ -215,6 +232,34 @@ class SuperblogPreviewTest extends TestCase
             ->assertDontSee(route('public.superblogs.articles.show', [$superblog, $unselectedArticle]), false);
     }
 
+    public function test_offline_preview_uses_the_private_admin_image_route_for_selected_drafts(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $superblog = $this->makeSuperblog($admin);
+        $article = $superblog->articles()->create([
+            'title' => 'Offline story with image',
+            'slug' => 'offline-story-with-image',
+            'content' => 'Draft content for preview.',
+            'source_type' => 'manual',
+            'status' => 'draft',
+            'is_selected_for_publication' => true,
+        ]);
+        $article->image()->create([
+            'path' => "articles/{$article->getKey()}/cover.jpg",
+            'filename' => 'cover.jpg',
+            'mime_type' => 'image/jpeg',
+            'alt_text' => 'Preview-only image',
+        ]);
+        $adminImageUrl = route('admin.superblogs.articles.image', [$superblog, $article]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.superblogs.preview', $superblog))
+            ->assertOk()
+            ->assertSee('src="'.$adminImageUrl.'"', false)
+            ->assertSee('alt="Preview-only image"', false)
+            ->assertDontSee(route('public.superblogs.articles.image', [$superblog, $article->slug]), false);
+    }
+
     public function test_preview_timeline_keeps_manual_and_rss_articles_in_chronological_order(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
@@ -229,6 +274,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now()->subDays(2),
         ]);
+        $olderManual = $this->snapshotPublishedArticle($olderManual);
         $newerRss = $superblog->articles()->create([
             'title' => 'Newest RSS article',
             'slug' => 'newest-rss-article',
@@ -238,6 +284,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now()->subDay(),
         ]);
+        $newerRss = $this->snapshotPublishedArticle($newerRss);
 
         $html = $this->actingAs($admin)
             ->get(route('admin.superblogs.preview', $superblog))
@@ -267,6 +314,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now()->subDays(2),
         ]);
+        $olderManual = $this->snapshotPublishedArticle($olderManual);
         $newerManual = $superblog->articles()->create([
             'title' => 'Newer manual sidebar article',
             'slug' => 'newer-manual-sidebar-article',
@@ -276,6 +324,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now()->subDay(),
         ]);
+        $newerManual = $this->snapshotPublishedArticle($newerManual);
         $rssArticle = $superblog->articles()->create([
             'title' => 'RSS sidebar article must be excluded',
             'slug' => 'rss-sidebar-article-must-be-excluded',
@@ -285,6 +334,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now(),
         ]);
+        $rssArticle = $this->snapshotPublishedArticle($rssArticle);
         $unselectedManual = $superblog->articles()->create([
             'title' => 'Unselected manual sidebar article must be excluded',
             'slug' => 'unselected-manual-sidebar-article-must-be-excluded',
@@ -294,6 +344,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => false,
             'published_at' => now(),
         ]);
+        $unselectedManual = $this->snapshotPublishedArticle($unselectedManual);
         $undatedManual = $superblog->articles()->create([
             'title' => 'Undated manual sidebar article must be excluded',
             'slug' => 'undated-manual-sidebar-article-must-be-excluded',
@@ -303,6 +354,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => null,
         ]);
+        $undatedManual = $this->snapshotPublishedArticle($undatedManual);
         $draftManual = $superblog->articles()->create([
             'title' => 'Draft manual sidebar article must be excluded',
             'slug' => 'draft-manual-sidebar-article-must-be-excluded',
@@ -312,6 +364,7 @@ class SuperblogPreviewTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now(),
         ]);
+        $draftManual = $this->snapshotPublishedArticle($draftManual);
 
         $response = $this->actingAs($admin)
             ->get(route('admin.superblogs.preview', $superblog))

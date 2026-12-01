@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Models\Template;
 use App\Models\User;
+use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -89,6 +90,8 @@ class ArticleSelectionTest extends TestCase
         [$staff, $superblog] = $this->makeAssignedSuperblog();
         $publishedAt = now()->subDay()->startOfSecond();
         $published = $this->makeArticle($superblog, 'Published article', status: 'published', selected: true, publishedAt: $publishedAt);
+        $contentModifiedAt = now()->subHours(2)->startOfSecond();
+        $published->forceFill(['content_modified_at' => $contentModifiedAt])->save();
         $draft = $this->makeArticle($superblog, 'Draft article');
 
         $this->actingAs($staff)
@@ -96,8 +99,8 @@ class ArticleSelectionTest extends TestCase
                 'visible_article_ids' => [$published->id, $draft->id],
                 'selected_article_ids' => [$draft->id],
             ])
-            ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall', 'manual_page' => 1, 'rss_page' => 1]))
-            ->assertSessionHas('status', 'Article selection saved for the current page. The Superblog is offline, so article publication was not changed.');
+            ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
+            ->assertSessionHas('status', 'Urvalet har sparats. Inget har publicerats ännu. Granska ändringarna under Publicera.');
 
         $published->refresh();
         $draft->refresh();
@@ -106,11 +109,12 @@ class ArticleSelectionTest extends TestCase
         $this->assertTrue($draft->is_selected_for_publication);
         $this->assertSame('published', $published->status);
         $this->assertTrue($publishedAt->equalTo($published->published_at));
+        $this->assertTrue($contentModifiedAt->equalTo($published->content_modified_at));
         $this->assertSame('draft', $draft->status);
         $this->assertNull($draft->published_at);
     }
 
-    public function test_saving_selection_on_a_live_superblog_publishes_and_withdraws_only_current_page_articles(): void
+    public function test_saving_selection_on_a_live_superblog_only_saves_current_page_selection(): void
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
         $superblog->update(['status' => 'published']);
@@ -124,7 +128,10 @@ class ArticleSelectionTest extends TestCase
 
         $publishedDate = now()->subDays(3)->startOfSecond();
         $keepPublished = $this->makeArticle($superblog, 'Keep published', status: 'published', selected: true, publishedAt: $publishedDate);
-        $withdrawPublished = $this->makeArticle($superblog, 'Withdraw published', status: 'published', selected: true, publishedAt: now()->subDay());
+        $withdrawPublishedDate = now()->subDay()->startOfSecond();
+        $withdrawPublished = $this->makeArticle($superblog, 'Withdraw published', status: 'published', selected: true, publishedAt: $withdrawPublishedDate);
+        $withdrawModifiedAt = now()->subHours(5)->startOfSecond();
+        $withdrawPublished->forceFill(['content_modified_at' => $withdrawModifiedAt])->save();
         $publishDraft = $this->makeArticle($superblog, 'Publish draft');
         $leaveDraft = $this->makeArticle($superblog, 'Leave draft');
 
@@ -144,19 +151,21 @@ class ArticleSelectionTest extends TestCase
         $this->put(route('admin.superblogs.articles.selection.update', [$superblog, 'flik' => 'innehall', 'manual_page' => 1, 'rss_page' => 1]), [
             'visible_article_ids' => $visibleIds,
             'selected_article_ids' => [$keepPublished->getKey(), $publishDraft->getKey()],
-        ])->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall', 'manual_page' => 1, 'rss_page' => 1]))
-            ->assertSessionHas('status', 'Article selection saved and applied to publication for the current page.');
+        ])->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
+            ->assertSessionHas('status', 'Urvalet har sparats. Inget har publicerats ännu. Granska ändringarna under Publicera.');
 
         $this->assertSame('published', $keepPublished->fresh()->status);
         $this->assertTrue($publishedDate->equalTo($keepPublished->fresh()->published_at));
         $this->assertTrue($keepPublished->fresh()->is_selected_for_publication);
 
-        $this->assertSame('published', $publishDraft->fresh()->status);
-        $this->assertNotNull($publishDraft->fresh()->published_at);
+        $this->assertSame('draft', $publishDraft->fresh()->status);
+        $this->assertNull($publishDraft->fresh()->published_at);
+        $this->assertNull($publishDraft->fresh()->content_modified_at);
         $this->assertTrue($publishDraft->fresh()->is_selected_for_publication);
 
-        $this->assertSame('draft', $withdrawPublished->fresh()->status);
-        $this->assertNull($withdrawPublished->fresh()->published_at);
+        $this->assertSame('published', $withdrawPublished->fresh()->status);
+        $this->assertTrue($withdrawPublishedDate->equalTo($withdrawPublished->fresh()->published_at));
+        $this->assertTrue($withdrawModifiedAt->equalTo($withdrawPublished->fresh()->content_modified_at));
         $this->assertFalse($withdrawPublished->fresh()->is_selected_for_publication);
         $this->assertSame('draft', $leaveDraft->fresh()->status);
         $this->assertNull($leaveDraft->fresh()->published_at);
@@ -170,6 +179,8 @@ class ArticleSelectionTest extends TestCase
             ->assertOk();
         $pageTwo = $pageTwoResponse->viewData('manualArticles');
         $this->assertSame(2, $pageTwo->currentPage());
+        $this->assertSame('published', $offPageArticle->fresh()->status);
+        $this->assertSame('published', $withdrawPublished->fresh()->status);
         $pageTwoResponse->assertSee('action="'.e(route('admin.superblogs.articles.selection.update', [$superblog, 'flik' => 'innehall', 'manual_page' => 2, 'rss_page' => 1])).'"', false);
     }
 
@@ -203,10 +214,10 @@ class ArticleSelectionTest extends TestCase
         $html = $response->getContent();
         $manualListEnd = strpos($html, '</ul>', strpos($html, 'id="manual-articles-heading"'));
         $manualPagination = strpos($html, 'manual_page=2', $manualListEnd);
-        $manualSave = strpos($html, 'Spara urval', $manualPagination);
+        $manualSave = strpos($html, 'Spara och publicera', $manualPagination);
         $rssListEnd = strpos($html, '</ul>', strpos($html, 'id="rss-articles-heading"'));
         $rssPagination = strpos($html, 'rss_page=2', $rssListEnd);
-        $rssSave = strpos($html, 'Spara urval', $rssPagination);
+        $rssSave = strpos($html, 'Spara och publicera', $rssPagination);
 
         $this->assertNotFalse($manualListEnd);
         $this->assertNotFalse($manualPagination);
@@ -230,7 +241,7 @@ class ArticleSelectionTest extends TestCase
         $this->put(route('admin.superblogs.articles.selection.update', [$superblog, 'flik' => 'innehall', 'manual_page' => 2, 'rss_page' => 1]), [
             'visible_article_ids' => $visibleManualIds,
             'selected_article_ids' => [$manualArticles[5]->getKey()],
-        ])->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall', 'manual_page' => 2, 'rss_page' => 1]));
+        ])->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']));
 
         $this->assertFalse($manualArticles[0]->fresh()->is_selected_for_publication);
         $this->assertTrue($manualArticles[5]->fresh()->is_selected_for_publication);
@@ -454,7 +465,7 @@ class ArticleSelectionTest extends TestCase
         bool $selected = false,
         mixed $publishedAt = null,
     ): Article {
-        return $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'rss_item_id' => $rssItemId,
             'title' => $title,
             'slug' => str($title)->slug(),
@@ -464,6 +475,15 @@ class ArticleSelectionTest extends TestCase
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+
+        if ($status === 'published' && $publishedAt !== null) {
+            $article->forceFill([
+                'published_slug' => $article->slug,
+                'published_snapshot' => app(ArticlePublicationSnapshot::class)->capture($article),
+            ])->save();
+        }
+
+        return $article;
     }
 
     private function makeApprovedUser(bool $superAdmin = false): User

@@ -8,11 +8,12 @@ use App\Models\Template;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class ArticleDeletionTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     public function test_manual_article_deletion_cascades_its_records_but_keeps_shared_media_file(): void
     {
@@ -233,7 +234,7 @@ class ArticleDeletionTest extends TestCase
         static $number = 0;
         $number++;
 
-        return $superblog->articles()->create([
+        $article = $superblog->articles()->create([
             'rss_item_id' => $rssItemId,
             'title' => $title,
             'slug' => 'article-'.$number,
@@ -243,6 +244,8 @@ class ArticleDeletionTest extends TestCase
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+
+        return $this->snapshotPublishedArticle($article);
     }
 
     private function makeApprovedUser(bool $superAdmin = false): User

@@ -41,4 +41,25 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'article_rewriter' => [
+        'provider' => env('ARTICLE_REWRITE_PROVIDER', 'openai'),
+        'providers' => [
+            'openai' => [
+                'api_key' => env('OPENAI_API_KEY'),
+                'model' => env('OPENAI_ARTICLE_MODEL', 'gpt-4o-mini'),
+                'timeout' => (int) env('OPENAI_ARTICLE_TIMEOUT', env('ARTICLE_REWRITE_TIMEOUT', 45)),
+            ],
+            'anthropic' => [
+                'api_key' => env('ANTHROPIC_API_KEY'),
+                'model' => env('ANTHROPIC_ARTICLE_MODEL', 'claude-sonnet-4-6'),
+                'timeout' => (int) env('ANTHROPIC_ARTICLE_TIMEOUT', 45),
+            ],
+            'gemini' => [
+                'api_key' => env('GEMINI_API_KEY'),
+                'model' => env('GEMINI_ARTICLE_MODEL', 'gemini-3.8-flash'),
+                'timeout' => (int) env('GEMINI_ARTICLE_TIMEOUT', 45),
+            ],
+        ],
+    ],
+
 ];

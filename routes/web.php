@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\SuperblogController;
 use App\Http\Controllers\Admin\SuperblogPreviewController;
 use App\Http\Controllers\Admin\SuperblogThemeController;
 use App\Http\Controllers\Admin\TemplateController;
+use App\Http\Controllers\ArticleMediaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GoogleAuthenticationController;
 use App\Http\Controllers\PublicArticleController;
@@ -19,13 +20,14 @@ use App\Support\Theme;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::get('/', [AuthenticatedSessionController::class, 'create'])->middleware('guest');
 
-Route::get('/superblogs/{superblog:slug}/articles/{article:slug}', [PublicArticleController::class, 'show'])
+Route::get('/superblogs/{superblog:slug}/articles/{article:published_slug}', [PublicArticleController::class, 'show'])
     ->scopeBindings()
     ->name('public.superblogs.articles.show');
+Route::get('/superblogs/{superblog:slug}/articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])
+    ->scopeBindings()
+    ->name('public.superblogs.articles.image');
 Route::get('/superblogs/{superblog:slug}', PublicSuperblogController::class)
     ->name('public.superblogs.show');
 
@@ -78,10 +80,8 @@ Route::middleware('auth')->group(function () {
             Route::post('{user}', [StaffController::class, 'update'])->name('update');
             Route::delete('{user}', [StaffController::class, 'destroy'])->name('destroy');
         });
-        Route::get('templates/{template}/delete', [TemplateController::class, 'confirmDeletion'])->name('admin.templates.delete');
-        // No create or store: new templates come from config/templates.php via TemplateSeeder, since each one
-        // needs its own views in the code. Admins can still edit, deactivate and delete them.
-        Route::resource('templates', TemplateController::class)->except(['show', 'create', 'store'])->names('admin.templates');
+        // Templates are a fixed catalog: admins may rename or deactivate them, but cannot create or delete them.
+        Route::resource('templates', TemplateController::class)->except(['show', 'create', 'store', 'destroy'])->names('admin.templates');
         Route::prefix('superblogs/{superblog}/rss-sources')
             ->name('admin.superblogs.rss-sources.')
             ->scopeBindings()
@@ -110,10 +110,13 @@ Route::middleware('auth')->group(function () {
                 Route::post('/', [ArticleController::class, 'store'])->name('store');
                 Route::put('selection', [ArticleController::class, 'updateSelection'])->name('selection.update');
                 Route::post('publication', [ArticleController::class, 'publishSelected'])->name('publish-selected');
+                Route::get('ai-status', [ArticleController::class, 'rewriteStatuses'])->name('ai-status');
+                Route::get('{article}/image', [ArticleMediaController::class, 'admin'])->name('image');
                 Route::get('{article}/edit', [ArticleController::class, 'edit'])->name('edit');
                 Route::put('{article}', [ArticleController::class, 'update'])->name('update');
                 Route::delete('{article}', [ArticleController::class, 'destroy'])->name('destroy');
                 Route::post('{article}/publish', [ArticleController::class, 'publish'])->name('publish');
+                Route::post('{article}/retry-ai', [ArticleController::class, 'retryRewrite'])->name('retry-ai');
             });
         Route::get('articles', [ArticleController::class, 'index'])->name('admin.articles.index');
         Route::get('publicerade', [DashboardController::class, 'published'])->name('admin.superblogs.published');

@@ -92,7 +92,7 @@ class SuperblogDeletionTest extends TestCase
         $this->assertDatabaseHas('media', ['id' => $otherMedia->id]);
         Storage::disk('public')->assertExists('shared/image.jpg');
         $this->get('/superblogs/'.$superblog->slug)->assertNotFound();
-        $this->get(route('public.superblogs.articles.show', [$superblog, $article]))->assertNotFound();
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article->slug]))->assertNotFound();
     }
 
     public function test_user_without_superblog_access_cannot_open_or_submit_deletion(): void

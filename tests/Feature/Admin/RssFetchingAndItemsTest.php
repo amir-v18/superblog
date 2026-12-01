@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\ArticleContentFormat;
+use App\Jobs\RewriteRssArticle;
 use App\Models\Article;
 use App\Models\RssSource;
 use App\Models\Superblog;
@@ -10,11 +12,18 @@ use App\Models\User;
 use App\Support\RssFeedDnsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class RssFetchingAndItemsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+    }
 
     public function test_fetch_imports_original_content_and_repeated_fetch_does_not_duplicate_items(): void
     {
@@ -39,8 +48,11 @@ class RssFetchingAndItemsTest extends TestCase
         $article = Article::query()->where('rss_item_id', $item->getKey())->firstOrFail();
         $this->assertSame($superblog->getKey(), $article->superblog_id);
         $this->assertSame('rss', $article->source_type);
+        $this->assertSame(ArticleContentFormat::LegacyHtml, $article->content_format);
         $this->assertSame('draft', $article->status);
-        $this->assertTrue($article->is_selected_for_publication);
+        $this->assertFalse($article->is_selected_for_publication);
+        $this->assertSame('queued', $article->ai_status);
+        $this->assertSame('<p>The original feed body</p>', $article->content);
         $this->assertSame('The original feed body', $item->fresh()->content);
 
         // A user's Innehåll choice belongs to the Article and must survive a later refetch.
@@ -52,6 +64,76 @@ class RssFetchingAndItemsTest extends TestCase
         $this->assertDatabaseCount('rss_items', 1);
         $this->assertDatabaseCount('articles', 1);
         $this->assertFalse($article->fresh()->is_selected_for_publication);
+        Queue::assertPushed(RewriteRssArticle::class, 1);
+    }
+
+    public function test_fetch_quantity_limits_new_items_and_existing_items_do_not_use_the_limit(): void
+    {
+        $staff = $this->makeUser(isAdmin: true);
+        $superblog = $this->makeSuperblog($staff, 'quantity-blog');
+        $superblog->staff()->attach($staff->getKey());
+        $source = $this->makeSource($superblog);
+        $this->allowPublicFeedHost();
+        Http::fake(['*' => Http::response($this->feedWithItems(4), 200)]);
+
+        $this->actingAs($staff)
+            ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'floden']))
+            ->assertOk()
+            ->assertSee('Hämta högst antal artiklar för News feed')
+            ->assertSee('value="5"', false)
+            ->assertSee('max="500"', false);
+
+        $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]), ['quantity' => 2])
+            ->assertSessionHas('status', 'Fetch completed. 2 new items imported.');
+        $this->assertDatabaseCount('rss_items', 2);
+        $this->assertDatabaseCount('articles', 2);
+        Queue::assertPushed(RewriteRssArticle::class, 2);
+
+        $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]), ['quantity' => 2])
+            ->assertSessionHas('status', 'Fetch completed. 2 new items imported.');
+
+        $this->assertDatabaseCount('rss_items', 4);
+        $this->assertDatabaseCount('articles', 4);
+        Queue::assertCount(4);
+    }
+
+    public function test_invalid_fetch_quantities_are_rejected_before_a_feed_request(): void
+    {
+        $staff = $this->makeUser(isAdmin: true);
+        $superblog = $this->makeSuperblog($staff, 'invalid-quantity-blog');
+        $superblog->staff()->attach($staff->getKey());
+        $source = $this->makeSource($superblog);
+        Http::preventStrayRequests();
+
+        foreach ([0, 501, 'five'] as $quantity) {
+            $this->actingAs($staff)
+                ->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]), ['quantity' => $quantity])
+                ->assertSessionHasErrors('quantity');
+        }
+
+        $this->assertDatabaseCount('rss_items', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_automatic_rss_article_creation_sanitizes_a_copy_and_keeps_the_source_snapshot(): void
+    {
+        $staff = $this->makeUser(isAdmin: true);
+        $superblog = $this->makeSuperblog($staff, 'rss-sanitizer-blog');
+        $superblog->staff()->attach($staff->getKey());
+        $source = $this->makeSource($superblog);
+        $originalContent = '<p>Feed <strong>bold</strong><script>alert("xss")</script><a href="javascript:alert(1)">link</a></p>';
+        $this->allowPublicFeedHost();
+        Http::fake(['*' => Http::response($this->feed($originalContent), 200)]);
+
+        $this->actingAs($staff)
+            ->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
+            ->assertSessionHasNoErrors();
+
+        $item = $source->rssItems()->firstOrFail();
+        $article = Article::query()->where('rss_item_id', $item->getKey())->firstOrFail();
+
+        $this->assertSame($originalContent, $item->content);
+        $this->assertSame('<p>Feed <strong>bold</strong><a>link</a></p>', $article->content);
     }
 
     public function test_invalid_or_private_feed_targets_are_rejected_without_a_request(): void
@@ -257,16 +339,26 @@ class RssFetchingAndItemsTest extends TestCase
         $resolver->shouldReceive('resolve')->andReturn(['93.184.216.34']);
     }
 
-    private function feed(): string
+    private function feed(string $content = 'The original feed body'): string
     {
-        return <<<'XML'
+        return <<<XML
             <?xml version="1.0"?>
             <rss version="2.0"><channel><title>Feed</title><item>
                 <guid>story-1</guid><title>A story</title><link>https://news.example/story</link>
                 <pubDate>Tue, 20 Oct 2026 12:00:00 GMT</pubDate>
-                <description>A short summary</description><content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/">The original feed body</content:encoded>
+                <description>A short summary</description><content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/"><![CDATA[{$content}]]></content:encoded>
             </item></channel></rss>
             XML;
+    }
+
+    private function feedWithItems(int $count): string
+    {
+        $items = [];
+        for ($number = 1; $number <= $count; $number++) {
+            $items[] = '<item><guid>story-'.$number.'</guid><title>Story '.$number.'</title><link>https://news.example/story-'.$number.'</link><description>Summary '.$number.'</description></item>';
+        }
+
+        return '<?xml version="1.0"?><rss version="2.0"><channel><title>Feed</title>'.implode('', $items).'</channel></rss>';
     }
 
     private function makeUser(bool $isAdmin = false): User

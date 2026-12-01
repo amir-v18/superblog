@@ -27,7 +27,6 @@
         // On wide screens the header starts at the very top, next to the layout's mode switch in the page corner
         // (about 160 px from the right edge). The header keeps 176 px free on the right there, so a long magazine
         // name is cut short ahead of the switch. On narrow screens the sidebar sits above the header.
-        $selectedTemplate = $old('template_id', $superblog->template_id);
     @endphp
 
     <header class="flex flex-wrap items-center gap-4 border-b border-studio-line bg-studio-side px-5 py-3 lg:pr-44">
@@ -73,10 +72,11 @@
                             <p id="slug-help" class="mt-1 text-sm text-studio-muted">Adressen blir /superblogs/{slug}. Använd små bokstäver och bindestreck. Måste vara unik.</p>
                         </div>
 
-                        <fieldset>
-                            <legend class="text-sm font-medium">Mall</legend>
-                            @include('admin.superblogs._template-options')
-                        </fieldset>
+                        <div>
+                            <span class="block text-sm font-medium">Vald mall</span>
+                            <p class="mt-2 rounded-lg border border-studio-line bg-studio-bg p-3 text-sm">{{ $superblog->template?->name ?? 'Okänd mall' }}</p>
+                            <p class="mt-1 text-sm text-studio-muted">Mallen väljs när Superblocket skapas och kan inte ändras senare.</p>
+                        </div>
 
                         <x-admin.domain-input id="domain" :value="$old('domain', $superblog->domain)" help="Skriv bara domänen, utan https://.">
                             Webbadress (valfri)
@@ -162,7 +162,12 @@
                                             <div class="flex items-center justify-end gap-3">
                                                 @if ($rssSource->is_active)
                                                     {{-- form= ties this button to its own form, so Enter in a text field still saves. --}}
-                                                    <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="mr-auto rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
+                                                    <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
+                                                        <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
+                                                        <label for="fetch-quantity-{{ $rssSource->id }}" class="text-xs text-studio-muted">Högst</label>
+                                                        <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
+                                                        <span class="text-xs text-studio-muted">artiklar</span>
+                                                    </div>
                                                 @endif
                                                 <a href="{{ route('admin.superblogs.rss-sources.delete', [$superblog, $rssSource, 'fran' => 'byggaren']) }}" class="text-[13px] font-semibold text-studio-bad underline underline-offset-4 studio-focus-ring">Ta bort</a>
                                                 <button type="submit" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring">Spara</button>
@@ -176,9 +181,10 @@
                         @endif
                     </section>
                 @elseif ($tab === 'innehall')
-                    <section aria-labelledby="articles-heading">
+                    <section aria-labelledby="articles-heading" data-ai-status-poll-url="{{ route('admin.superblogs.articles.ai-status', $superblog) }}" data-ai-status-active="{{ $hasActiveAiRewrites ? 'true' : 'false' }}">
                         <h2 id="articles-heading" class="text-lg font-semibold">Innehåll</h2>
                         <p class="mt-1 text-sm text-studio-muted">Välj vilka artiklar som ska ingå i publiceringen. På ett publicerat Superblogg tillämpas urvalet direkt när du sparar. När Superblogget är offline sparas bara urvalet.</p>
+                        <p data-ai-status-poll-error hidden role="alert" class="mt-3 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">AI-statusen kunde inte uppdateras. Vi försöker igen automatiskt.</p>
                         <div hidden data-article-delete-notice role="status" aria-live="polite" class="fixed top-4 right-4 left-4 z-50 mx-auto max-w-md rounded-lg border border-studio-ok/30 bg-studio-live p-3 text-sm text-studio-ok shadow-xl"></div>
 
                         @foreach ([
@@ -197,33 +203,20 @@
                     </section>
                 @elseif ($tab === 'publicera')
                     <section aria-labelledby="publish-heading">
-                        @if ($canManageSettings && $superblog->status === 'published')
+                        @if ($canManageSettings)
                             <aside aria-label="Tillfällig information om publiceringsinställningar" class="mb-5 rounded-lg border border-studio-line bg-studio-panel p-4">
                                 <h2 class="text-sm font-semibold">Slutlig publiceringskonfiguration återstår</h2>
                                 <p class="mt-1 text-sm text-studio-muted">Domän, DNS och hosting konfigureras när vi har fått de uppgifter som behövs. Den här delen av inställningarna är tillfällig och ännu inte färdigställd.</p>
                             </aside>
-                            <h2 id="publish-heading" class="text-lg font-semibold">Avpublicera Superblog</h2>
-                            <p class="mt-1 text-sm text-studio-muted">Detta tar hela Superblocket offline. Artiklarna behåller sin publiceringsstatus och sina publiceringsdatum, och förhandsvisningen finns kvar i byggaren.</p>
-
-                            <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-5">
-                                @csrf
-                                <button type="submit" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 studio-focus-ring studio-light:border-studio-bad">Avpublicera</button>
-                            </form>
-                        @else
-                            @if ($canManageSettings)
-                                <aside aria-label="Tillfällig information om publiceringsinställningar" class="mb-5 rounded-lg border border-studio-line bg-studio-panel p-4">
-                                    <h2 class="text-sm font-semibold">Slutlig publiceringskonfiguration återstår</h2>
-                                    <p class="mt-1 text-sm text-studio-muted">Domän, DNS och hosting konfigureras när vi har fått de uppgifter som behövs. Den här delen av inställningarna är tillfällig och ännu inte färdigställd.</p>
-                                </aside>
-                            @endif
-                            <h2 id="publish-heading" class="text-lg font-semibold">{{ $canManageSettings ? 'Publicera innehåll' : 'Publicera artiklar' }}</h2>
-                            <p class="mt-1 text-sm text-studio-muted">
+                        @endif
+                        <h2 id="publish-heading" class="text-lg font-semibold">{{ $canManageSettings ? 'Publicera innehåll' : 'Publicera artiklar' }}</h2>
+                        <p class="mt-1 text-sm text-studio-muted">
                                 @if ($canManageSettings)
-                                    Publicera tillämpar det sparade urvalet från Innehåll. Spara ändrade kryssrutor där innan du fortsätter. Valda utkast publiceras och publicerade artiklar som inte längre är valda dras tillbaka. Superblocket markeras som publicerat.
+                                    Här visas bara ändringar jämfört med den version som redan är publicerad. Spara först urvalet i Innehåll; inget publiceras när du sparar där.
                                 @else
-                                    Publicera tillämpar det sparade urvalet från Innehåll på enskilda artiklar. Superbloggens publiceringsstatus ändras inte här.
+                                    Här visas ändringar för artiklar i den här Superbloggen. Du kan publicera eller dra tillbaka enskilda artiklar, men Superbloggens egen status ändras inte här.
                                 @endif
-                            </p>
+                        </p>
 
                             @if ($publicationErrors !== [])
                                 @php
@@ -240,25 +233,51 @@
                                 </aside>
                             @endif
 
-                            <dl class="mt-5 grid grid-cols-1 gap-2" aria-label="Publiceringsöversikt">
-                                <div class="rounded-lg border border-studio-line bg-studio-panel p-3">
-                                    <dt class="text-xs text-studio-muted">Valda artiklar</dt>
-                                    <dd class="mt-1 text-xl font-semibold">{{ $publicationSummary['selected'] }}</dd>
+                        @if (! $publicationSummary['has_pending'])
+                                <p role="status" class="mt-5 rounded-lg border border-studio-line bg-studio-panel p-4 text-sm text-studio-muted">Allt är uppdaterat. Det finns inga ändringar att publicera.</p>
+                            @else
+                                <div class="mt-5 space-y-3" aria-label="Väntande publiceringsändringar">
+                                    @if ($publicationSummary['publish_superblog'])
+                                        <p class="rounded-lg border border-studio-line bg-studio-panel p-3 text-sm"><strong>Superbloggen:</strong> publiceras och blir synlig på webben.</p>
+                                    @endif
+                                    @foreach ([['key' => 'to_publish', 'title' => 'Nya artiklar att publicera'], ['key' => 'to_update', 'title' => 'Publicerade artiklar med ändringar'], ['key' => 'to_withdraw', 'title' => 'Publicerade artiklar att dra tillbaka']] as $pendingGroup)
+                                        @if ($publicationSummary[$pendingGroup['key']]->isNotEmpty())
+                                            <section class="rounded-lg border border-studio-line bg-studio-panel p-3">
+                                                <h3 class="text-sm font-semibold">{{ $pendingGroup['title'] }} ({{ $publicationSummary[$pendingGroup['key']]->count() }})</h3>
+                                                <ul class="mt-2 list-inside list-disc text-sm text-studio-muted">
+                                                    @foreach ($publicationSummary[$pendingGroup['key']] as $pendingArticle)
+                                                        <li>{{ $pendingArticle->title }}</li>
+                                                    @endforeach
+                                                </ul>
+                                            </section>
+                                        @endif
+                                    @endforeach
+                                    @if ($publicationSummary['blocked']->isNotEmpty())
+                                        <aside role="alert" class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                                            <p class="font-semibold">Väntar på AI-omskrivning</p>
+                                            <p class="mt-1">Valda artiklar måste vara färdigbearbetade innan de kan publiceras.</p>
+                                            <ul class="mt-2 list-inside list-disc">
+                                                @foreach ($publicationSummary['blocked'] as $blockedArticle)<li>{{ $blockedArticle->title }} · {{ $blockedArticle->ai_status === 'failed' ? 'misslyckades' : 'bearbetas' }}</li>@endforeach
+                                            </ul>
+                                        </aside>
+                                    @endif
                                 </div>
-                                <div class="rounded-lg border border-studio-line bg-studio-panel p-3">
-                                    <dt class="text-xs text-studio-muted">Publiceras nu</dt>
-                                    <dd class="mt-1 text-xl font-semibold">{{ $publicationSummary['to_publish'] }}</dd>
-                                </div>
-                                <div class="rounded-lg border border-studio-line bg-studio-panel p-3">
-                                    <dt class="text-xs text-studio-muted">Dras tillbaka</dt>
-                                    <dd class="mt-1 text-xl font-semibold">{{ $publicationSummary['to_withdraw'] }}</dd>
-                                </div>
-                            </dl>
 
-                            <form method="POST" action="{{ route('admin.superblogs.articles.publish-selected', $superblog) }}" class="mt-5">
-                                @csrf
-                                <button type="submit" @disabled($publicationErrors !== []) class="rounded-lg bg-studio-brand px-4 py-2 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover studio-focus-ring disabled:cursor-not-allowed disabled:opacity-50">{{ $canManageSettings ? 'Publicera' : 'Publicera valda artiklar' }}</button>
-                            </form>
+                                <form method="POST" action="{{ route('admin.superblogs.articles.publish-selected', $superblog) }}" class="mt-5">
+                                    @csrf
+                                    <button type="submit" @disabled(! $publicationCanSubmit) class="rounded-lg bg-studio-brand px-4 py-2 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover studio-focus-ring disabled:cursor-not-allowed disabled:opacity-50">Publicera ändringar</button>
+                                </form>
+                        @endif
+
+                        @if ($canManageSettings && $superblog->status === 'published')
+                            <section aria-labelledby="unpublish-heading" class="mt-8 border-t border-studio-line pt-5">
+                                <h3 id="unpublish-heading" class="text-sm font-semibold">Ta hela Superbloggen offline</h3>
+                                <p class="mt-1 text-sm text-studio-muted">Artiklarnas publicerade versioner och första publiceringsdatum bevaras.</p>
+                                <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-4">
+                                    @csrf
+                                    <button type="submit" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 studio-focus-ring studio-light:border-studio-bad">Avpublicera Superblog</button>
+                                </form>
+                            </section>
                         @endif
                     </section>
                 @else

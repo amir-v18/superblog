@@ -38,6 +38,6 @@ class StudioModeEdgeCasesTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))->assertOk()
-            ->assertSee('class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 studio-focus-ring studio-light:border-studio-bad">Avpublicera</button>', false);
+            ->assertSee('class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 studio-focus-ring studio-light:border-studio-bad">Avpublicera Superblog</button>', false);
     }
 }
