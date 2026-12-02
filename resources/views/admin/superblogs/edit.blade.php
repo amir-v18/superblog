@@ -149,10 +149,9 @@
                                         <div class="flex items-center justify-end gap-3">
                                             @if ($rssSource->is_active)
                                                 <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
-                                                    <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
-                                                    <label for="fetch-quantity-{{ $rssSource->id }}" class="text-xs text-studio-muted">Högst</label>
                                                     <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
                                                     <span class="text-xs text-studio-muted">artiklar</span>
+                                                    <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
                                                 </div>
                                             @endif
                                             <a href="{{ route('admin.superblogs.rss-sources.delete', [$superblog, $rssSource, 'fran' => 'byggaren']) }}" aria-label="Ta bort {{ $rssSource->name }}" title="Ta bort" class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-studio-bad hover:bg-studio-bad/12 studio-focus-ring">
@@ -318,17 +317,16 @@
                 {{-- The empty hint lives in the builder, not in the iframe, so it can never end up on the public site. --}}
                 @if ($publishedArticlesCount === 0)
                     @php
-                        $feedCount = $rssSources->count();
-                        $itemCount = $rssSources->sum('rss_items_count');
+                        // One link to the next useful step. Flöden is admin-only, so editors always go to Innehåll.
+                        [$emptyNextLabel, $emptyNextTab] = match (true) {
+                            $canManageSettings && $rssSources->isEmpty() => ['Lägg till flöde', 'floden'],
+                            $canManageSettings && $rssSources->sum('rss_items_count') === 0 => ['Hämta artiklar', 'floden'],
+                            default => ['Välj artiklar att publicera', 'innehall'],
+                        };
                     @endphp
-                    <div class="mx-auto mb-3.5 w-full max-w-190 shrink-0 rounded-[10px] border border-studio-line bg-studio-panel px-3.5 py-2.75 text-[13px] leading-[1.45] text-studio-muted">
-                        <b class="text-studio-ink">Tomt magasin.</b>
-                        @if ($feedCount === 0)
-                            Lägg till ett RSS-flöde för att komma igång.
-                        @else
-                            {{ $feedCount }} {{ $feedCount === 1 ? 'flöde' : 'flöden' }} · {{ $itemCount }} {{ $itemCount === 1 ? 'hämtad post' : 'hämtade poster' }} · 0 publicerade artiklar. Platshållarna fylls när artiklar publiceras.
-                        @endif
-                        <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'floden']) }}" class="ml-1.5 font-bold text-studio-brand-text studio-focus-ring">Lägg till flöde →</a>
+                    <div class="mx-auto mb-3.5 flex w-full max-w-190 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[10px] border border-studio-line bg-studio-panel px-3.5 py-2.75 text-[13px] leading-[1.45]">
+                        <b class="text-studio-ink">Tomt magasin</b>
+                        <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => $emptyNextTab]) }}" data-empty-magazine-next class="font-bold text-studio-brand-text studio-focus-ring">{{ $emptyNextLabel }} →</a>
                     </div>
                 @endif
                 {{-- Without JS the frame fills the pane unscaled. app.js sizes it per device; overflow-hidden clips the space the scaled iframe still takes up. --}}

@@ -221,33 +221,35 @@ class SuperblogBuilderTest extends TestCase
         $this->assertSame($superblog->name, $superblog->fresh()->name);
     }
 
-    public function test_empty_magazine_hint_shows_real_counts_until_an_article_is_published(): void
+    public function test_empty_magazine_hint_links_to_the_next_step_until_an_article_is_published(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
+        $next = fn (string $label, string $tab): string => 'href="'.route('admin.superblogs.edit', [$superblog, 'flik' => $tab]).'" data-empty-magazine-next class="font-bold text-studio-brand-text studio-focus-ring">'.$label.' →</a>';
 
+        // No feeds yet: add one.
         $this->actingAs($admin)->get(route('admin.superblogs.edit', $superblog))
-            ->assertSee('Tomt magasin.')
-            ->assertSee('Lägg till ett RSS-flöde för att komma igång.')
-            ->assertDontSee('publicerade artiklar');
+            ->assertSee('Tomt magasin')
+            ->assertSee($next('Lägg till flöde', 'floden'), false);
 
+        // A feed without fetched items: fetch.
         $source = $superblog->rssSources()->create(['name' => 'Lokalnytt', 'url' => 'https://exempel.se/rss.xml', 'is_active' => true]);
-        $superblog->rssSources()->create(['name' => 'Sport', 'url' => 'https://exempel.se/sport.xml', 'is_active' => false]);
+        $this->get(route('admin.superblogs.edit', $superblog))
+            ->assertSee($next('Hämta artiklar', 'floden'), false);
+
+        // Fetched items but nothing published (a draft does not count): choose articles in Innehåll.
         foreach (range(1, 3) as $n) {
             $source->rssItems()->create(['title' => "Post $n", 'url' => "https://exempel.se/$n"]);
         }
-        // A draft is not published, so the magazine still counts as empty.
         $superblog->articles()->create(['title' => 'Utkast', 'slug' => 'utkast', 'content' => 'Text', 'source_type' => 'manual']);
-
         $this->get(route('admin.superblogs.edit', $superblog))
-            ->assertSee('Tomt magasin.')
-            ->assertSee('2 flöden · 3 hämtade poster · 0 publicerade artiklar.')
-            ->assertSee('Platshållarna fylls när artiklar publiceras.')
-            ->assertSee(route('admin.superblogs.edit', [$superblog, 'flik' => 'floden']), false);
+            ->assertSee('Tomt magasin')
+            ->assertSee($next('Välj artiklar att publicera', 'innehall'), false)
+            ->assertDontSee('hämtade poster');
 
         $superblog->articles()->create(['title' => 'Klar', 'slug' => 'klar', 'content' => 'Text', 'source_type' => 'manual', 'status' => 'published', 'published_at' => now()]);
 
         $this->get(route('admin.superblogs.edit', $superblog))
-            ->assertDontSee('Tomt magasin.');
+            ->assertDontSee('data-empty-magazine-next', false);
     }
 }
