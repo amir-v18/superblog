@@ -38,7 +38,7 @@
     </header>
 
     <div class="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[390px_minmax(0,1fr)]">
-        <section aria-label="Superblog steps" class="flex flex-col border-studio-line bg-studio-side lg:min-h-0 lg:border-r">
+        <section aria-label="Magasinets inställningar" class="flex flex-col border-studio-line bg-studio-side lg:min-h-0 lg:border-r">
             <nav aria-label="Byggarens steg" class="border-b border-studio-line">
                 <ul class="grid grid-cols-3">
                     @foreach ($tabs as $key => $label)
@@ -85,8 +85,8 @@
                         </div>
                     </form>
                     <section aria-labelledby="delete-superblog-heading" class="rounded-lg border border-studio-bad/35 bg-studio-panel p-4">
-                        <h3 id="delete-superblog-heading" class="font-semibold text-studio-bad">Ta bort Superblog</h3>
-                        <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="mt-3 inline-flex rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort Superblog permanent</a>
+                        <h3 id="delete-superblog-heading" class="font-semibold text-studio-bad">Ta bort magasinet</h3>
+                        <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="mt-3 inline-flex rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort magasinet permanent</a>
                     </section>
                 @elseif ($tab === 'floden')
                     @php
@@ -177,6 +177,19 @@
                         ] as $group)
                             @include('admin.superblogs._article-section', ['group' => $group, 'superblog' => $superblog])
                         @endforeach
+
+                        @if ($manualArticles->total() > 0 || $rssArticles->total() > 0)
+                            {{-- One form for both lists. Saving never publishes; it opens Publicera. JS adds checks made on
+                                 other pages before submitting and keeps the unsaved count up to date. --}}
+                            <form id="article-selection-form" method="POST" data-article-selection-form
+                                  action="{{ route('admin.superblogs.articles.selection.update', [$superblog, 'flik' => 'innehall', 'manual_page' => request()->query('manual_page', 1), 'rss_page' => request()->query('rss_page', 1)]) }}"
+                                  class="sticky bottom-0 z-20 -mx-5 -mb-5 mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-studio-line bg-studio-side px-5 py-3">
+                                @csrf
+                                @method('PUT')
+                                <p data-selection-unsaved role="status" aria-live="polite" class="mr-auto text-sm text-studio-muted"></p>
+                                <x-admin.button>Spara urval</x-admin.button>
+                            </form>
+                        @endif
                     </section>
                 @elseif ($tab === 'skriv-artikel')
                     <section aria-labelledby="write-article-heading">
@@ -207,7 +220,7 @@
                             @else
                                 <div class="mt-5 space-y-3" aria-label="Väntande publiceringsändringar">
                                     @if ($publicationSummary['publish_superblog'])
-                                        <p class="rounded-lg border border-studio-line bg-studio-panel p-3 text-sm"><strong>Superbloggen:</strong> publiceras och blir synlig på webben.</p>
+                                        <p class="rounded-lg border border-studio-line bg-studio-panel p-3 text-sm"><strong>Magasinet:</strong> publiceras och blir synlig på webben.</p>
                                     @endif
                                     @foreach ([['key' => 'to_publish', 'title' => 'Nya artiklar att publicera'], ['key' => 'to_update', 'title' => 'Publicerade artiklar med ändringar'], ['key' => 'to_withdraw', 'title' => 'Publicerade artiklar att dra tillbaka']] as $pendingGroup)
                                         @if ($publicationSummary[$pendingGroup['key']]->isNotEmpty())
@@ -240,11 +253,24 @@
 
                         @if ($canManageSettings && $superblog->status === 'published')
                             <section aria-labelledby="unpublish-heading" class="mt-8 border-t border-studio-line pt-5">
-                                <h3 id="unpublish-heading" class="text-sm font-semibold">Ta hela Superbloggen offline</h3>
+                                <h3 id="unpublish-heading" class="text-sm font-semibold">Ta hela magasinet offline</h3>
+                                {{-- With JS the button opens the confirmation dialog; without JS it submits directly, as before. --}}
                                 <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-4">
                                     @csrf
-                                    <button type="submit" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 studio-focus-ring studio-light:border-studio-bad">Avpublicera Superblog</button>
+                                    <button type="submit" data-open-dialog="unpublish-superblog" class="rounded-lg border border-studio-bad/50 px-4 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/12 studio-focus-ring">Avpublicera magasinet</button>
                                 </form>
+
+                                <dialog id="unpublish-superblog" aria-labelledby="unpublish-dialog-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-studio-bad/40 bg-studio-panel p-0 text-studio-ink shadow-xl backdrop:bg-black/60">
+                                    <div class="p-5">
+                                        <h4 id="unpublish-dialog-heading" class="text-lg font-semibold">Ta {{ $superblog->name }} offline?</h4>
+                                        <p class="mt-2 break-words text-sm text-studio-muted">{{ $superblog->domain ?: 'Magasinet' }} slutar visas för besökare direkt. Artiklarna behåller sin status och du kan publicera magasinet igen.</p>
+                                        <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-5 flex flex-wrap items-center justify-end gap-3">
+                                            @csrf
+                                            <button type="button" data-close-dialog class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>
+                                            <button type="submit" class="rounded-lg bg-studio-bad px-3.5 py-2 text-sm font-semibold text-studio-on-bad hover:bg-studio-bad/85 studio-focus-ring">Ta offline</button>
+                                        </form>
+                                    </div>
+                                </dialog>
                             </section>
                         @endif
                     </section>

@@ -128,7 +128,7 @@ class SaveArticleRequest extends FormRequest
             'slug.string' => 'URL-sluggen måste vara text.',
             'slug.max' => 'URL-sluggen får innehålla högst 255 tecken.',
             'slug.regex' => 'Använd små bokstäver, siffror och bindestreck i URL-sluggen.',
-            'slug.unique' => 'Den här sluggen används redan av en annan artikel i Superbloggen.',
+            'slug.unique' => 'Den här sluggen används redan av en annan artikel i magasinet.',
             'document.required' => 'Skriv artikelns innehåll innan du sparar.',
             'document.string' => 'Artikelns innehåll har ett ogiltigt format.',
             'document.max' => 'Artikelns innehåll får vara högst 2 MB.',

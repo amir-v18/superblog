@@ -1,35 +1,107 @@
 // Fetch pagination in place so the other article section and the active scroll area remain untouched.
 const paginationRequests = new Map();
 
+// Unsaved Innehåll checkbox choices by article id (true = selected). They survive pagination and live refreshes,
+// and the selection form adds the ones on other pages before it submits, so no check is silently dropped.
+const pendingSelection = new Map();
+let selectionSubmitting = false;
+
+function selectionCheckboxes(root = document) {
+    return root.querySelectorAll('input[name="selected_article_ids[]"][form="article-selection-form"]');
+}
+
+function updateUnsavedSelectionStatus() {
+    const status = document.querySelector('[data-selection-unsaved]');
+    if (!status) {
+        return;
+    }
+
+    const count = pendingSelection.size;
+    status.textContent = count === 0 ? '' : `${count} ${count === 1 ? 'osparad ändring' : 'osparade ändringar'}`;
+}
+
+// Puts unsaved choices back on checkboxes that were just rendered again. A choice is dropped when the article can
+// no longer be selected or the server state already matches it.
+function applyPendingSelection(root = document) {
+    selectionCheckboxes(root).forEach((checkbox) => {
+        if (!pendingSelection.has(checkbox.value)) {
+            return;
+        }
+
+        if (checkbox.disabled || pendingSelection.get(checkbox.value) === checkbox.defaultChecked) {
+            pendingSelection.delete(checkbox.value);
+            return;
+        }
+
+        checkbox.checked = pendingSelection.get(checkbox.value);
+    });
+    updateUnsavedSelectionStatus();
+}
+
+document.addEventListener('change', (event) => {
+    const checkbox = event.target;
+    if (!(checkbox instanceof HTMLInputElement) || !checkbox.matches('input[name="selected_article_ids[]"][form="article-selection-form"]')) {
+        return;
+    }
+
+    if (checkbox.checked === checkbox.defaultChecked) {
+        pendingSelection.delete(checkbox.value);
+    } else {
+        pendingSelection.set(checkbox.value, checkbox.checked);
+    }
+    updateUnsavedSelectionStatus();
+});
+
+document.addEventListener('submit', (event) => {
+    const form = event.target instanceof HTMLFormElement ? event.target : null;
+    if (!form?.matches('[data-article-selection-form]')) {
+        return;
+    }
+
+    form.querySelectorAll('[data-offpage-selection]').forEach((input) => input.remove());
+    const onPage = new Set([...selectionCheckboxes()].map((checkbox) => checkbox.value));
+    const addHidden = (name, value) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        input.dataset.offpageSelection = '';
+        form.append(input);
+    };
+
+    pendingSelection.forEach((selected, articleId) => {
+        if (onPage.has(articleId)) {
+            return;
+        }
+        addHidden('visible_article_ids[]', articleId);
+        if (selected) {
+            addHidden('selected_article_ids[]', articleId);
+        }
+    });
+
+    selectionSubmitting = true;
+});
+
+window.addEventListener('beforeunload', (event) => {
+    if (pendingSelection.size > 0 && !selectionSubmitting) {
+        event.preventDefault();
+        event.returnValue = '';
+    }
+});
+
 // Reload one article list in place after AI statuses change, so the server's order (the article being rewritten
-// first, then the most recently finished) shows without a page reload. Unsaved checkbox changes are kept, and the
-// list waits while one of its delete dialogs is open.
+// first, then the most recently finished) shows without a page reload. Unsaved checkbox changes are kept (see
+// pendingSelection), and the list waits while one of its delete dialogs is open.
 async function refreshArticleSection(sectionKey) {
     const section = document.querySelector(`[data-article-section="${sectionKey}"]`);
     if (!section || section.querySelector('dialog[open]')) {
         return false;
     }
 
-    const unsavedChoices = new Map();
-    section.querySelectorAll('input[name="selected_article_ids[]"]').forEach((checkbox) => {
-        if (checkbox.checked !== checkbox.defaultChecked) {
-            unsavedChoices.set(checkbox.value, checkbox.checked);
-        }
-    });
-
     const destination = new URL(window.location.href);
     destination.searchParams.set('flik', 'innehall');
-    if (!(await updateArticleSection(sectionKey, destination.href, false))) {
-        return false;
-    }
 
-    document.querySelectorAll(`[data-article-section="${sectionKey}"] input[name="selected_article_ids[]"]`).forEach((checkbox) => {
-        if (unsavedChoices.has(checkbox.value) && !checkbox.disabled) {
-            checkbox.checked = unsavedChoices.get(checkbox.value);
-        }
-    });
-
-    return true;
+    return updateArticleSection(sectionKey, destination.href, false);
 }
 
 document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true"]').forEach((section) => {
@@ -90,7 +162,11 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                     const checkbox = container.closest('li')?.querySelector('input[name="selected_article_ids[]"]');
                     if (checkbox) {
                         checkbox.disabled = ['queued', 'processing', 'failed'].includes(article.status);
-                        checkbox.checked = Boolean(article.selected);
+                        checkbox.defaultChecked = Boolean(article.selected);
+                        checkbox.checked = pendingSelection.has(checkbox.value) && !checkbox.disabled
+                            ? pendingSelection.get(checkbox.value)
+                            : Boolean(article.selected);
+                        applyPendingSelection(container.closest('li'));
                     }
                 }
             }
@@ -149,6 +225,7 @@ async function updateArticleSection(sectionKey, destination, updateHistory = tru
         }
 
         section.replaceWith(replacement);
+        applyPendingSelection(replacement);
         if (updateHistory) {
             window.history.pushState({}, '', destination);
         }
@@ -243,6 +320,9 @@ document.addEventListener('submit', async (event) => {
         } catch (error) {
             console.warn('Could not notify open previews about the deleted article.', error);
         }
+
+        pendingSelection.delete(form.closest('dialog')?.id.replace('delete-article-', '') ?? '');
+        updateUnsavedSelectionStatus();
 
         const section = document.querySelector(`[data-article-section="${result.sectionKey}"]`);
         if (!section) {
@@ -759,32 +839,99 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         const selectedAnchor = Array.from(body.querySelectorAll('a')).find((anchor) => range.intersectsNode(anchor));
         const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
         const initialUrl = selectedAnchor?.getAttribute('href') ?? (type === 'product' ? productUrl : '');
-        const promptText = type === 'product'
-            ? 'Ange webbadressen till produkten eller tjänsten (http eller https):'
-            : 'Ange en webbadress (http, https, mailto eller en relativ sökväg):';
-        const enteredUrl = window.prompt(promptText, initialUrl);
-        if (!enteredUrl) return;
+        openLinkPopover(type, range.toString().trim(), initialUrl, type === 'product' ? productUrl : '');
+    };
 
-        const href = enteredUrl.trim();
-        if (href.length > 2048) {
-            showLinkNotice('Länken får innehålla högst 2 048 tecken.');
-            return;
-        }
-        if (href.startsWith('//')) {
-            showLinkNotice('Webbadresser som börjar med // är inte tillåtna.');
-            return;
-        }
+    // Inline panel instead of window.prompt(): shows the link text, validates in place and says when a new
+    // product link replaces the current one (an article has one product link).
+    const linkPopover = form.querySelector('[data-link-popover]');
+    let linkPopoverType = 'normal';
+    let linkPopoverRange = null; // The selection the link is for, even if the user clicks into the text meanwhile.
+
+    const closeLinkPopover = () => {
+        if (!linkPopover || linkPopover.hidden) return;
+        linkPopover.hidden = true;
+        const button = form.querySelector(`[data-article-insert-link="${linkPopoverType}"]`);
+        if (button && !button.disabled) button.focus();
+    };
+
+    const openLinkPopover = (type, text, initialUrl, currentProductUrl) => {
+        if (!linkPopover) return;
+        linkPopoverType = type;
+        linkPopoverRange = savedRange?.cloneRange() ?? null;
+        linkPopover.querySelector('[data-link-popover-heading]').textContent = type === 'product' ? 'Infoga produktlänk' : 'Infoga länk';
+        linkPopover.querySelector('[data-link-popover-text]').textContent = text;
+        const urlField = linkPopover.querySelector('[data-link-popover-url]');
+        urlField.value = initialUrl;
+        urlField.placeholder = type === 'product' ? 'https://' : 'https://, mailto: eller /sökväg';
+        const error = linkPopover.querySelector('[data-link-popover-error]');
+        error.hidden = true;
+        error.textContent = '';
+        const replaces = linkPopover.querySelector('[data-link-popover-replaces]');
+        const productAnchorText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
+        const replacesCurrent = type === 'product' && currentProductUrl !== '' && productAnchorText !== text;
+        replaces.hidden = !replacesCurrent;
+        replaces.textContent = replacesCurrent
+            ? `Ersätter den nuvarande produktlänken ”${productAnchorText || currentProductUrl}” – en artikel har en produktlänk.`
+            : '';
+        if (linkNotice) linkNotice.hidden = true;
+        linkPopover.hidden = false;
+        urlField.focus();
+        urlField.select();
+    };
+
+    const linkUrlError = (href, type) => {
+        if (href === '') return 'Ange en webbadress.';
+        if (href.length > 2048) return 'Länken får innehålla högst 2 048 tecken.';
+        if (href.startsWith('//')) return 'Webbadresser som börjar med // är inte tillåtna.';
 
         let protocol = '';
         try { protocol = new URL(href, window.location.origin).protocol; } catch {}
         const allowedProtocols = type === 'product' ? ['http:', 'https:'] : ['http:', 'https:', 'mailto:'];
         if (!allowedProtocols.includes(protocol) || (type === 'product' && !/^https?:\/\//i.test(href))) {
-            showLinkNotice(type === 'product' ? 'Produktlänkar måste börja med http eller https.' : 'Använd en http-, https-, mailto- eller relativ webbadress.');
+            return type === 'product' ? 'Produktlänkar måste börja med http eller https.' : 'Använd en http-, https-, mailto- eller relativ webbadress.';
+        }
+
+        return null;
+    };
+
+    const applyLinkPopover = () => {
+        const href = linkPopover.querySelector('[data-link-popover-url]').value.trim();
+        const error = linkPopover.querySelector('[data-link-popover-error]');
+        const message = linkUrlError(href, linkPopoverType);
+        if (message) {
+            error.textContent = message;
+            error.hidden = false;
+            linkPopover.querySelector('[data-link-popover-url]').focus();
             return;
         }
 
-        if (insertSelectedLink(href, type)) linkNotice.hidden = true;
+        linkPopover.hidden = true;
+        savedRange = linkPopoverRange?.cloneRange() ?? savedRange;
+        if (insertSelectedLink(href, linkPopoverType)) {
+            if (linkNotice) linkNotice.hidden = true;
+            // Back to the text, with the cursor right after the new link.
+            const cursor = savedRange?.cloneRange();
+            editableFor(cursor?.startContainer)?.focus();
+            if (cursor) {
+                window.getSelection()?.removeAllRanges();
+                window.getSelection()?.addRange(cursor);
+            }
+        }
     };
+
+    linkPopover?.querySelector('[data-link-popover-apply]')?.addEventListener('click', applyLinkPopover);
+    linkPopover?.querySelector('[data-link-popover-cancel]')?.addEventListener('click', closeLinkPopover);
+    linkPopover?.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeLinkPopover();
+        } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+            // Enter would otherwise submit the whole article form.
+            event.preventDefault();
+            applyLinkPopover();
+        }
+    });
 
     const insertSelectedLink = (href, type) => {
         const range = savedRange?.cloneRange() ?? null;

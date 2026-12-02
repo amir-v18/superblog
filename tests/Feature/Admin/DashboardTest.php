@@ -29,7 +29,7 @@ class DashboardTest extends TestCase
         $this->assertSame(['Live Blog'], $response->viewData('published')->pluck('name')->all());
         $this->assertSame(['Draft Blog'], $response->viewData('drafts')->pluck('name')->all());
         $this->assertTrue($response->viewData('isAdmin'));
-        $response->assertSee('Publicerade sajter')->assertSee('Under uppbyggnad');
+        $response->assertSee('Publicerade magasin')->assertSee('Under uppbyggnad');
         $adminNavigation = Str::between($response->getContent(), '<nav aria-label="Huvudmeny"', '</nav>');
         $this->assertStringContainsString('Publicerade', $adminNavigation);
         $this->assertStringContainsString('Under uppbyggnad', $adminNavigation);
@@ -82,7 +82,7 @@ class DashboardTest extends TestCase
             ->assertSee('Assigned Live Blog')
             ->assertSee('Assigned Draft Blog')
             ->assertDontSee('Other Blog')
-            ->assertDontSee('Publicerade sajter')
+            ->assertDontSee('Publicerade magasin')
             ->assertDontSee('Under uppbyggnad');
 
         $editorNavigation = Str::between($response->getContent(), '<nav aria-label="Huvudmeny"', '</nav>');

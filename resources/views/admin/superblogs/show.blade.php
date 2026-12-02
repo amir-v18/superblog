@@ -14,7 +14,7 @@
         <p class="mt-3 max-w-3xl text-studio-muted">{{ $superblog->description }}</p>
     @endif
 
-    <section class="mt-8 grid gap-4 sm:grid-cols-2" aria-label="Superblog information">
+    <section class="mt-8 grid gap-4 sm:grid-cols-2" aria-label="Om magasinet">
         <div class="rounded-xl border border-studio-line bg-studio-panel p-5">
             <h2 class="text-sm font-semibold text-studio-muted">Webbadress</h2>
             <p class="mt-2 break-all">{{ $superblog->domain ?: $superblog->slug }}</p>

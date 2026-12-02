@@ -394,6 +394,8 @@ class RssArticleWorkflowTest extends TestCase
         $this->get(route('admin.superblogs.articles.edit', [$superblog, $article]))
             ->assertOk()
             ->assertSee('Redigera artikel')
+            ->assertSee('Spara ändringar')
+            ->assertDontSee('Spara utkast')
             ->assertSee('Spara och publicera')
             ->assertDontSee('Save changes')
             ->assertDontSee('Publish now');
@@ -404,7 +406,8 @@ class RssArticleWorkflowTest extends TestCase
             'content' => 'Updated published body',
             'status' => 'draft',
             'published_at' => null,
-        ])->assertRedirect(route('admin.superblogs.articles.edit', [$superblog, $article]));
+        ])->assertRedirect(route('admin.superblogs.articles.edit', [$superblog, $article]))
+            ->assertSessionHas('status', 'Ändringarna har sparats. Den publicerade versionen ändras först när du publicerar.');
 
         $article->refresh();
         $this->assertSame('Updated published title', $article->title);

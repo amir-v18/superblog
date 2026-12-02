@@ -35,7 +35,7 @@ The magazines publish real, readable articles rather than link farms. Content st
 - One optional image per article, with descriptive or explicitly decorative alt text.
 - Public pages are server-rendered Blade and must not depend on JavaScript for primary content.
 - Planned, not built: domain-based public routing, scheduled RSS fetching with daily caps, persistent warnings, and a tool to search, remove or freeze a customer's backlinks by domain.
-- **Open decision: the product name.** The admin currently shows "Pressverket · Magasinstudio", and the code and docs say "Superblog". Neither is confirmed.
+- **Naming (decided).** The app is called **Pressverket**. In the admin interface the managed site is a **magasin** ("magasinet", "Nytt magasin"). "Superblog" remains the internal term in code, routes and `docs/architecture.md`.
 
 ## Evidence on Hand
 

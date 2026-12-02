@@ -45,8 +45,8 @@ class DashboardController extends Controller
                 ->withQueryString(),
             'pageTitle' => 'Publicerade',
             'heading' => 'Publicerade Superblogs',
-            'intro' => 'Live Superblogs som du har tillgång till.',
-            'emptyText' => 'Inga publicerade Superblogs ännu.',
+            'intro' => 'Publicerade magasin som du har tillgång till.',
+            'emptyText' => 'Inga publicerade magasin ännu.',
         ]);
     }
 
@@ -62,7 +62,7 @@ class DashboardController extends Controller
                 ->withQueryString(),
             'pageTitle' => 'Under uppbyggnad',
             'heading' => 'Superblogs under uppbyggnad',
-            'intro' => 'Superblogs som inte är publicerade än.',
+            'intro' => 'Magasin som inte är publicerade än.',
             'emptyText' => 'Inga Superblogs under uppbyggnad.',
         ]);
     }

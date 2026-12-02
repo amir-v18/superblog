@@ -26,11 +26,11 @@ class GoogleAuthenticationTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('Sign in with Google');
+            ->assertSee('Logga in med Google');
 
         $this->get(route('login'))
             ->assertOk()
-            ->assertSee('Sign in with Google');
+            ->assertSee('Logga in med Google');
     }
 
     public function test_linked_super_admin_signs_in_without_changing_privileges(): void
@@ -97,7 +97,7 @@ class GoogleAuthenticationTest extends TestCase
 
         $this->get(route('auth.google.callback'))
             ->assertOk()
-            ->assertSee('Administrator setup required')
+            ->assertSee('Kontot behöver kopplas av en administratör')
             ->assertSee('unmapped-subject');
 
         $this->assertGuest();

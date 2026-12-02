@@ -78,7 +78,7 @@ class SuperblogDeletionTest extends TestCase
 
         $this->delete(route('admin.superblogs.destroy', $superblog))
             ->assertRedirect(route('admin.dashboard'))
-            ->assertSessionHas('status', 'Superblog deleted.');
+            ->assertSessionHas('status', 'Magasinet har tagits bort.');
 
         $this->assertDatabaseMissing('superblogs', ['id' => $superblog->id]);
         $this->assertDatabaseMissing('superblog_user', ['superblog_id' => $superblog->id]);

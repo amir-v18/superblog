@@ -95,6 +95,21 @@
                     <button type="button" data-article-add-block="numbered" class="article-editor-tool">Numrerad lista</button>
                 </div>
 
+                {{-- Opened by "Infoga produktlänk" / "Infoga länk" for the selected text; the field has no name, so it is never submitted. --}}
+                <div data-link-popover role="group" aria-labelledby="link-popover-heading" hidden class="mb-4 rounded-lg border border-studio-line-bright bg-studio-panel p-4 shadow-lg">
+                    <p id="link-popover-heading" data-link-popover-heading class="text-sm font-semibold"></p>
+                    <p class="mt-1 text-sm text-studio-muted">Länktext: <q data-link-popover-text class="break-words text-studio-ink"></q></p>
+                    <label for="link-popover-url" class="mt-3 block text-sm font-medium">Webbadress</label>
+                    <input id="link-popover-url" data-link-popover-url type="url" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error link-popover-replaces"
+                           class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
+                    <p id="link-popover-replaces" data-link-popover-replaces hidden class="mt-2 break-words text-sm text-studio-warn-ink"></p>
+                    <p id="link-popover-error" data-link-popover-error hidden role="alert" class="mt-2 text-sm text-studio-bad"></p>
+                    <div class="mt-4 flex flex-wrap justify-end gap-3">
+                        <button type="button" data-link-popover-cancel class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>
+                        <button type="button" data-link-popover-apply class="rounded-lg bg-studio-brand px-3.5 py-2 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover studio-focus-ring">Infoga länk</button>
+                    </div>
+                </div>
+
                 <p data-article-link-notice class="mb-4 rounded-lg border border-studio-warn-line bg-studio-warn-bg px-3 py-2 text-sm text-studio-warn-ink" role="status" aria-live="polite" hidden></p>
                 <div class="mx-auto max-w-3xl rounded-lg bg-paper p-5 font-body text-ink shadow-sm sm:p-10" data-theme="{{ $articleTheme }}" data-article-editor-preview>
                     <article>
@@ -184,9 +199,8 @@
             </section>
 
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">
-                @if ($article->status === 'draft')
-                    <button type="submit" data-save-article class="rounded-lg border border-studio-line px-5 py-3 text-sm font-semibold text-studio-ink hover:bg-studio-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara utkast</button>
-                @endif
+                {{-- A published article can also be saved privately: the live version stays until it is published. --}}
+                <button type="submit" data-save-article class="rounded-lg border border-studio-line px-5 py-3 text-sm font-semibold text-studio-ink hover:bg-studio-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->status === 'published' ? 'Spara ändringar' : 'Spara utkast' }}</button>
                 <button type="submit" name="publish_after_save" value="1" data-save-publish-article class="rounded-lg bg-studio-brand px-5 py-3 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara och publicera</button>
             </div>
         </form>
