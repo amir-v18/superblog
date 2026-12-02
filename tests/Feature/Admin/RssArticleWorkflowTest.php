@@ -115,7 +115,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.articles.index'))
             ->assertOk()
-            ->assertSee('No articles yet.');
+            ->assertSee('Inga artiklar än.');
 
         $this->post(route('admin.superblogs.rss-sources.items.article.store', [$superblog, $source, $item]))
             ->assertRedirect();
@@ -125,7 +125,7 @@ class RssArticleWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee($article->title)
             ->assertSee($superblog->name)
-            ->assertSee('Draft')
+            ->assertSee('Utkast')
             ->assertSee('RSS')
             ->assertSee(route('admin.superblogs.articles.edit', [$superblog, $article]), false);
     }

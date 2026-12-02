@@ -1359,6 +1359,18 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         submitting = true;
         if (saveState) saveState.textContent = 'Sparar…';
     });
+
+    // Cmd/Ctrl+S saves through the plain save button ("Spara utkast" / "Spara ändringar"), so it never publishes.
+    // Ignored while a dialog is open or a save is already on its way.
+    document.addEventListener('keydown', (event) => {
+        if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+        const saveButton = form.querySelector('[data-save-article]');
+        if (!saveButton) return;
+        event.preventDefault();
+        if (submitting || document.querySelector('dialog[open]')) return;
+        form.requestSubmit(saveButton);
+    });
+
     window.addEventListener('beforeunload', (event) => {
         if (dirty && !submitting) {
             event.preventDefault();
@@ -1461,12 +1473,11 @@ const previewIframe = previewFrame?.querySelector('iframe');
 
 // fit: desktop is scaled down to the pane; mobile is always shown at full size.
 const DEVICES = {
-    desktop: { width: 1240, label: 'Dator', fit: true },
-    mobile: { width: 390, label: '390 px', fit: false },
+    desktop: { width: 1240, fit: true },
+    mobile: { width: 390, fit: false },
 };
 
 if (previewPane && previewDevices) {
-    const label = document.querySelector('[data-preview-label]');
     const buttons = previewDevices.querySelectorAll('[data-preview-device]');
 
     // sessionStorage keeps the choice across the reload on save and tab change; it can throw (e.g. blocked storage), so desktop is the fallback.
@@ -1486,7 +1497,6 @@ if (previewPane && previewDevices) {
         previewIframe.style.height = `${previewFrame.clientHeight / scale}px`;
         previewIframe.style.transform = `scale(${scale})`;
 
-        label.textContent = current.label;
         buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.previewDevice === device)));
     };
 

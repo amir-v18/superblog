@@ -37,7 +37,7 @@ class TemplateController extends Controller
             $this->duplicateNameError();
         }
 
-        return to_route('admin.templates.index')->with('status', 'Template updated.');
+        return to_route('admin.templates.index')->with('status', 'Mallen har sparats.');
     }
 
     private function duplicateNameError(): never

@@ -116,7 +116,7 @@ class GoogleAuthenticationTest extends TestCase
 
         $this->get(route('auth.google.callback'))
             ->assertRedirect(route('login'))
-            ->assertSessionHas('error', 'Use a Google account with a verified email address.');
+            ->assertSessionHas('error', 'Använd ett Google-konto med en verifierad e-postadress.');
 
         $this->assertGuest();
         $this->assertDatabaseMissing('users', ['email' => 'unverified@example.com']);
@@ -214,19 +214,19 @@ class GoogleAuthenticationTest extends TestCase
         config(['services.google.client_secret' => null]);
         $this->get(route('auth.google.redirect'))
             ->assertRedirect(route('login'))
-            ->assertSessionHas('error', 'Google sign-in is not configured. Contact your administrator.');
+            ->assertSessionHas('error', 'Inloggning med Google är inte konfigurerad. Kontakta administratören.');
     }
 
     public function test_oauth_state_failure_and_cancellation_do_not_sign_in(): void
     {
         $this->get(route('auth.google.callback', ['code' => 'fake-code']))
             ->assertRedirect(route('login'))
-            ->assertSessionHas('error', 'Google sign-in could not be verified. Please try again.');
+            ->assertSessionHas('error', 'Inloggningen med Google kunde inte verifieras. Försök igen.');
         $this->assertGuest();
 
         $this->get(route('auth.google.callback', ['error' => 'access_denied']))
             ->assertRedirect(route('login'))
-            ->assertSessionHas('error', 'Google sign-in was cancelled or could not be completed. Please try again.');
+            ->assertSessionHas('error', 'Inloggningen med Google avbröts eller kunde inte slutföras. Försök igen.');
         $this->assertGuest();
     }
 

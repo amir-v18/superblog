@@ -11,7 +11,8 @@
     @else
         <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @endif
-    <h2 class="mt-4 text-3xl font-semibold tracking-tight">{{ $isCreating ? 'Ny manuell artikel' : ($article->status === 'draft' ? 'Redigera utkast' : 'Redigera artikel') }}</h2>
+    {{-- The page's only h1. The article title below looks like the public h1 but is an input, so it is a textbox here. --}}
+    <h1 class="mt-4 text-3xl font-semibold tracking-tight">{{ $isCreating ? 'Ny manuell artikel' : ($article->status === 'draft' ? 'Redigera utkast' : 'Redigera artikel') }}</h1>
     <p class="mt-2 text-studio-muted">{{ $superblog->name }}</p>
 
     @if ($errors->any())
@@ -120,7 +121,7 @@
                         <header class="pb-6">
                             <p class="text-xs uppercase tracking-[.12em] text-muted">{{ $superblog->name }}</p>
                             <div class="mt-3 flex items-start gap-2">
-                                <h1 class="min-h-12 flex-1 font-display text-4xl font-semibold tracking-tight outline-none sm:text-5xl" data-editor-title data-placeholder="Artikeltitel" contenteditable="true" aria-required="true" spellcheck="true">{{ old('title', $article->title) }}</h1>
+                                <div role="textbox" aria-label="Artikeltitel" class="min-h-12 flex-1 font-display text-4xl font-semibold tracking-tight outline-none sm:text-5xl" data-editor-title data-placeholder="Artikeltitel" contenteditable="true" aria-required="true" spellcheck="true">{{ old('title', $article->title) }}</div>
                                 <span data-required-marker="title" class="mt-2 text-lg font-semibold text-studio-bad" aria-hidden="true">*</span>
                             </div>
                             <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink opacity-45">
@@ -137,7 +138,7 @@
                         @endif
 
                         @if ($legacyFallback)
-                            <p class="mb-2 text-xs text-studio-muted" data-article-content-label>Artikeltext <span class="font-semibold text-studio-bad" aria-hidden="true">*</span></p>
+                            <p class="mb-2 text-[13px] text-studio-muted" data-article-content-label>Artikeltext <span class="font-semibold text-studio-bad" aria-hidden="true">*</span></p>
                         @endif
                         <div class="article-body article-editor-body mt-8 space-y-4 leading-7" data-editor-body>
                             @if ($editorDocument)
@@ -159,7 +160,7 @@
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-studio-muted">
                     <span data-save-state role="status" aria-live="polite">Alla ändringar är sparade</span>
                     @if ($legacyFallback)
-                        <span class="text-xs">Den här äldre artikeln behåller sitt säkra HTML-format eftersom en konvertering skulle kunna ta bort innehåll.</span>
+                        <span class="text-[13px]">Den här äldre artikeln behåller sitt säkra HTML-format eftersom en konvertering skulle kunna ta bort innehåll.</span>
                     @endif
                 </div>
             </div>
@@ -172,7 +173,7 @@
                     </label>
                     <label class="block text-sm font-medium" for="image-alt-text">Alternativtext <span data-image-alt-required-marker @if (! $image || $imageIsDecorative) hidden @endif class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="image-alt-text" name="image_alt_text" value="{{ old('image_alt_text', $image?->alt_text ?? '') }}" maxlength="255" data-image-alt-text class="mt-2 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
-                        <span class="mt-1 block text-xs font-normal text-studio-muted">Krävs om bilden inte markeras som dekorativ.</span>
+                        <span class="mt-1 block text-[13px] font-normal text-studio-muted">Krävs om bilden inte markeras som dekorativ.</span>
                     </label>
                 </div>
                 <label class="mt-3 flex items-center gap-2 text-sm text-studio-muted">

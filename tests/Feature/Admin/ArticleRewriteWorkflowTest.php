@@ -237,7 +237,7 @@ class ArticleRewriteWorkflowTest extends TestCase
             ->assertSee('AI-omskrivningen misslyckades')
             ->assertSee('Källtexten kunde inte skrivas om.')
             ->assertSee('Försök igen')
-            ->assertSee('role="progressbar"', false)
+            ->assertDontSee('role="progressbar"', false)
             ->assertSee('data-ai-status-active="true"', false);
     }
 

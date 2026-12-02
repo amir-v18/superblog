@@ -246,7 +246,7 @@ class ManualArticleCreationTest extends TestCase
         $response = $this->get($editorUrl)->assertOk();
         $html = $response->getContent();
         $this->assertStringContainsString('value="Unsaved title progress"', $html);
-        $this->assertStringContainsString('>Unsaved title progress</h1>', $html);
+        $this->assertStringContainsString('>Unsaved title progress</div>', $html);
         $this->assertStringContainsString('Preserve this completed item.', $html);
         $this->assertSame(1, substr_count($html, 'data-list-item-id='));
         $this->assertSame('Original title', $article->fresh()->title);

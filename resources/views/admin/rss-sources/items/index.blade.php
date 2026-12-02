@@ -45,7 +45,9 @@
                     <div class="mt-4 flex flex-wrap items-center gap-4">
                         @if ($rssItem->article)
                             <a href="{{ route('admin.superblogs.articles.edit', [$superblog, $rssItem->article]) }}" class="text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Redigera artikel</a>
+                            <x-admin.status-pill :live="$rssItem->article->status === 'published'" />
                         @else
+                            {{-- Fetching creates the article automatically; this only shows when it was deleted or the item is older than that. --}}
                             <form method="POST" action="{{ route('admin.superblogs.rss-sources.items.article.store', [$superblog, $rssSource, $rssItem]) }}">
                                 @csrf
                                 <button type="submit" class="rounded-lg bg-studio-brand px-3 py-2 text-sm font-medium text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Skapa artikel</button>

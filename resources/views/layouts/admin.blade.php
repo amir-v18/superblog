@@ -34,7 +34,7 @@
                 <span aria-hidden="true" class="text-[26px] text-studio-brand-text">▙</span>
                 <span>
                     <b class="block text-base tracking-tight">Pressverket</b>
-                    <small class="text-[11px] text-studio-side-muted">Magasinstudio</small>
+                    <small class="text-[13px] text-studio-side-muted">Magasinstudio</small>
                 </span>
             </a>
             @auth
@@ -106,7 +106,7 @@
                                 <a href="{{ route('admin.staff.index') }}" @if (request()->routeIs('admin.staff.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">
                                     <span class="flex-1">Personal</span>
                                     @if ($sidebarPendingStaff > 0)
-                                        <span class="rounded-full bg-studio-brand px-1.75 py-px text-[11px] font-bold text-studio-on-brand tabular-nums">{{ $sidebarPendingStaff }}<span class="sr-only"> {{ $sidebarPendingStaff === 1 ? 'konto väntar' : 'konton väntar' }} på godkännande</span></span>
+                                        <span class="rounded-full bg-studio-brand px-1.75 py-px text-[13px] font-bold text-studio-on-brand tabular-nums">{{ $sidebarPendingStaff }}<span class="sr-only"> {{ $sidebarPendingStaff === 1 ? 'konto väntar' : 'konton väntar' }} på godkännande</span></span>
                                     @endif
                                 </a>
                             @endif
@@ -130,7 +130,7 @@
                     <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-full bg-studio-brand text-xs font-bold text-studio-on-brand">{{ $initials }}</span>
                     <div class="min-w-0">
                         <b class="block truncate text-[13px]">{{ auth()->user()->name }}</b>
-                        <small class="text-[11px] text-studio-side-muted">{{ auth()->user()->is_super_admin ? 'Administratör' : 'Redaktör' }}</small>
+                        <small class="text-[13px] text-studio-side-muted">{{ auth()->user()->is_super_admin ? 'Administratör' : 'Redaktör' }}</small>
                     </div>
                 </div>
                 <form method="POST" action="{{ route('logout') }}">

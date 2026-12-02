@@ -20,7 +20,7 @@
             $tabs = ['grund' => '1 Grund', 'utseende' => '2 Utseende', 'floden' => '3 Flöden'] + $tabs;
         }
         $tab = in_array(request()->query('flik'), array_keys($tabs), true) ? request()->query('flik') : ($canManageSettings ? 'grund' : 'innehall');
-        $tabClasses = 'block whitespace-nowrap border-b-2 border-transparent px-2 py-[13px] text-center text-xs font-semibold text-studio-muted hover:text-studio-ink aria-[current=page]:border-studio-brand aria-[current=page]:text-studio-brand-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-brand';
+        $tabClasses = 'block whitespace-nowrap border-b-2 border-transparent px-2 py-[13px] text-center text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-[current=page]:border-studio-brand aria-[current=page]:text-studio-brand-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-brand';
         // The layout's "Nytt magasin" modal posts name, domain and template_id too, and old input is shared by
         // every form on the page. After a failed modal submit, its errors and values belong to the modal only.
         $fromCreateModal = old('_form') === 'create-superblog';
@@ -86,9 +86,10 @@
                             <x-admin.button>Spara</x-admin.button>
                         </div>
                     </form>
-                    <section aria-labelledby="delete-superblog-heading" class="rounded-lg border border-studio-bad/35 bg-studio-panel p-4">
-                        <h3 id="delete-superblog-heading" class="font-semibold text-studio-bad">Ta bort magasinet</h3>
-                        <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="mt-3 inline-flex rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort magasinet permanent</a>
+                    {{-- One line and one button; the confirmation page names the magazine and asks again. --}}
+                    <section aria-label="Ta bort magasinet" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-studio-bad/35 bg-studio-panel p-4">
+                        <p class="min-w-0 flex-1 basis-48 text-sm text-studio-muted">Tar bort magasinet med alla artiklar och flöden. Det går inte att ångra.</p>
+                        <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="inline-flex shrink-0 rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort magasinet</a>
                     </section>
                 @elseif ($tab === 'floden')
                     @php
@@ -152,7 +153,7 @@
                                             @if ($rssSource->is_active)
                                                 <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
                                                     <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-                                                    <span class="text-xs text-studio-muted">artiklar</span>
+                                                    <span class="text-[13px] text-studio-muted">artiklar</span>
                                                     <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
                                                 </div>
                                             @endif
@@ -184,10 +185,12 @@
 
                         @if ($manualArticles->total() > 0 || $rssArticles->total() > 0)
                             {{-- One form for both lists. Saving never publishes; it opens Publicera. JS adds checks made on
-                                 other pages before submitting and keeps the unsaved count up to date. --}}
+                                 other pages before submitting and keeps the unsaved count up to date.
+                                 lg:-bottom-5 cancels the scrolling panel's p-5: sticky respects that padding, so bottom-0 left a
+                                 20 px strip under the bar where articles showed through. Below lg the page itself scrolls. --}}
                             <form id="article-selection-form" method="POST" data-article-selection-form
                                   action="{{ route('admin.superblogs.articles.selection.update', [$superblog, 'flik' => 'innehall', 'manual_page' => request()->query('manual_page', 1), 'rss_page' => request()->query('rss_page', 1)]) }}"
-                                  class="sticky bottom-0 z-20 -mx-5 -mb-5 mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-studio-line bg-studio-side px-5 py-3">
+                                  class="sticky bottom-0 z-20 -mx-5 -mb-5 mt-6 flex lg:-bottom-5 flex-wrap items-center justify-end gap-3 border-t border-studio-line bg-studio-side px-5 py-3">
                                 @csrf
                                 @method('PUT')
                                 <p data-selection-unsaved role="status" aria-live="polite" class="mr-auto text-sm text-studio-muted"></p>
@@ -306,7 +309,7 @@
                                     <label class="flex cursor-pointer flex-col gap-3 rounded-lg border border-studio-line p-4 has-checked:border-studio-brand has-checked:ring-3 has-checked:ring-studio-brand/20">
                                         <span class="flex items-center gap-3">
                                             <input type="radio" name="theme" value="{{ $name }}" required @checked($selectedTheme === $name)>
-                                            <span class="text-sm font-medium">{{ ucfirst($name) }}</span>
+                                            <span class="text-sm font-medium">{{ Theme::label($name) }}</span>
                                         </span>
                                         {{-- data-theme scopes the theme's CSS variables to this preview; no values are written into a style attribute. --}}
                                         <span data-theme="{{ $name }}" aria-hidden="true" class="block rounded-md bg-paper p-3 text-ink">
@@ -333,14 +336,12 @@
 
         {{-- Stacks below the builder on small screens and shares the remaining grid width on desktop. --}}
         <section aria-label="Förhandsvisning" class="flex h-[70vh] min-w-0 flex-col bg-studio-preview-bg lg:h-auto lg:min-h-0">
-            <div class="flex flex-wrap items-center gap-3 border-b border-studio-line bg-studio-side px-4 py-2.25 text-xs text-studio-muted">
-                <span aria-hidden="true" class="tracking-[2px] text-studio-preview-dots">●●●</span>
+            <div class="flex flex-wrap items-center gap-3 border-b border-studio-line bg-studio-side px-4 py-2.25 text-[13px] text-studio-muted">
                 <code class="min-w-0 flex-1 truncate rounded-md bg-studio-bg px-2.5 py-1 text-studio-ink">{{ $superblog->domain ? 'https://'.$superblog->domain : 'Ingen webbadress än' }}</code>
-                <span data-preview-label>Dator</span>
                 {{-- Hidden until app.js runs, so the controls only appear when switching the preview works. --}}
                 <div role="group" aria-label="Förhandsvisning" hidden data-preview-devices class="inline-flex shrink-0 rounded-lg bg-studio-panel p-0.75 studio-light:bg-studio-bg">
-                    <button type="button" data-preview-device="desktop" aria-pressed="true" class="rounded-md px-3.5 py-1.5 text-xs font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Dator</button>
-                    <button type="button" data-preview-device="mobile" aria-pressed="false" class="rounded-md px-3.5 py-1.5 text-xs font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Mobil</button>
+                    <button type="button" data-preview-device="desktop" aria-pressed="true" class="rounded-md px-3.5 py-1.5 text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Dator</button>
+                    <button type="button" data-preview-device="mobile" aria-pressed="false" class="rounded-md px-3.5 py-1.5 text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Mobil</button>
                 </div>
             </div>
             <div data-preview-pane class="flex flex-1 flex-col overflow-auto p-5">
