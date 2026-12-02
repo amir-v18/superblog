@@ -12,7 +12,6 @@
     $featuredArticle = $articles->first();
     $middleArticles = $articles->slice(1, 2)->values();
     $latestArticles = $articles->slice(3, 6)->values();
-    $remainingArticles = $articles->slice(9)->values();
     $latestPlaceholderCount = max(0, 6 - $latestArticles->count());
 @endphp
 <!DOCTYPE html>
@@ -35,6 +34,7 @@
 
     {{-- Section labels above the cards are left out, since there are no sections yet. --}}
     <main class="flex-1 pb-6">
+        @if ($articlePages->onFirstPage())
         <section aria-label="Förstasidan" class="pt-[26px] pb-2.5 {{ $sidePadding }}">
             <div class="grid grid-cols-[2fr_1fr_.9fr] gap-6 max-[760px]:grid-cols-1">
                 <article class="relative min-h-[470px] overflow-hidden rounded-md border-[1.5px] border-dashed border-ink/30 max-[760px]:min-h-[340px]">
@@ -107,14 +107,25 @@
                     <x-placeholder-card :stripes="$stripes" :stripe-label="$stripeLabel" />
                 @endfor
             </div>
-            @if ($remainingArticles->isNotEmpty())
-                <div class="mt-8 grid grid-cols-3 gap-x-6 gap-y-[26px] max-[760px]:grid-cols-1" aria-label="Fler artiklar">
-                    @foreach ($remainingArticles as $article)
+        </section>
+        @else
+            {{-- Later pages: the older articles as a plain grid, newest first. The magazine name stays the page's H1. --}}
+            <section aria-labelledby="older-heading" class="pt-[26px] pb-2.5 {{ $sidePadding }}">
+                <p class="{{ $eyebrow }}">Sida {{ $articlePages->currentPage() }}</p>
+                <h2 id="older-heading" class="mt-1.5 mb-[18px] font-display text-[30px] leading-[1.1] font-semibold tracking-[-.02em]">Äldre artiklar</h2>
+                <div class="grid grid-cols-3 gap-x-6 gap-y-[26px] max-[760px]:grid-cols-1">
+                    @foreach ($articles as $article)
                         <x-placeholder-card :stripes="$stripes" :stripe-label="$stripeLabel" :article="$article" :superblog="$superblog" :is-preview="$isPreview" />
                     @endforeach
                 </div>
-            @endif
-        </section>
+            </section>
+        @endif
+
+        @if ($articlePages->hasPages())
+            <div class="pt-6 {{ $sidePadding }}">
+                @include('templates.partials.pagination', ['paginator' => $articlePages])
+            </div>
+        @endif
     </main>
 
     <footer class="grid gap-2 border-t border-ink/15 pt-7 pb-[34px] text-[13px] {{ $sidePadding }}">

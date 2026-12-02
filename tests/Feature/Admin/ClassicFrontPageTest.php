@@ -85,20 +85,37 @@ class ClassicFrontPageTest extends TestCase
         $this->assertStringNotContainsString('Huvudbild</span>', $lead);
     }
 
-    public function test_articles_after_the_seventh_get_more_rows_of_four_without_stand_ins(): void
+    public function test_articles_after_the_seventh_get_more_rows_of_four_and_later_pages_hold_the_rest(): void
     {
         [$admin, $superblog] = $this->classicMagazine('published');
         foreach (range(1, 18) as $number) {
             $this->makeArticle($superblog, "Story {$number}", now()->subMinutes($number));
         }
 
-        $row = $this->part($this->preview($admin, $superblog), '<section aria-labelledby="more-heading"');
-
-        // The first row of four (4–7), then 8–11, 12–15 and a last row with only 16–18: no selected article is left off.
-        $this->assertTrue($this->inOrder($row, array_map(fn ($number) => "Story {$number}<", range(4, 18))));
-        $this->assertSame(4, substr_count($row, 'grid grid-cols-4'));
-        $this->assertSame(15, substr_count($row, '<article'));
+        // Page 1 holds nine articles: the lead, two news items, a row of four (4–7) and a row with 8–9 without stand-ins.
+        $firstPage = $this->preview($admin, $superblog);
+        $row = $this->part($firstPage, '<section aria-labelledby="more-heading"');
+        $this->assertTrue($this->inOrder($row, array_map(fn ($number) => "Story {$number}<", range(4, 9))));
+        $this->assertSame(2, substr_count($row, 'grid grid-cols-4'));
+        $this->assertSame(6, substr_count($row, '<article'));
         $this->assertStringNotContainsString('rounded-[3px] bg-ink/14', $row);
+        $this->assertStringNotContainsString('Story 10<', $firstPage);
+        $this->assertStringContainsString('href="'.route('admin.superblogs.preview', [$superblog, 'sida' => 2]).'"', $firstPage);
+
+        // Page 2 has no lead or side columns: its nine articles (10–18) fill rows of four.
+        $secondPage = $this->actingAs($admin)
+            ->get(route('admin.superblogs.preview', [$superblog, 'sida' => 2]))
+            ->assertOk()
+            ->assertSee('<title>Dagens Budbärare – Sida 2</title>', false)
+            ->getContent();
+        $this->assertStringNotContainsString('<section aria-label="Huvudartikel"', $secondPage);
+        $row = $this->part($secondPage, '<section aria-labelledby="more-heading"');
+        $this->assertStringContainsString('Äldre artiklar · Sida 2', $row);
+        $this->assertTrue($this->inOrder($row, array_map(fn ($number) => "Story {$number}<", range(10, 18))));
+        $this->assertSame(3, substr_count($row, 'grid grid-cols-4'));
+        $this->assertSame(9, substr_count($row, '<article'));
+
+        $this->get(route('admin.superblogs.preview', [$superblog, 'sida' => 3]))->assertNotFound();
     }
 
     public function test_most_read_lists_the_newest_published_manual_articles_numbered(): void

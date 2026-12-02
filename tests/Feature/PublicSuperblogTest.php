@@ -131,7 +131,7 @@ class PublicSuperblogTest extends TestCase
             ->assertSee('alt="A bright summer field"', false);
     }
 
-    public function test_published_homepage_shows_all_selected_manual_and_rss_articles_after_existing_slots(): void
+    public function test_published_homepage_pages_selected_manual_and_rss_articles_nine_at_a_time(): void
     {
         $superblog = $this->makeSuperblog('published', 'all-home-articles');
         $articles = collect();
@@ -151,30 +151,51 @@ class PublicSuperblogTest extends TestCase
         $this->makeArticle($superblog, 'Excluded draft story', 'manual', 'draft', true, now()->addDay());
         $this->makeArticle($superblog, 'Excluded undated story', 'rss', 'published', true, null);
 
+        // Page 1: the front page with the nine newest articles and links to page 2.
         $html = $this->get(route('public.superblogs.show', $superblog))
             ->assertOk()
             ->getContent();
 
-        foreach ($articles as $article) {
-            $this->assertStringContainsString($article->title, $html);
+        foreach (range(1, 9) as $number) {
+            $this->assertStringContainsString(">Timeline article {$number}<", $html);
         }
-        foreach (['Excluded unchecked story', 'Excluded draft story', 'Excluded undated story'] as $title) {
-            $this->assertStringNotContainsString($title, $html);
-        }
-
-        preg_match('/<div class="mt-8 grid[^>]*aria-label="Fler artiklar".*?<\/div>\s*<\/section>/s', $html, $match);
-        $this->assertNotEmpty($match);
-        $this->assertStringContainsString('Timeline article 10', $match[0]);
-        $this->assertStringContainsString('Timeline article 11', $match[0]);
-        $this->assertStringContainsString('Timeline article 12', $match[0]);
-        $this->assertLessThan(strpos($match[0], 'Timeline article 11'), strpos($match[0], 'Timeline article 10'));
-        $this->assertLessThan(strpos($match[0], 'Timeline article 12'), strpos($match[0], 'Timeline article 11'));
+        // Article 10 is manual, so it may still appear in "Mest lästa"; 11 and 12 belong to page 2 only.
+        $this->assertStringNotContainsString('>Timeline article 11<', $html);
+        $this->assertStringNotContainsString('>Timeline article 12<', $html);
+        $this->assertStringContainsString('<nav aria-label="Sidor"', $html);
+        $this->assertStringContainsString('href="'.route('public.superblogs.show', [$superblog, 'sida' => 2]).'" rel="next"', $html);
+        $this->assertStringContainsString('<span aria-current="page"', $html);
 
         preg_match('/<aside aria-labelledby="latest-sidebar-heading".*?<\/aside>/s', $html, $sidebarMatch);
         $this->assertNotEmpty($sidebarMatch);
         $this->assertStringContainsString('Timeline article 10', $sidebarMatch[0]);
         $this->assertStringNotContainsString('Timeline article 9', $sidebarMatch[0]);
         $this->assertLessThan(strpos($sidebarMatch[0], 'Timeline article 10'), strpos($sidebarMatch[0], 'Timeline article 8'));
+
+        // Page 2: only a grid of the older articles, newest first, with no front-page slots or sidebar.
+        $secondPage = $this->get(route('public.superblogs.show', [$superblog, 'sida' => 2]))
+            ->assertOk()
+            ->assertSee('<title>'.$superblog->name.' – Sida 2</title>', false)
+            ->getContent();
+
+        preg_match('/<section aria-labelledby="older-heading".*?<\/section>/s', $secondPage, $match);
+        $this->assertNotEmpty($match);
+        $this->assertSame(3, substr_count($match[0], '<article'));
+        $this->assertLessThan(strpos($match[0], 'Timeline article 11'), strpos($match[0], 'Timeline article 10'));
+        $this->assertLessThan(strpos($match[0], 'Timeline article 12'), strpos($match[0], 'Timeline article 11'));
+        $this->assertStringNotContainsString('latest-sidebar-heading', $secondPage);
+        $this->assertStringNotContainsString('>Timeline article 9<', $secondPage);
+        $this->assertStringContainsString('href="'.route('public.superblogs.show', [$superblog, 'sida' => 1]).'" rel="prev"', $secondPage);
+
+        foreach ([$html, $secondPage] as $page) {
+            foreach (['Excluded unchecked story', 'Excluded draft story', 'Excluded undated story'] as $title) {
+                $this->assertStringNotContainsString($title, $page);
+            }
+        }
+
+        $this->get(route('public.superblogs.show', [$superblog, 'sida' => 3]))->assertNotFound();
+        // An invalid page number falls back to page 1.
+        $this->get(route('public.superblogs.show', [$superblog, 'sida' => 'abc']))->assertOk()->assertSee('>Timeline article 1<', false);
     }
 
     public function test_unpublished_superblog_homepage_returns_not_found(): void

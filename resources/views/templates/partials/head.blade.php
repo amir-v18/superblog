@@ -6,7 +6,7 @@
 @if ($isPreview ?? true)
     <meta name="robots" content="noindex, nofollow">
 @endif
-<title>{{ $superblog->name }}</title>
+<title>{{ $superblog->name }}@if (isset($articlePages) && ! $articlePages->onFirstPage()) – Sida {{ $articlePages->currentPage() }}@endif</title>
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 {{-- Every theme can be picked for every template, so each site loads the newspaper theme's fonts too. --}}
 @fonts(['unifrakturmaguntia', 'playfair-display', 'old-standard-tt', 'im-fell-english-sc'])
