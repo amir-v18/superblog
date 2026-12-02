@@ -1,7 +1,41 @@
 // Fetch pagination in place so the other article section and the active scroll area remain untouched.
 const paginationRequests = new Map();
 
+// Reload one article list in place after AI statuses change, so the server's order (the article being rewritten
+// first, then the most recently finished) shows without a page reload. Unsaved checkbox changes are kept, and the
+// list waits while one of its delete dialogs is open.
+async function refreshArticleSection(sectionKey) {
+    const section = document.querySelector(`[data-article-section="${sectionKey}"]`);
+    if (!section || section.querySelector('dialog[open]')) {
+        return false;
+    }
+
+    const unsavedChoices = new Map();
+    section.querySelectorAll('input[name="selected_article_ids[]"]').forEach((checkbox) => {
+        if (checkbox.checked !== checkbox.defaultChecked) {
+            unsavedChoices.set(checkbox.value, checkbox.checked);
+        }
+    });
+
+    const destination = new URL(window.location.href);
+    destination.searchParams.set('flik', 'innehall');
+    if (!(await updateArticleSection(sectionKey, destination.href, false))) {
+        return false;
+    }
+
+    document.querySelectorAll(`[data-article-section="${sectionKey}"] input[name="selected_article_ids[]"]`).forEach((checkbox) => {
+        if (unsavedChoices.has(checkbox.value) && !checkbox.disabled) {
+            checkbox.checked = unsavedChoices.get(checkbox.value);
+        }
+    });
+
+    return true;
+}
+
 document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true"]').forEach((section) => {
+    // Set when the RSS list's order is out of date; stays set until a reload succeeds.
+    let rssOrderOutdated = false;
+
     const poll = async () => {
         try {
             const response = await fetch(section.dataset.aiStatusPollUrl, {
@@ -24,10 +58,18 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                 const container = [...section.querySelectorAll('[data-ai-status-container]')]
                     .find((item) => item.dataset.articleId === String(article.id));
                 if (!container) {
+                    // The article being rewritten always sorts first, so it belongs on the RSS list's first page.
+                    const rssSection = section.querySelector('[data-article-section="rss"]');
+                    if (article.status === 'processing' && rssSection?.dataset.currentPage === '1') {
+                        rssOrderOutdated = true;
+                    }
                     continue;
                 }
 
                 const previousStatus = container.dataset.aiStatus;
+                if (previousStatus !== article.status) {
+                    rssOrderOutdated = true;
+                }
                 container.dataset.aiStatus = article.status;
                 container.querySelectorAll('[data-ai-state]').forEach((state) => {
                     state.hidden = state.dataset.aiState !== article.status;
@@ -53,7 +95,12 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                 }
             }
 
-            if (!result.has_active) {
+            if (rssOrderOutdated && (await refreshArticleSection('rss'))) {
+                rssOrderOutdated = false;
+            }
+
+            // Keep polling while a reorder is still waiting (e.g. a dialog was open), even after the AI is done.
+            if (!result.has_active && !rssOrderOutdated) {
                 section.dataset.aiStatusActive = 'false';
                 return;
             }
