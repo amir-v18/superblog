@@ -120,6 +120,7 @@ Route::middleware('auth')->group(function () {
             });
         Route::get('articles', [ArticleController::class, 'index'])->name('admin.articles.index');
         Route::get('publicerade', [DashboardController::class, 'published'])->name('admin.superblogs.published');
+        Route::get('under-uppbyggnad', [DashboardController::class, 'drafts'])->name('admin.superblogs.drafts');
         Route::put('superblogs/{superblog}/theme', SuperblogThemeController::class)->name('admin.superblogs.theme.update');
         Route::post('superblogs/{superblog}/unpublish', [SuperblogController::class, 'unpublish'])->name('admin.superblogs.unpublish');
         Route::get('superblogs/{superblog}/preview', SuperblogPreviewController::class)->name('admin.superblogs.preview');

@@ -11,20 +11,11 @@
     @endphp
 
     @if ($isAdmin)
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-            <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
-            <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
-            <p class="mt-2 text-studio-muted">Här ser du magasinen du har tillgång till, både de som är publicerade och de som byggs.</p>
-        </div>
-        <div class="flex items-center gap-4 text-sm font-medium">
-            @can('manage-staff')
-                <a href="{{ route('admin.staff.index') }}" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Personal</a>
-            @endcan
-            @can('viewAny', App\Models\Template::class)
-                <a href="{{ route('admin.templates.index') }}" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Mallar</a>
-            @endcan
-        </div>
+    {{-- Personal and Mallar live in the sidebar's Administration group. --}}
+    <div>
+        <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
+        <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
+        <p class="mt-2 text-studio-muted">Här ser du magasinen du har tillgång till, både de som är publicerade och de som byggs.</p>
     </div>
 
     <section class="mt-10" aria-labelledby="published-heading">

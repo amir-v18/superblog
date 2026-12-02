@@ -1397,3 +1397,42 @@ if (modeForms.length > 0) {
         }
     });
 }
+
+// Sidebar groups: the count-and-arrow button opens and closes the list, and the choice is remembered in this browser
+// only. A group holding the current page always starts open, and blocked storage leaves every group open.
+document.querySelectorAll('[data-nav-group]').forEach((group) => {
+    const toggle = group.querySelector('[data-nav-toggle]');
+    const panel = group.querySelector('[data-nav-panel]');
+    if (!toggle || !panel) {
+        return;
+    }
+
+    const key = `pressverket.nav.${group.dataset.navGroup}`;
+    const setOpen = (open) => {
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        panel.hidden = !open;
+    };
+
+    try {
+        if (window.localStorage.getItem(key) === 'closed' && !group.hasAttribute('data-nav-group-current')) {
+            setOpen(false);
+        }
+    } catch {
+        // Storage unavailable: keep the server's open state.
+    }
+
+    toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        setOpen(open);
+
+        try {
+            if (open) {
+                window.localStorage.removeItem(key);
+            } else {
+                window.localStorage.setItem(key, 'closed');
+            }
+        } catch {
+            // Storage unavailable: the choice only lasts for this page.
+        }
+    });
+});
