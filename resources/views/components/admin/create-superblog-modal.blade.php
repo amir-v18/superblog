@@ -78,7 +78,7 @@
                     <span class="flex items-center gap-2.5">
                         <span aria-hidden="true" class="grid size-6 shrink-0 place-items-center rounded-full bg-studio-brand text-xs font-bold text-studio-on-brand-step">3</span>
                         <span class="font-bold">Webbadress</span>
-                        <small class="text-[12.5px] font-normal text-studio-muted">(valfri)</small>
+                        <small class="text-[12.5px] font-normal text-studio-muted">(krävs för publicering)</small>
                     </span>
                 </x-admin.domain-input>
             </div>

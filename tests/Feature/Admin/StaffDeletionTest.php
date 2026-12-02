@@ -37,7 +37,7 @@ class StaffDeletionTest extends TestCase
         $this->actingAs($admin)
             ->delete(route('admin.staff.destroy', $staff))
             ->assertRedirect(route('admin.staff.index'))
-            ->assertSessionHas('status', 'Permanently deleted the account for '.$staff->name.'.');
+            ->assertSessionHas('status', 'Kontot för '.$staff->name.' har tagits bort permanent.');
 
         $this->assertDatabaseMissing('users', ['id' => $staff->id]);
         $this->assertDatabaseMissing('superblog_user', ['user_id' => $staff->id]);
@@ -113,13 +113,13 @@ class StaffDeletionTest extends TestCase
             ->get(route('admin.staff.index'))
             ->assertOk()
             ->assertSee(route('admin.staff.confirm-delete', $eligible), false)
-            ->assertSee('aria-label="Delete Eligible Staff"', false)
-            ->assertDontSee('aria-label="Delete Staff Admin"', false)
-            ->assertDontSee('aria-label="Delete Blog Owner"', false)
-            ->assertDontSee('aria-label="Delete Staff Other Admin"', false)
-            ->assertSee('Owned Superblogs must be transferred before deletion.')
-            ->assertSee('Approve')
-            ->assertSee('Reject');
+            ->assertSee('aria-label="Ta bort Eligible Staff"', false)
+            ->assertDontSee('aria-label="Ta bort Staff Admin"', false)
+            ->assertDontSee('aria-label="Ta bort Blog Owner"', false)
+            ->assertDontSee('aria-label="Ta bort Staff Other Admin"', false)
+            ->assertSee('Magasin som kontot äger måste flyttas innan det kan tas bort.')
+            ->assertSee('Godkänn')
+            ->assertSee('Avvisa');
     }
 
     public function test_confirmation_page_identifies_account_and_uses_csrf_protected_delete_form(): void
@@ -130,12 +130,12 @@ class StaffDeletionTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.staff.confirm-delete', $staff))
             ->assertOk()
-            ->assertSee('Delete Staff Member?')
+            ->assertSee('Ta bort Staff Member?')
             ->assertSee('staff@example.com')
-            ->assertSee('This permanently deletes this staff account')
+            ->assertSee('Kontot tas bort permanent')
             ->assertSee('name="_method" value="DELETE"', false)
             ->assertSee('name="_token"', false)
-            ->assertSee('Yes, permanently delete account');
+            ->assertSee('Ja, ta bort kontot permanent');
     }
 
     public function test_confirmation_page_rejects_accounts_that_cannot_be_deleted(): void

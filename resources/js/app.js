@@ -35,8 +35,34 @@ function applyPendingSelection(root = document) {
 
         checkbox.checked = pendingSelection.get(checkbox.value);
     });
+    // The select-all buttons need JS, so they start hidden; a re-rendered list brings them back hidden.
+    root.querySelectorAll('[data-selection-bulk]').forEach((bulk) => {
+        bulk.hidden = false;
+    });
     updateUnsavedSelectionStatus();
 }
+
+applyPendingSelection();
+
+// "Markera alla klara" checks every selectable article on this page of the list (articles still waiting for the AI
+// stay disabled); "Avmarkera alla" clears them. Each change goes through the normal change listener above, so it is
+// counted as unsaved until "Spara urval".
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-selection-bulk-action]');
+    const section = button?.closest('[data-article-section]');
+    if (!section) {
+        return;
+    }
+
+    const check = button.dataset.selectionBulkAction === 'check';
+    selectionCheckboxes(section).forEach((checkbox) => {
+        if (checkbox.disabled || checkbox.checked === check) {
+            return;
+        }
+        checkbox.checked = check;
+        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+});
 
 document.addEventListener('change', (event) => {
     const checkbox = event.target;
@@ -126,6 +152,10 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                 pollError.hidden = true;
             }
 
+            // Counted so one summary is announced per poll, instead of a live region on every row.
+            let becameReady = 0;
+            let becameFailed = 0;
+
             for (const article of result.articles ?? []) {
                 const container = [...section.querySelectorAll('[data-ai-status-container]')]
                     .find((item) => item.dataset.articleId === String(article.id));
@@ -141,6 +171,8 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                 const previousStatus = container.dataset.aiStatus;
                 if (previousStatus !== article.status) {
                     rssOrderOutdated = true;
+                    becameReady += article.status === 'ready' ? 1 : 0;
+                    becameFailed += article.status === 'failed' ? 1 : 0;
                 }
                 container.dataset.aiStatus = article.status;
                 container.querySelectorAll('[data-ai-state]').forEach((state) => {
@@ -169,6 +201,18 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                         applyPendingSelection(container.closest('li'));
                     }
                 }
+            }
+
+            const announcer = section.querySelector('[data-ai-status-announcer]');
+            if (announcer && (becameReady > 0 || becameFailed > 0)) {
+                const parts = [];
+                if (becameReady > 0) {
+                    parts.push(becameReady === 1 ? '1 artikel är redo för granskning.' : `${becameReady} artiklar är redo för granskning.`);
+                }
+                if (becameFailed > 0) {
+                    parts.push(becameFailed === 1 ? '1 AI-omskrivning misslyckades.' : `${becameFailed} AI-omskrivningar misslyckades.`);
+                }
+                announcer.textContent = parts.join(' ');
             }
 
             if (rssOrderOutdated && (await refreshArticleSection('rss'))) {
@@ -526,6 +570,18 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     };
 
     const syncBacklinks = () => {
+        // The product link summary in Kundlänkar follows the hidden product fields.
+        const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
+        const productText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
+        const productCurrent = form.querySelector('[data-product-link-current]');
+        const productEmpty = form.querySelector('[data-product-link-empty]');
+        if (productCurrent) {
+            productCurrent.hidden = productUrl === '';
+            productCurrent.querySelector('[data-product-link-text]').textContent = productText;
+            productCurrent.querySelector('[data-product-link-url]').textContent = productUrl;
+        }
+        if (productEmpty) productEmpty.hidden = productUrl !== '';
+
         if (!backlinkPreview) {
             return;
         }
@@ -978,6 +1034,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             if (productUrlField) productUrlField.value = '';
             if (productTextField) productTextField.value = '';
         }
+        syncBacklinks();
 
         const cursor = document.createRange();
         cursor.setStartAfter(anchor);
@@ -1583,3 +1640,19 @@ document.querySelectorAll('[data-nav-group]').forEach((group) => {
         }
     });
 });
+
+// Below lg the sidebar sits above the content. Fold its menu behind the "Meny" button so pages start near the top;
+// from lg the button and the fold are hidden by CSS. Without JS the button stays hidden and the menu stays open.
+const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+const sidebarMenu = document.querySelector('[data-sidebar-menu]');
+if (sidebarToggle && sidebarMenu) {
+    const setSidebarOpen = (open) => {
+        sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        sidebarMenu.toggleAttribute('data-collapsed', !open);
+    };
+    setSidebarOpen(false);
+    sidebarToggle.hidden = false;
+    sidebarToggle.addEventListener('click', () => {
+        setSidebarOpen(sidebarToggle.getAttribute('aria-expanded') !== 'true');
+    });
+}

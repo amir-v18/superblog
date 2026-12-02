@@ -193,7 +193,7 @@ class SuperblogController extends Controller
 
             if ($rssItemsAreUsedElsewhere) {
                 throw ValidationException::withMessages([
-                    'superblog' => 'This Superblog has RSS items linked to articles in another Superblog. Repair those links before deleting it.',
+                    'superblog' => 'Magasinet har RSS-poster som är kopplade till artiklar i ett annat magasin. Rätta kopplingarna innan du tar bort det.',
                 ]);
             }
 
@@ -209,7 +209,7 @@ class SuperblogController extends Controller
     private function duplicateError(): never
     {
         // Unique database constraints also protect against concurrent form submissions.
-        throw ValidationException::withMessages(['slug' => 'The slug or domain is already in use. Please choose another.']);
+        throw ValidationException::withMessages(['slug' => 'Namnet eller webbadressen används redan av ett annat magasin. Välj ett annat.']);
     }
 
     private function availableTemplates()

@@ -99,7 +99,7 @@ class PublishedSuperblogNavigationTest extends TestCase
             ->assertSee('First article')
             ->assertDontSee('Second article')
             ->assertSee('1 Grund')
-            ->assertSee('6 Avpublicera')
+            ->assertSee('6 Publicera')
             ->assertDontSee('aria-label="Superblog"', false);
     }
 
@@ -109,7 +109,7 @@ class PublishedSuperblogNavigationTest extends TestCase
         $draft = $this->makeSuperblog($owner, 'Draft builder', 'draft');
         $published = $this->makeSuperblog($owner, 'Published builder', 'published');
 
-        foreach ([[$draft, '6 Publicera'], [$published, '6 Avpublicera']] as [$superblog, $publicationLabel]) {
+        foreach ([[$draft, '6 Publicera'], [$published, '6 Publicera']] as [$superblog, $publicationLabel]) {
             $this->actingAs($owner)
                 ->get(route('admin.superblogs.edit', $superblog))
                 ->assertOk()

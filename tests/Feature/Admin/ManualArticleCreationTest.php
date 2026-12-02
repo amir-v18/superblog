@@ -72,7 +72,7 @@ class ManualArticleCreationTest extends TestCase
             ->assertDontSee('type="button" data-remove-image', false)
             ->assertSee('Spara utkast')
             ->assertSee('Källor')
-            ->assertSee('Varumärkeslänk')
+            ->assertSee('Kundlänkar')
             ->assertDontSee('Product or service backlink')
             ->assertSee('Spara och publicera')
             ->assertDontSee('Article editor')

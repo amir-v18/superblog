@@ -73,7 +73,7 @@ class GoogleAuthenticationTest extends TestCase
 
         $this->get(route('auth.google.callback'))
             ->assertOk()
-            ->assertSee('Create a staff account?')
+            ->assertSee('Skapa ett personalkonto?')
             ->assertSee('google-new');
         $this->assertDatabaseMissing('users', ['email' => 'new@example.com']);
 
@@ -134,7 +134,7 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertSame('rejected', $linked->fresh()->approval_status);
         $this->assertTrue($other->fresh()->is_super_admin);
         $this->assertNull($other->fresh()->google_subject);
-        $this->get(route('admin.dashboard'))->assertForbidden()->assertSee('access has been revoked');
+        $this->get(route('admin.dashboard'))->assertForbidden()->assertSee('Din åtkomst har tagits bort');
     }
 
     public function test_pending_linked_staff_stays_blocked_from_admin(): void
@@ -143,7 +143,7 @@ class GoogleAuthenticationTest extends TestCase
         Socialite::fake('google', $this->googleUser('google-pending', 'pending@example.com'));
 
         $this->get(route('auth.google.callback'))->assertRedirect(route('admin.dashboard'));
-        $this->get(route('admin.dashboard'))->assertForbidden()->assertSee('awaiting approval');
+        $this->get(route('admin.dashboard'))->assertForbidden()->assertSee('Kontot väntar på godkännande');
         $this->assertAuthenticatedAs($pending);
     }
 

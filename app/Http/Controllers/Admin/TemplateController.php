@@ -42,6 +42,6 @@ class TemplateController extends Controller
 
     private function duplicateNameError(): never
     {
-        throw ValidationException::withMessages(['name' => 'That template name is already in use.']);
+        throw ValidationException::withMessages(['name' => 'Det finns redan en mall med det namnet.']);
     }
 }

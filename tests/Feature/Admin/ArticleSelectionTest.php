@@ -286,13 +286,13 @@ class ArticleSelectionTest extends TestCase
         $response = $this->actingAs($staff)
             ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertOk()
-            ->assertDontSee('Showing')
+            ->assertDontSee('Visar')
             ->assertSee('w-full min-w-0 max-w-full overflow-hidden', false)
             ->assertSee('min-h-8 min-w-8 shrink-0', false)
             ->assertSee('px-2 py-1.5 text-sm', false)
             ->assertSee('border-2 border-studio-brand bg-studio-brand', false);
 
-        preg_match_all('/<nav role="navigation" aria-label="Pagination Navigation".*?<\/nav>/s', $response->getContent(), $matches);
+        preg_match_all('/<nav role="navigation" aria-label="Sidnavigering".*?<\/nav>/s', $response->getContent(), $matches);
         $this->assertCount(2, $matches[0]);
 
         $manualPages = $response->viewData('manualArticles');
@@ -335,7 +335,7 @@ class ArticleSelectionTest extends TestCase
             $response = $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall', 'manual_page' => $page, 'rss_page' => 1]))
                 ->assertOk();
 
-            preg_match('/<nav role="navigation" aria-label="Pagination Navigation".*?<\/nav>/s', $response->getContent(), $match);
+            preg_match('/<nav role="navigation" aria-label="Sidnavigering".*?<\/nav>/s', $response->getContent(), $match);
             $this->assertNotEmpty($match);
 
             $navigation = $match[0];

@@ -91,7 +91,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.superblogs.rss-sources.items.index', [$superblog, $source]))
             ->assertOk()
-            ->assertSee('Create article');
+            ->assertSee('Skapa artikel');
 
         $article = $superblog->articles()->create([
             'rss_item_id' => $item->getKey(),
@@ -103,9 +103,9 @@ class RssArticleWorkflowTest extends TestCase
 
         $this->get(route('admin.superblogs.rss-sources.items.index', [$superblog, $source]))
             ->assertOk()
-            ->assertSee('Edit draft article')
+            ->assertSee('Redigera artikel')
             ->assertSee(route('admin.superblogs.articles.edit', [$superblog, $article]), false)
-            ->assertDontSee('Create article');
+            ->assertDontSee('Skapa artikel');
     }
 
     public function test_central_article_page_lists_created_articles_with_editor_link_and_empty_state(): void

@@ -34,7 +34,7 @@ class PublicArticleTest extends TestCase
             ->assertSee('Database article title', false)
             ->assertDontSee('alert("not rendered")')
             ->assertDontSee('Publish now')
-            ->assertDontSee('Fetch now');
+            ->assertDontSee('Hämta nu');
     }
 
     public function test_ai_rewritten_article_byline_uses_saved_editor_name_instead_of_rss_author(): void

@@ -11,7 +11,8 @@
         // Tabs are plain links with ?flik=..., so only the active tab is rendered and no JS is needed.
         // Each implemented step is a query-string tab with its own content branch below.
         $canManageSettings = $canManageSettings ?? false;
-        $publicationTab = $canManageSettings && $superblog->status === 'published' ? '6 Avpublicera' : ($canManageSettings ? '6 Publicera' : '3 Publicera');
+        // Always "Publicera": the tab reviews pending changes even when the magazine is live.
+        $publicationTab = $canManageSettings ? '6 Publicera' : '3 Publicera';
         $tabs = $canManageSettings
             ? ['innehall' => '4 Innehåll', 'skriv-artikel' => '5 Skriv artikel', 'publicera' => $publicationTab]
             : ['innehall' => '1 Innehåll', 'skriv-artikel' => '2 Skriv artikel', 'publicera' => $publicationTab];
@@ -43,7 +44,8 @@
                 <ul class="grid grid-cols-3">
                     @foreach ($tabs as $key => $label)
                         <li>
-                            <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => $key]) }}" @if ($tab === $key) aria-current="page" @endif class="{{ $tabClasses }}">{{ $label }}</a>
+                            {{-- "Skriv artikel" goes straight to the editor; ?flik=skriv-artikel still shows its short fallback panel. --}}
+                            <a href="{{ $key === 'skriv-artikel' ? route('admin.superblogs.articles.create', $superblog) : route('admin.superblogs.edit', [$superblog, 'flik' => $key]) }}" @if ($tab === $key) aria-current="page" @endif class="{{ $tabClasses }}">{{ $label }}</a>
                         </li>
                     @endforeach
                 </ul>
@@ -77,7 +79,7 @@
                         </div>
 
                         <x-admin.domain-input id="domain" :value="$old('domain', $superblog->domain)">
-                            Webbadress (valfri)
+                            Webbadress <small class="font-normal text-studio-muted">(krävs för publicering)</small>
                         </x-admin.domain-input>
 
                         <div>
@@ -90,7 +92,7 @@
                     </section>
                 @elseif ($tab === 'floden')
                     @php
-                        // The dashboard card shows the same value. Swedish only here, since the app locale is English.
+                        // The dashboard card shows the same value.
                         $lastFetchedAt = $rssSources->max('last_fetched_at');
                         $lastFetched = $lastFetchedAt ? ucfirst($lastFetchedAt->locale('sv')->diffForHumans()) : 'Aldrig';
                     @endphp
@@ -169,6 +171,8 @@
                     <section aria-labelledby="articles-heading" data-ai-status-poll-url="{{ route('admin.superblogs.articles.ai-status', $superblog) }}" data-ai-status-active="{{ $hasActiveAiRewrites ? 'true' : 'false' }}">
                         <h2 id="articles-heading" class="text-lg font-semibold">Innehåll</h2>
                         <p data-ai-status-poll-error hidden role="alert" class="mt-3 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">AI-statusen kunde inte uppdateras. Vi försöker igen automatiskt.</p>
+                        {{-- The one live region for AI status changes; app.js writes a short summary per poll. --}}
+                        <p data-ai-status-announcer role="status" aria-live="polite" class="sr-only"></p>
                         <div hidden data-article-delete-notice role="status" aria-live="polite" class="fixed top-4 right-4 left-4 z-50 mx-auto max-w-md rounded-lg border border-studio-ok/30 bg-studio-live p-3 text-sm text-studio-ok shadow-xl"></div>
 
                         @foreach ([
@@ -204,7 +208,7 @@
                                 @php
                                     $grundFieldNames = ['name' => 'Namn', 'slug' => 'Slug', 'template_id' => 'Mall', 'domain' => 'Domän'];
                                 @endphp
-                                <aside role="status" class="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                                <aside role="status" class="mt-5 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-sm text-studio-warn-ink">
                                     <p class="font-semibold">Komplettera Grund innan du publicerar</p>
                                     <ul class="mt-2 list-inside list-disc">
                                         @foreach ($publicationErrors as $field => $messages)
@@ -235,7 +239,7 @@
                                         @endif
                                     @endforeach
                                     @if ($publicationSummary['blocked']->isNotEmpty())
-                                        <aside role="alert" class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                                        <aside role="alert" class="rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">
                                             <p class="font-semibold">Väntar på AI-omskrivning</p>
                                             <p class="mt-1">Valda artiklar måste vara färdigbearbetade innan de kan publiceras.</p>
                                             <ul class="mt-2 list-inside list-disc">

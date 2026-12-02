@@ -43,7 +43,7 @@ class SaveRssSourceRequest extends FormRequest
                 $uniqueUrl,
                 function ($attribute, $value, $fail) {
                     if (strlen($value) > 65535) {
-                        $fail('The feed URL must not exceed 65,535 bytes.');
+                        $fail('Flödets adress får vara högst 65 535 byte.');
                     }
                 },
             ],

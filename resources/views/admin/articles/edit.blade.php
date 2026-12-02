@@ -7,7 +7,7 @@
     @if ($article->rssItem)
         <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @elseif ($isCreating)
-        <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'skriv-artikel']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Skriv artikel</a>
+        <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @else
         <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @endif
@@ -41,14 +41,18 @@
     </section>
 
     @if ($article->rssItem)
-        <section class="mt-6 rounded-xl border border-studio-line bg-studio-panel p-6" aria-labelledby="original-source-heading">
-            <h2 id="original-source-heading" class="text-lg font-semibold">Ursprungligt RSS-innehåll (skrivskyddat)</h2>
+        {{-- Closed by default so the editor sits near the top; open it to compare with the rewrite. --}}
+        <details class="group mt-6 rounded-xl border border-studio-line bg-studio-panel p-6" aria-labelledby="original-source-heading">
+            <summary class="flex cursor-pointer list-none items-center gap-2 studio-focus-ring [&::-webkit-details-marker]:hidden">
+                <span aria-hidden="true" class="text-studio-muted transition-transform group-open:rotate-90">›</span>
+                <h2 id="original-source-heading" class="text-lg font-semibold">Ursprungligt RSS-innehåll (skrivskyddat)</h2>
+            </summary>
             <p class="mt-3 font-medium">{{ $article->rssItem->title }}</p>
             @if (in_array(strtolower((string) parse_url($article->rssItem->url, PHP_URL_SCHEME)), ['http', 'https'], true))
                 <p class="mt-1 break-all text-sm"><a href="{{ $article->rssItem->url }}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->rssItem->url }}</a></p>
             @endif
             <div class="mt-4 whitespace-pre-wrap wrap-break-word text-sm text-studio-muted">{{ $article->rssItem->content ?: $article->rssItem->summary ?: 'Det finns ingen text i det ursprungliga flödet.' }}</div>
-        </section>
+        </details>
     @endif
 
     @if (in_array($article->status, ['draft', 'published'], true) && ! $documentError)
@@ -180,16 +184,31 @@
                 @endif
             </section>
 
+            {{-- Both customer links in one place: the product link is placed in the text with "Infoga produktlänk" and
+                 summarised here (app.js keeps the summary current); the brand link is edited here and shown under Källor. --}}
+            @php($productUrl = old('links.product.url', $productLink->url ?? ''))
+            @php($productAnchor = old('links.product.anchor_text', $productLink->anchor_text ?? ''))
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading">
-                <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Varumärkeslänk</h2>                <div class="mt-4 max-w-xl space-y-3">
-                    <input type="hidden" name="links[product][url]" value="{{ old('links.product.url', $productLink->url ?? '') }}" data-editor-link-url="product">
-                    <input type="hidden" name="links[product][anchor_text]" value="{{ old('links.product.anchor_text', $productLink->anchor_text ?? '') }}" data-editor-link-anchor="product">
+                <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Kundlänkar</h2>
+                <div class="mt-4 max-w-xl space-y-5">
+                    <input type="hidden" name="links[product][url]" value="{{ $productUrl }}" data-editor-link-url="product">
+                    <input type="hidden" name="links[product][anchor_text]" value="{{ $productAnchor }}" data-editor-link-anchor="product">
+                    <div>
+                        <h3 class="text-sm font-medium">Produkt- eller tjänstelänk <span class="font-normal text-studio-muted">(i texten)</span></h3>
+                        <p data-product-link-current @if (! filled($productUrl)) hidden @endif class="mt-1 text-sm wrap-break-word">
+                            ”<span data-product-link-text>{{ $productAnchor }}</span>” → <span data-product-link-url class="break-all text-studio-muted">{{ $productUrl }}</span>
+                        </p>
+                        <p data-product-link-empty @if (filled($productUrl)) hidden @endif class="mt-1 text-sm text-studio-muted">Ingen ännu. Markera text i artikeln och välj ”Infoga produktlänk”.</p>
+                    </div>
+                    <div class="space-y-3">
+                    <h3 class="text-sm font-medium">Varumärkeslänk <span class="font-normal text-studio-muted">(under Källor)</span></h3>
                     <label class="block text-sm font-medium" for="brand-url">Varumärkets webbadress <span data-required-marker="brand-url" hidden class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="brand-url" name="links[brand][url]" type="url" inputmode="url" maxlength="2048" value="{{ old('links.brand.url', $brandLink->url ?? '') }}" data-editor-link-url="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     </label>
                     <label class="block text-sm font-medium" for="brand-anchor">Varumärkets länktext <span data-required-marker="brand-anchor" hidden class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="brand-anchor" name="links[brand][anchor_text]" maxlength="255" value="{{ old('links.brand.anchor_text', $brandLink->anchor_text ?? '') }}" data-editor-link-anchor="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     </label>
+                    </div>
                 </div>
             </section>
 

@@ -43,7 +43,7 @@ class StaffApprovalTest extends TestCase
             ->from(route('admin.staff.index'))
             ->post(route('admin.staff.update', $admin), ['action' => 'reject'])
             ->assertRedirect(route('admin.staff.index'))
-            ->assertSessionHasErrors('staff', 'You cannot change your own account status.');
+            ->assertSessionHasErrors('staff', 'Du kan inte ändra status på ditt eget konto.');
 
         $this->assertSame('approved', $admin->fresh()->approval_status);
     }
