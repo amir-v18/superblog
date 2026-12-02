@@ -11,14 +11,11 @@
         </p>
     @else
         @php
-            $selectionFormId = $group['key'].'-article-selection-form';
+            // Both sections post to the one selection form in edit.blade.php, so saving keeps the other section's checks.
+            $selectionFormId = 'article-selection-form';
             $manualPage = request()->query('manual_page', 1);
             $rssPage = request()->query('rss_page', 1);
         @endphp
-        <form id="{{ $selectionFormId }}" method="POST" action="{{ route('admin.superblogs.articles.selection.update', [$superblog, 'flik' => 'innehall', 'manual_page' => $manualPage, 'rss_page' => $rssPage]) }}" class="mt-3">
-            @csrf
-            @method('PUT')
-        </form>
 
         <ul class="mt-3 flex flex-col gap-2.5">
             @foreach ($group['articles'] as $article)
@@ -86,6 +83,5 @@
             <div class="mt-3 w-full min-w-0 max-w-full overflow-hidden">{{ $group['articles']->links('vendor.pagination.contents', ['sectionKey' => $group['key']]) }}</div>
         @endif
 
-        <x-admin.button form="{{ $selectionFormId }}" class="mt-4">Spara och publicera</x-admin.button>
     @endif
 </section>

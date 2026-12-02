@@ -51,7 +51,7 @@ class SuperblogController extends Controller
             $this->duplicateError();
         }
 
-        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Superblog created.');
+        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Magasinet har skapats.');
     }
 
     public function edit(Request $request, Superblog $superblog, SuperblogPublishingReadiness $publishingReadiness, ArticlePublicationPlan $publicationPlan): View|RedirectResponse
@@ -145,7 +145,7 @@ class SuperblogController extends Controller
             $this->duplicateError();
         }
 
-        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Superblog updated.');
+        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Magasinet har sparats.');
     }
 
     public function unpublish(Superblog $superblog): RedirectResponse
@@ -165,8 +165,8 @@ class SuperblogController extends Controller
         });
 
         $message = $wasPublished
-            ? 'Superblocket är avpublicerat. Artiklar och publiceringsdatum är oförändrade.'
-            : 'Superblocket var redan avpublicerat.';
+            ? 'Magasinet är avpublicerat. Artiklar och publiceringsdatum är oförändrade.'
+            : 'Magasinet var redan avpublicerat.';
 
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])->with('status', $message);
     }
@@ -203,7 +203,7 @@ class SuperblogController extends Controller
             $lockedSuperblog->delete();
         });
 
-        return to_route('admin.dashboard')->with('status', 'Superblog deleted.');
+        return to_route('admin.dashboard')->with('status', 'Magasinet har tagits bort.');
     }
 
     private function duplicateError(): never

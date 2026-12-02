@@ -20,10 +20,10 @@
 
     <section class="mt-10" aria-labelledby="published-heading">
         <h2 id="published-heading" class="text-lg font-semibold">
-            Publicerade sajter <span class="font-normal text-studio-muted">({{ $published->total() }})</span>
+            Publicerade magasin <span class="font-normal text-studio-muted">({{ $published->total() }})</span>
         </h2>
         @if ($published->isEmpty())
-            <p class="mt-4 text-sm text-studio-muted">Inga publicerade sajter ännu. Publicera ett utkast så hamnar det här.</p>
+            <p class="mt-4 text-sm text-studio-muted">Inga publicerade magasin ännu. Publicera ett utkast så hamnar det här.</p>
         @else
             <ul class="{{ $gridClasses }}">
                 @foreach ($published as $superblog)
@@ -56,14 +56,14 @@
     @else
         <div>
             <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
-            <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina Superblogs</h1>
-            <p class="mt-2 text-studio-muted">Här ser du alla Superblogs som du är tilldelad, oavsett om de är publicerade eller under uppbyggnad.</p>
+            <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
+            <p class="mt-2 text-studio-muted">Här ser du alla magasin som du är tilldelad, oavsett om de är publicerade eller under uppbyggnad.</p>
         </div>
 
         <section class="mt-10" aria-labelledby="assigned-superblogs-heading">
-            <h2 id="assigned-superblogs-heading" class="text-lg font-semibold">Tilldelade Superblogs <span class="font-normal text-studio-muted">({{ $superblogs->total() }})</span></h2>
+            <h2 id="assigned-superblogs-heading" class="text-lg font-semibold">Tilldelade magasin <span class="font-normal text-studio-muted">({{ $superblogs->total() }})</span></h2>
             @if ($superblogs->isEmpty())
-                <p class="mt-4 text-sm text-studio-muted">Du har inga tilldelade Superblogs ännu.</p>
+                <p class="mt-4 text-sm text-studio-muted">Du har inga tilldelade magasin ännu.</p>
             @else
                 <ul class="{{ $gridClasses }}">
                     @foreach ($superblogs as $superblog)

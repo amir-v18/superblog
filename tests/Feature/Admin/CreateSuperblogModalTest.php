@@ -92,7 +92,7 @@ class CreateSuperblogModalTest extends TestCase
         $modal = $this->modal($admin);
         $form = $this->modalForm($admin);
 
-        $this->assertStringContainsString('Observera: Mallen kan inte bytas efter att Superbloggen har skapats.', $form);
+        $this->assertStringContainsString('Observera: Mallen kan inte bytas efter att magasinet har skapats.', $form);
         $this->assertStringNotContainsString('mallen kan bytas senare', $modal);
 
         // One radio per active template, inside the form, so the choice is sent with it. Inactive ones are left out.

@@ -211,22 +211,25 @@ class ArticleSelectionTest extends TestCase
         $this->assertSame(11, $response->viewData('manualArticles')->total());
         $this->assertSame(6, $response->viewData('rssArticles')->total());
 
+        // Both lists post to one shared form, whose single save button comes after both paginations.
         $html = $response->getContent();
         $manualListEnd = strpos($html, '</ul>', strpos($html, 'id="manual-articles-heading"'));
         $manualPagination = strpos($html, 'manual_page=2', $manualListEnd);
-        $manualSave = strpos($html, 'Spara och publicera', $manualPagination);
         $rssListEnd = strpos($html, '</ul>', strpos($html, 'id="rss-articles-heading"'));
         $rssPagination = strpos($html, 'rss_page=2', $rssListEnd);
-        $rssSave = strpos($html, 'Spara och publicera', $rssPagination);
+        $save = strpos($html, 'Spara urval', $rssPagination);
 
         $this->assertNotFalse($manualListEnd);
         $this->assertNotFalse($manualPagination);
-        $this->assertNotFalse($manualSave);
-        $this->assertLessThan($manualSave, $manualPagination);
         $this->assertNotFalse($rssListEnd);
         $this->assertNotFalse($rssPagination);
-        $this->assertNotFalse($rssSave);
-        $this->assertLessThan($rssSave, $rssPagination);
+        $this->assertNotFalse($save);
+        $this->assertLessThan($rssPagination, $manualPagination);
+        $this->assertSame(1, substr_count($html, 'Spara urval'));
+        $this->assertSame(1, substr_count($html, 'id="article-selection-form"'));
+        $this->assertSame(10, substr_count($html, 'type="checkbox" name="selected_article_ids[]"'));
+        $this->assertSame(10, substr_count($html, 'form="article-selection-form" type="checkbox"'));
+        $this->assertStringNotContainsString('Spara och publicera', $html);
 
         $pageTwoResponse = $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall', 'manual_page' => 2, 'rss_page' => 1]))
             ->assertOk();
