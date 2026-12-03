@@ -555,6 +555,7 @@ class RssArticleWorkflowTest extends TestCase
             'template_id' => $template->getKey(),
             'name' => str($slug)->replace('-', ' ')->title()->toString(),
             'slug' => $slug,
+            'domain' => "{$slug}.test",
         ]);
     }
 

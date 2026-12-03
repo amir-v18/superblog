@@ -191,7 +191,7 @@ class SuperblogPreviewTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
-        $superblog->update(['status' => 'published']);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se']);
         $articles = collect(range(1, 4))->map(fn (int $number) => $this->snapshotPublishedArticle($superblog->articles()->create([
             'title' => "Editable preview article {$number}",
             'slug' => "editable-preview-article-{$number}",
@@ -222,7 +222,7 @@ class SuperblogPreviewTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
-        $superblog->update(['status' => 'published']);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se']);
         $article = $this->snapshotPublishedArticle($superblog->articles()->create([
             'title' => 'Live preview title',
             'slug' => 'live-preview-title',
@@ -258,7 +258,7 @@ class SuperblogPreviewTest extends TestCase
     public function test_preview_article_page_of_an_offline_superblog_shows_only_selected_working_articles(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $superblog = $this->makeSuperblog($admin);
+        $superblog = tap($this->makeSuperblog($admin))->update(['domain' => 'dagensbudbarare.se']);
         $selected = $superblog->articles()->create([
             'title' => 'Selected working draft',
             'slug' => 'selected-working-draft',
@@ -344,7 +344,7 @@ class SuperblogPreviewTest extends TestCase
     public function test_offline_preview_uses_the_private_admin_image_route_for_selected_drafts(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $superblog = $this->makeSuperblog($admin);
+        $superblog = tap($this->makeSuperblog($admin))->update(['domain' => 'dagensbudbarare.se']);
         $article = $superblog->articles()->create([
             'title' => 'Offline story with image',
             'slug' => 'offline-story-with-image',

@@ -773,6 +773,7 @@ class ManualArticleCreationTest extends TestCase
             'template_id' => $template->id,
             'name' => $name,
             'slug' => str($name)->slug(),
+            'domain' => str($name)->slug().'.test',
         ]);
     }
 

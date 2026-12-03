@@ -22,7 +22,11 @@ class SuperblogPublishingReadiness
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
             'template_id' => ['required', 'integer', Rule::exists('templates', 'id')],
-            'domain' => ['required', 'string', 'max:253', 'regex:'.self::DOMAIN_PATTERN],
+            'domain' => ['required', 'string', 'max:253', 'regex:'.self::DOMAIN_PATTERN, function ($attribute, $value, $fail) {
+                if (is_string($value) && PublicSite::isCentralHost($value)) {
+                    $fail('Den adressen används av Pressverkets admin och kan inte vara ett magasins webbadress.');
+                }
+            }],
         ], [
             'name.required' => 'Ange ett namn under Grund innan du publicerar.',
             'slug.required' => 'Ange en slug under Grund innan du publicerar.',

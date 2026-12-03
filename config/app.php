@@ -56,6 +56,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Central Host
+    |--------------------------------------------------------------------------
+    |
+    | The one host that serves the admin and login (primarily www.pressverket.se). Every other host is
+    | looked up as a magazine's public domain. Defaults to APP_URL's host so local and test setups need
+    | nothing extra; set CENTRAL_HOST when the admin lives on a different host than APP_URL.
+    |
+    */
+
+    'central_host' => strtolower((string) (env('CENTRAL_HOST') ?: parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

@@ -197,7 +197,7 @@ class ClassicFrontPageTest extends TestCase
         $this->assertStringContainsString('Här visas din första artikel', $html);
         $this->assertSame(2, substr_count($html, 'Av redaktionen'));
         $this->assertStringNotContainsString('<h3', $html);
-        $this->assertStringNotContainsString(route('public.superblogs.show', $superblog).'/articles', $html);
+        $this->assertStringNotContainsString('/articles/', $html);
         // Five numbered stand-ins in "Mest lästa", as on the Modern front page.
         $this->assertSame(5, substr_count($mostRead, '<li'));
         $this->assertTrue($this->inOrder($mostRead, ['>1<', '>2<', '>3<', '>4<', '>5<']));

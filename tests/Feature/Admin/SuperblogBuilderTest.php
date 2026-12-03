@@ -98,20 +98,21 @@ class SuperblogBuilderTest extends TestCase
         ]);
     }
 
-    public function test_authorized_user_can_change_slug_used_by_the_public_homepage(): void
+    public function test_changing_the_domain_moves_the_public_homepage_to_it(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
-        $superblog->update(['status' => 'published']);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se']);
 
         $this->actingAs($admin)->put(route('admin.superblogs.update', $superblog), [
             'name' => $superblog->name,
-            'slug' => 'new-public-address',
+            'slug' => $superblog->slug,
+            'domain' => 'nyabudbararen.se',
             'template_id' => $superblog->template_id,
         ])->assertRedirect(route('admin.superblogs.edit', $superblog));
 
-        $superblog->refresh();
-        $this->assertSame('new-public-address', $superblog->slug);
+        $this->assertSame('nyabudbararen.se', $superblog->refresh()->domain);
+        $this->get('https://dagensbudbarare.se/')->assertNotFound();
         $this->get('/superblogs/dagens-budbarare')->assertNotFound();
         $this->get(route('public.superblogs.show', $superblog))
             ->assertOk()
