@@ -335,6 +335,7 @@ class PublicSuperblogTest extends TestCase
             'template_id' => $template->getKey(),
             'name' => "Public {$slug}",
             'slug' => $slug,
+            'domain' => "{$slug}.test",
             'status' => $status,
             'settings' => ['theme' => 'bondebladet'],
         ]);

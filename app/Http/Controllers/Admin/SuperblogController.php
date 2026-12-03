@@ -39,7 +39,7 @@ class SuperblogController extends Controller
                 $theme = Theme::forTemplate(Template::find($request->validated('template_id'))) ?? Theme::DEFAULT;
 
                 $superblog = $request->user()->superblogs()->create([
-                    ...$request->validated(),
+                    ...$request->superblogAttributes(),
                     'settings' => ['theme' => ['name' => $theme]],
                 ]);
                 // Ownership alone does not grant access: the policy uses staff assignments.
@@ -140,7 +140,7 @@ class SuperblogController extends Controller
     public function update(SaveSuperblogRequest $request, Superblog $superblog): RedirectResponse
     {
         try {
-            $superblog->update($request->validated());
+            $superblog->update($request->superblogAttributes());
         } catch (UniqueConstraintViolationException $exception) {
             $this->duplicateError();
         }
@@ -209,7 +209,7 @@ class SuperblogController extends Controller
     private function duplicateError(): never
     {
         // Unique database constraints also protect against concurrent form submissions.
-        throw ValidationException::withMessages(['slug' => 'Namnet eller webbadressen används redan av ett annat magasin. Välj ett annat.']);
+        throw ValidationException::withMessages(['name' => 'Namnet eller webbadressen används redan av ett annat magasin. Välj ett annat.']);
     }
 
     private function availableTemplates()

@@ -20,6 +20,7 @@ use App\Support\ArticleHtmlSanitizer;
 use App\Support\ArticleImageProcessor;
 use App\Support\ArticlePublicationPlan;
 use App\Support\ArticlePublicationSnapshot;
+use App\Support\ArticleSlug;
 use App\Support\LegacyArticleDocumentConverter;
 use App\Support\SuperblogPublishingReadiness;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -129,7 +130,7 @@ class ArticleController extends Controller
                     'rss_item_id' => null,
                     'title' => $validated['title'],
                     'author_name' => $authorName,
-                    'slug' => $validated['slug'],
+                    'slug' => ArticleSlug::forTitle($lockedSuperblog, $validated['title']),
                     'content' => '',
                     'content_format' => ArticleContentFormat::BlocksV1,
                     'source_type' => 'manual',
@@ -148,11 +149,12 @@ class ArticleController extends Controller
                 return $article;
             });
         } catch (UniqueConstraintViolationException $exception) {
+            // The slug is chosen from the title just before saving, so a clash means another save raced us.
             $this->deleteUnreferencedMediaFile($newPath);
-            if (! $superblog->articles()->where('slug', $validated['slug'])->exists()) {
+            if (! str_contains($exception->getMessage(), 'slug')) {
                 throw $exception;
             }
-            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i magasinet.']);
+            throw ValidationException::withMessages(['title' => 'En annan artikel sparades samtidigt med samma rubrik. Spara igen.']);
         } catch (Throwable $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
             throw $exception;
@@ -337,7 +339,7 @@ class ArticleController extends Controller
                     'rss_item_id' => $lockedItem->getKey(),
                     'content_format' => ArticleContentFormat::LegacyHtml,
                     'title' => $lockedItem->title,
-                    'slug' => $this->uniqueSlug($lockedSuperblog, $lockedItem),
+                    'slug' => ArticleSlug::forTitle($lockedSuperblog, $lockedItem->title, fallback: 'rss-item-'.$lockedItem->getKey()),
                     'content' => $sourceContent,
                     'source_type' => 'rss',
                     'status' => 'draft',
@@ -609,7 +611,8 @@ class ArticleController extends Controller
                     }
                 }
 
-                $article->fill(['title' => $validated['title'], 'slug' => $validated['slug']]);
+                // The URL always follows the title; a changed URL goes live with the next publication.
+                $article->fill(['title' => $validated['title'], 'slug' => ArticleSlug::forTitle($superblog, $validated['title'], $article)]);
                 if (array_key_exists('author_name', $validated)) {
                     $article->author_name = $validated['author_name'];
                 }
@@ -624,10 +627,10 @@ class ArticleController extends Controller
             });
         } catch (UniqueConstraintViolationException $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
-            if (! $superblog->articles()->where('slug', $validated['slug'])->where('id', '<>', $article->getKey())->exists()) {
+            if (! str_contains($exception->getMessage(), 'slug')) {
                 throw $exception;
             }
-            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i magasinet.']);
+            throw ValidationException::withMessages(['title' => 'En annan artikel sparades samtidigt med samma rubrik. Spara igen.']);
         } catch (Throwable $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
             throw $exception;
@@ -1094,20 +1097,5 @@ class ArticleController extends Controller
         }
 
         return $article;
-    }
-
-    private function uniqueSlug(Superblog $superblog, RssItem $rssItem): string
-    {
-        $base = Str::slug($rssItem->title) ?: 'rss-item-'.$rssItem->getKey();
-        $base = rtrim(mb_substr($base, 0, 240), '-') ?: 'rss-item-'.$rssItem->getKey();
-        $slug = $base;
-        $suffix = 2;
-
-        while ($superblog->articles()->where('slug', $slug)->exists()) {
-            $ending = '-'.$suffix++;
-            $slug = rtrim(mb_substr($base, 0, 255 - strlen($ending)), '-').$ending;
-        }
-
-        return $slug;
     }
 }

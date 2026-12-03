@@ -27,7 +27,7 @@ class ArticlePage
         $imageUrl = match (true) {
             ! $article->image => null,
             $isPreview => route('admin.superblogs.articles.image', [$superblog, $article]),
-            default => route('public.superblogs.articles.image', [$superblog, $article->published_slug]),
+            default => PublicSite::imageUrl($superblog, $article->published_slug),
         };
 
         $template = $superblog->template;
@@ -43,7 +43,7 @@ class ArticlePage
             'siteName' => $superblog->name,
             'homeUrl' => $isPreview
                 ? route('admin.superblogs.preview', $superblog)
-                : route('public.superblogs.show', $superblog),
+                : PublicSite::homeUrl($superblog),
             'isPreview' => $isPreview,
             'editUrl' => $isPreview ? route('admin.superblogs.articles.edit', [$superblog, $article]) : null,
         ]);
@@ -127,11 +127,11 @@ class ArticlePage
         return in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true);
     }
 
-    /** Where an article card links: the preview stays inside the authorized preview, public pages use the public URL. */
+    /** Where an article card links: the preview stays inside the authorized preview, public pages use the magazine's domain. */
     public static function url(Superblog $superblog, Article $article, bool $isPreview): string
     {
         return $isPreview
             ? route('admin.superblogs.preview.article', [$superblog, $article])
-            : route('public.superblogs.articles.show', [$superblog, $article->published_slug ?: $article->slug]);
+            : PublicSite::articleUrl($superblog, $article->published_slug ?: $article->slug);
     }
 }

@@ -32,7 +32,7 @@
                 <x-admin.status-pill :live="$isLive" class="shrink-0" />
             </div>
             {{-- Live cards show where they are published, drafts show which template they are built on. --}}
-            <p class="break-all text-[13px] text-studio-muted">{{ $isLive ? ($superblog->domain ?: $superblog->slug) : $superblog->template?->name }}</p>
+            <p class="break-all text-[13px] text-studio-muted">{{ $isLive ? $superblog->domain : $superblog->template?->name }}</p>
 
             <div class="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-studio-muted">
                 <span><b class="text-studio-ink">{{ $superblog->rss_sources_count }}</b> flöden</span>

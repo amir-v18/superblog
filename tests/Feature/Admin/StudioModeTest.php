@@ -101,7 +101,7 @@ class StudioModeTest extends TestCase
     {
         $admin = $this->withMode($this->makeUser(approved: true, superAdmin: true), 'light');
         $superblog = $this->makeSuperblog($admin);
-        $superblog->update(['status' => 'published', 'settings' => ['theme' => 'bondebladet']]);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se', 'settings' => ['theme' => 'bondebladet']]);
 
         // The builder preview is a page of its own: the magazine's theme on html, robots meta and header intact.
         $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk()
@@ -176,7 +176,7 @@ class StudioModeTest extends TestCase
     {
         $admin = $this->withMode($this->makeUser(approved: true, superAdmin: true), 'light');
         $superblog = $this->makeSuperblog($admin);
-        $superblog->update(['status' => 'published', 'settings' => ['theme' => 'bondebladet']]);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se', 'settings' => ['theme' => 'bondebladet']]);
 
         $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk()
             ->assertDontSee('data-studio-mode-form', false)

@@ -213,11 +213,6 @@
                 </div>
             </section>
 
-            <section class="rounded-xl border border-studio-line bg-studio-panel p-5">
-                <label for="slug" class="block text-sm font-medium">Artikelns URL-slug <span data-required-marker="slug" class="font-semibold text-studio-bad" aria-hidden="true">*</span></label>
-                <input id="slug" name="slug" value="{{ old('slug', $article->slug) }}" required maxlength="255" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-            </section>
-
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">
                 {{-- A published article can also be saved privately: the live version stays until it is published. --}}
                 <button type="submit" data-save-article class="rounded-lg border border-studio-line px-5 py-3 text-sm font-semibold text-studio-ink hover:bg-studio-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->status === 'published' ? 'Spara ändringar' : 'Spara utkast' }}</button>

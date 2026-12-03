@@ -220,7 +220,7 @@ class CreateSuperblogModalTest extends TestCase
             ->assertSee('aria-invalid="true" aria-describedby="create-name-error"', false)
             ->getContent();
 
-        $this->assertMatchesRegularExpression('#<p id="create-name-error" class="[^"]*">Ett magasin med samma namn eller slug finns redan\.</p>#', $content);
+        $this->assertMatchesRegularExpression('#<p id="create-name-error" class="[^"]*">Det finns redan ett magasin med det namnet\.</p>#', $content);
         $this->assertDatabaseCount('superblogs', 1);
     }
 

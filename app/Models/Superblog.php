@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PublicSite;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['user_id', 'template_id', 'name', 'slug', 'domain', 'description', 'settings', 'status'])]
 class Superblog extends Model
 {
+    /**
+     * The public routes bind {superblog:domain} to the request host: PublicSite::resolve() finds the exact saved
+     * domain, redirects a www/non-www twin and refuses the central host. Admin routes keep binding by id.
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        return $field === 'domain'
+            ? PublicSite::resolve((string) $value)
+            : parent::resolveRouteBinding($value, $field);
+    }
+
     protected function casts(): array
     {
         return [

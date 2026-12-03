@@ -4,9 +4,8 @@
     $reopen = $errors->any() && old('_form') === 'create-superblog';
     // $defaultTemplate (an id or null) comes from the component class, which reads it from the template registry.
     $selectedTemplate = $reopen ? old('template_id', $defaultTemplate) : $defaultTemplate;
-    // One message per field, under the field. The slug is built from the name (also for the duplicate
-    // check), so its error belongs under Namn.
-    $nameError = $reopen ? ($errors->first('name') ?: $errors->first('slug')) : null;
+    // One message per field, under the field; the duplicate-name check reports under Namn too.
+    $nameError = $reopen ? $errors->first('name') : null;
     $templateError = $reopen ? $errors->first('template_id') : null;
     $domainError = $reopen ? $errors->first('domain') : null;
 @endphp

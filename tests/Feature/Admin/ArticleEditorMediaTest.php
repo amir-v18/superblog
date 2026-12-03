@@ -506,6 +506,7 @@ class ArticleEditorMediaTest extends TestCase
             'template_id' => $template->getKey(),
             'name' => $name,
             'slug' => Str::slug($name),
+            'domain' => Str::slug($name).'.test',
         ]);
     }
 
