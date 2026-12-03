@@ -10,7 +10,9 @@
     $news = $articles->slice(1, 2)->values();
     // From the fourth article on, rows of four. The first row always has four slots; later rows only hold the
     // articles that do not fit, without stand-ins, so no selected article is ever left off the page.
-    $rows = $articles->slice(3)->values()->chunk(4)->map->values()->whenEmpty(fn ($rows) => $rows->push(collect()));
+    // Later pages (?sida=2 and on) have no lead, news or "Mest lästa": all their articles go into the rows.
+    $isFirstPage = $articlePages->onFirstPage();
+    $rows = ($isFirstPage ? $articles->slice(3) : $articles)->values()->chunk(4)->map->values()->whenEmpty(fn ($rows) => $rows->push(collect()));
     // Stand-ins for empty slots: striped picture areas and grey text lines, so no titles or texts are ever made up.
     // There are no article pictures yet either, so the plates stay striped next to real headlines.
     $stripes = 'grid place-items-center border-[1.5px] border-dashed border-ink/30 bg-ink/10 [background-image:repeating-linear-gradient(45deg,transparent_0_9px,color-mix(in_srgb,var(--ink)_6%,transparent)_9px_18px)]';
@@ -43,6 +45,7 @@
         </header>
 
         <main>
+            @if ($isFirstPage)
             {{-- Narrower sheets put the lead story first: across the full width with the two side columns below it,
                  and on phones one column under the other. --}}
             <div class="grid grid-cols-[1fr_2.3fr_1fr] pt-[18px] pb-2 @max-[1000px]:grid-cols-2 @max-[640px]:flex @max-[640px]:flex-col">
@@ -58,9 +61,10 @@
                                     </div>
                                 @endif
                                 <h3 class="mb-1.5 font-display text-[21px] leading-[1.12] font-bold text-balance">
-                                    <a href="{{ route('public.superblogs.articles.show', [$superblog, $story->published_slug ?: $story->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
+                                    <a href="{{ \App\Support\ArticlePage::url($superblog, $story, $isPreview ?? false) }}" class="hover:text-primary">{{ $story->title }}</a>
                                 </h3>
                                 <x-classic.date :article="$story" :class="$byline" />
+                                <x-preview-edit-link :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1.5" />
                             @else
                                 <div class="my-[7px] w-[92%] {{ $textLine }}"></div>
                                 <div class="my-[7px] w-[70%] {{ $textLine }}"></div>
@@ -75,9 +79,10 @@
                 <section aria-label="Huvudartikel" class="min-w-0 border-x border-line px-5 @max-[1000px]:order-first @max-[1000px]:col-span-full @max-[1000px]:mb-3.5 @max-[1000px]:border-x-0 @max-[1000px]:border-b @max-[1000px]:px-0 @max-[1000px]:pb-3.5 @max-[640px]:border-b-0 @max-[640px]:pb-0">
                     @if ($lead)
                         <h2 class="mt-1 text-center font-display text-[clamp(34px,4.4cqw,62px)] leading-[1.02] font-black tracking-[-.01em] text-balance @max-[640px]:text-[34px]">
-                            <a href="{{ route('public.superblogs.articles.show', [$superblog, $lead->published_slug ?: $lead->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $lead->title }}</a>
+                            <a href="{{ \App\Support\ArticlePage::url($superblog, $lead, $isPreview ?? false) }}" class="hover:text-primary">{{ $lead->title }}</a>
                         </h2>
                         <div class="mt-2 mb-3.5 border-y border-line py-[5px] text-center {{ $byline }}"><x-classic.date :article="$lead" /></div>
+                        <x-preview-edit-link :article="$lead" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mx-auto mb-3.5 flex" />
                     @else
                         <div class="my-2.5 {{ $headLine }}"></div>
                         <div class="mx-auto my-2 w-[70%] {{ $headLine }}"></div>
@@ -112,8 +117,9 @@
                                 <li class="grid grid-cols-[22px_1fr] items-center gap-2 border-b border-dotted border-line py-[7px] text-sm leading-[1.3]">
                                     <span aria-hidden="true" class="font-display text-[22px] leading-none font-medium text-primary">{{ $loop->iteration }}</span>
                                     <div class="min-w-0">
-                                        <a href="{{ route('public.superblogs.articles.show', [$superblog, $article->published_slug ?: $article->slug]) }}" target="_blank" rel="noopener" class="hover:underline">{{ $article->title }}</a>
+                                        <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview ?? false) }}" class="hover:underline">{{ $article->title }}</a>
                                         <x-classic.date :article="$article" :class="$byline" />
+                                        <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1" />
                                     </div>
                                 </li>
                             @empty
@@ -133,15 +139,16 @@
                     @endif
                 </section>
             </div>
+            @endif
 
             <section aria-labelledby="more-heading" class="mt-[18px] border-t-4 border-double border-line pt-3">
-                <x-classic.ornament id="more-heading">Ur dagens tidning</x-classic.ornament>
+                <x-classic.ornament id="more-heading">{{ $isFirstPage ? 'Ur dagens tidning' : 'Äldre artiklar · Sida '.$articlePages->currentPage() }}</x-classic.ornament>
                 {{-- Four in a row, two by two on narrower sheets (the third one then starts a new row without a rule
                      on its left), and one under the other on phones with a rule below each. Every set of four is laid
                      out on its own, so the first and third in each set get those same rules. --}}
                 @foreach ($rows as $index => $row)
                     <div class="grid grid-cols-4 @max-[1000px]:grid-cols-2 @max-[1000px]:gap-y-4 @max-[640px]:grid-cols-1 {{ $index > 0 ? 'mt-4' : '' }}">
-                        @foreach ($index === 0 ? range(0, 3) : $row->keys() as $slot)
+                        @foreach ($index === 0 && $isFirstPage ? range(0, 3) : $row->keys() as $slot)
                             @php($story = $row->get($slot))
                             <article class="min-w-0 border-l border-line px-4 first:border-l-0 first:pl-0 last:pr-0 @max-[1000px]:nth-3:border-l-0 @max-[1000px]:nth-3:pl-0 @max-[640px]:border-b @max-[640px]:border-l-0 @max-[640px]:px-0 @max-[640px]:pb-3">
                                 <div class="classic-plate mb-3">
@@ -155,9 +162,10 @@
                                 </div>
                                 @if ($story)
                                     <h3 class="mb-1.5 font-display text-[19px] leading-[1.12] font-bold text-balance">
-                                        <a href="{{ route('public.superblogs.articles.show', [$superblog, $story->published_slug ?: $story->slug]) }}" target="_blank" rel="noopener" class="hover:text-primary">{{ $story->title }}</a>
+                                        <a href="{{ \App\Support\ArticlePage::url($superblog, $story, $isPreview ?? false) }}" class="hover:text-primary">{{ $story->title }}</a>
                                     </h3>
                                     <x-classic.date :article="$story" :class="$byline" />
+                                    <x-preview-edit-link :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1.5" />
                                 @else
                                     <div class="my-[7px] w-[92%] {{ $textLine }}"></div>
                                     <div class="my-[7px] w-[70%] {{ $textLine }}"></div>
@@ -167,6 +175,12 @@
                     </div>
                 @endforeach
             </section>
+
+            @if ($articlePages->hasPages())
+                <div class="mt-[22px]">
+                    @include('templates.partials.pagination', ['paginator' => $articlePages])
+                </div>
+            @endif
         </main>
 
         <footer class="mt-[22px] border-t-4 border-double border-line pt-2.5">

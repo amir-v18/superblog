@@ -21,7 +21,6 @@
         $currentSuperblog = request()->route('superblog');
         $currentSuperblogId = $currentSuperblog instanceof App\Models\Superblog ? $currentSuperblog->getKey() : $currentSuperblog;
         $navItemClasses = 'flex items-center gap-2.5 rounded-[7px] px-2.5 py-2.25 text-sm text-studio-side-nav hover:bg-studio-contrast/7 aria-[current=page]:bg-studio-contrast/12 aria-[current=page]:font-semibold aria-[current=page]:text-studio-contrast studio-focus-ring studio-light:aria-[current=page]:bg-studio-brand/8';
-        $navLabelClasses = 'px-2.5 pt-4 pb-1.5 text-[10px] tracking-[.14em] text-studio-side-label';
     @endphp
 
     {{-- Hidden until focused, so keyboard users can skip the magazine list in the sidebar. --}}
@@ -39,41 +38,39 @@
 
         @auth
             <nav aria-label="Huvudmeny" class="flex flex-col gap-0.5 overflow-auto lg:flex-1">
-                <a href="{{ route('admin.dashboard') }}" @if (request()->routeIs('admin.dashboard')) aria-current="page" @endif class="{{ $navItemClasses }}">Översikt</a>
+                <a href="{{ route('admin.dashboard') }}" @if (request()->routeIs('admin.dashboard')) aria-current="page" @endif class="{{ $navItemClasses }}">
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/></svg>
+                    Översikt
+                </a>
 
                 @if ($sidebarIsAdmin)
-                    {{-- Admins keep status-based shortcuts; editors open every assignment from Översikt. --}}
-                    @if ($sidebarPublished->isNotEmpty())
-                        <a href="{{ route('admin.superblogs.published') }}" @if (request()->routeIs('admin.superblogs.published')) aria-current="page" @endif class="{{ $navItemClasses }}">Publicerade</a>
-                        @foreach ($sidebarPublished as $superblog)
-                            @php
-                                $themeName = App\Support\Theme::nameFor($superblog);
-                            @endphp
-                            <a href="{{ route('admin.superblogs.edit', $superblog) }}" @if ($superblog->getKey() == $currentSuperblogId) aria-current="page" @endif class="{{ $navItemClasses }} pl-6">
-                                {{-- data-theme scopes the theme's CSS variables to the dot, so bg-primary is the magazine's own color. --}}
-                                @if ($themeName)
-                                    <i data-theme="{{ $themeName }}" aria-hidden="true" class="size-2.5 shrink-0 rounded-[3px] bg-primary"></i>
-                                @else
-                                    <i aria-hidden="true" class="size-2.5 shrink-0 rounded-[3px] bg-studio-side-mark"></i>
-                                @endif
-                                <span class="truncate">{{ $superblog->name }}</span>
-                            </a>
-                        @endforeach
-                    @endif
-
-                    <p class="{{ $navLabelClasses }}">UNDER UPPBYGGNAD</p>
-                    @foreach ($sidebarDrafts as $superblog)
-                        @php
-                            $themeName = App\Support\Theme::name($superblog->settings['theme'] ?? null);
-                        @endphp
-                        <a href="{{ route('admin.superblogs.edit', $superblog) }}" @if ($superblog->getKey() == $currentSuperblogId) aria-current="page" @endif class="{{ $navItemClasses }}">
-                            @if ($themeName)
-                                <i data-theme="{{ $themeName }}" aria-hidden="true" class="size-2.5 shrink-0 rounded-[3px] bg-primary"></i>
-                            @else
-                                <i aria-hidden="true" class="size-2.5 shrink-0 rounded-[3px] bg-studio-side-mark"></i>
-                            @endif
-                            <span class="truncate">{{ $superblog->name }}</span>
-                        </a>
+                    {{-- Admins get status groups with every magazine; editors open their assignments from Översikt.
+                         The heading name opens the group's list page; "Publicerade" only appears once something is live. --}}
+                    @foreach ([
+                        ['id' => 'publicerade', 'label' => 'Publicerade', 'icon' => 'published', 'route' => 'admin.superblogs.published', 'superblogs' => $sidebarPublished],
+                        ['id' => 'under-uppbyggnad', 'label' => 'Under uppbyggnad', 'icon' => 'drafts', 'route' => 'admin.superblogs.drafts', 'superblogs' => $sidebarDrafts],
+                    ] as $group)
+                        @continue($group['id'] === 'publicerade' && $group['superblogs']->isEmpty())
+                        <x-admin.nav-group :id="$group['id']" :label="$group['label']" :icon="$group['icon']" :count="$group['superblogs']->count()"
+                                           :href="route($group['route'])" :current="request()->routeIs($group['route'])"
+                                           :has-current="request()->routeIs($group['route']) || $group['superblogs']->contains(fn ($superblog) => $superblog->getKey() == $currentSuperblogId)">
+                            @forelse ($group['superblogs'] as $superblog)
+                                @php
+                                    $themeName = App\Support\Theme::nameFor($superblog);
+                                @endphp
+                                <a href="{{ route('admin.superblogs.edit', $superblog) }}" @if ($superblog->getKey() == $currentSuperblogId) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">
+                                    {{-- data-theme scopes the theme's CSS variables to the dot, so bg-primary is the magazine's own color. --}}
+                                    @if ($themeName)
+                                        <i data-theme="{{ $themeName }}" aria-hidden="true" class="size-2.5 shrink-0 rounded-[3px] bg-primary"></i>
+                                    @else
+                                        <i aria-hidden="true" class="size-2.5 shrink-0 rounded-[3px] bg-studio-side-mark"></i>
+                                    @endif
+                                    <span class="truncate">{{ $superblog->name }}</span>
+                                </a>
+                            @empty
+                                <p class="px-2.5 py-1.5 pl-9 text-[13px] text-studio-side-muted">Inga ännu</p>
+                            @endforelse
+                        </x-admin.nav-group>
                     @endforeach
                 @endif
 
@@ -85,6 +82,29 @@
                         + Nytt magasin
                     </a>
                 @endcan
+
+                {{-- Admin-only pages; the routes check the same permissions again. --}}
+                @php
+                    $canManageStaff = Gate::allows('manage-staff');
+                    $canManageTemplates = Gate::allows('viewAny', App\Models\Template::class);
+                @endphp
+                @if ($canManageStaff || $canManageTemplates)
+                    <div class="mt-3">
+                        <x-admin.nav-group id="administration" label="Administration" icon="settings" :has-current="request()->routeIs('admin.staff.*', 'admin.templates.*')">
+                            @if ($canManageStaff)
+                                <a href="{{ route('admin.staff.index') }}" @if (request()->routeIs('admin.staff.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">
+                                    <span class="flex-1">Personal</span>
+                                    @if ($sidebarPendingStaff > 0)
+                                        <span class="rounded-full bg-studio-brand px-1.75 py-px text-[11px] font-bold text-studio-on-brand tabular-nums">{{ $sidebarPendingStaff }}<span class="sr-only"> {{ $sidebarPendingStaff === 1 ? 'konto väntar' : 'konton väntar' }} på godkännande</span></span>
+                                    @endif
+                                </a>
+                            @endif
+                            @if ($canManageTemplates)
+                                <a href="{{ route('admin.templates.index') }}" @if (request()->routeIs('admin.templates.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">Mallar</a>
+                            @endif
+                        </x-admin.nav-group>
+                    </div>
+                @endif
             </nav>
 
             @php

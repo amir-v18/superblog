@@ -120,9 +120,13 @@ Route::middleware('auth')->group(function () {
             });
         Route::get('articles', [ArticleController::class, 'index'])->name('admin.articles.index');
         Route::get('publicerade', [DashboardController::class, 'published'])->name('admin.superblogs.published');
+        Route::get('under-uppbyggnad', [DashboardController::class, 'drafts'])->name('admin.superblogs.drafts');
         Route::put('superblogs/{superblog}/theme', SuperblogThemeController::class)->name('admin.superblogs.theme.update');
         Route::post('superblogs/{superblog}/unpublish', [SuperblogController::class, 'unpublish'])->name('admin.superblogs.unpublish');
         Route::get('superblogs/{superblog}/preview', SuperblogPreviewController::class)->name('admin.superblogs.preview');
+        Route::get('superblogs/{superblog}/preview/articles/{article}', [SuperblogPreviewController::class, 'article'])
+            ->scopeBindings()
+            ->name('admin.superblogs.preview.article');
         Route::get('superblogs/{superblog}/delete', [SuperblogController::class, 'confirmDeletion'])->name('admin.superblogs.delete');
         Route::resource('superblogs', SuperblogController::class)->except(['index', 'show'])->names('admin.superblogs');
         // Register after resource routes so /superblogs/create keeps resolving to the create form.

@@ -79,8 +79,11 @@ class SuperblogController extends Controller
                 ->orderByDesc('id')
                 ->paginate(5, ['*'], 'manual_page')
                 ->withQueryString();
+            // The article the AI is rewriting right now comes first. A finished rewrite saves the article, so it
+            // lands just below and moves one step down each time the next one finishes.
             $rssArticles = $superblog->articles()
                 ->where('source_type', 'rss')
+                ->orderByRaw("CASE WHEN ai_status = 'processing' THEN 0 ELSE 1 END")
                 ->orderByDesc('updated_at')
                 ->orderByDesc('id')
                 ->paginate(5, ['*'], 'rss_page')

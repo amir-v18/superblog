@@ -32,11 +32,39 @@ class DashboardTest extends TestCase
         $response->assertSee('Publicerade sajter')->assertSee('Under uppbyggnad');
         $adminNavigation = Str::between($response->getContent(), '<nav aria-label="Huvudmeny"', '</nav>');
         $this->assertStringContainsString('Publicerade', $adminNavigation);
-        $this->assertStringContainsString('UNDER UPPBYGGNAD', $adminNavigation);
+        $this->assertStringContainsString('Under uppbyggnad', $adminNavigation);
+        $this->assertSame(3, substr_count($adminNavigation, 'data-nav-group="'));
+        $this->assertSame(3, substr_count($adminNavigation, 'data-nav-toggle aria-expanded="true"'));
+        $this->assertStringContainsString('href="'.route('admin.superblogs.drafts').'"', $adminNavigation);
+        $this->assertStringNotContainsString('Visa alla', $adminNavigation);
+        $this->assertStringContainsString('href="'.route('admin.staff.index').'"', $adminNavigation);
+        $this->assertStringContainsString('href="'.route('admin.templates.index').'"', $adminNavigation);
+        $this->assertStringContainsString('href="'.route('admin.superblogs.published').'"', $adminNavigation);
 
         $card = $response->viewData('published')->first();
         $this->assertSame(1, $card->rss_sources_count);
         $this->assertSame(1, $card->published_articles_count);
+    }
+
+    public function test_admin_sidebar_badges_pending_staff_and_keeps_the_current_group_marked(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $this->makeUser();
+        $this->makeUser();
+        $draft = $this->makeSuperblog($admin, 'Current Draft', 'draft');
+
+        $navigation = Str::between(
+            $this->actingAs($admin)->get(route('admin.superblogs.edit', $draft))->assertOk()->getContent(),
+            '<nav aria-label="Huvudmeny"',
+            '</nav>',
+        );
+
+        // Two accounts wait for approval.
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(route('admin.staff.index'), '#').'".*?>2<span class="sr-only"> konton väntar på godkännande</span>#s', $navigation);
+        // The group holding the open magazine is marked, so app.js never closes it.
+        $this->assertMatchesRegularExpression('/data-nav-group="under-uppbyggnad"\s+data-nav-group-current/', $navigation);
+        $this->assertDoesNotMatchRegularExpression('/data-nav-group="publicerade"\s+data-nav-group-current/', $navigation);
+        $this->assertStringContainsString('aria-current="page"', Str::after($navigation, 'data-nav-group="under-uppbyggnad"'));
     }
 
     public function test_staff_only_see_assigned_superblogs(): void
@@ -60,8 +88,11 @@ class DashboardTest extends TestCase
         $editorNavigation = Str::between($response->getContent(), '<nav aria-label="Huvudmeny"', '</nav>');
         $this->assertSame(1, substr_count($editorNavigation, 'href="'.route('admin.dashboard').'"'));
         $this->assertStringNotContainsString('Publicerade', $editorNavigation);
-        $this->assertStringNotContainsString('UNDER UPPBYGGNAD', $editorNavigation);
+        $this->assertStringNotContainsString('data-nav-group', $editorNavigation);
+        $this->assertStringNotContainsString('href="'.route('admin.staff.index').'"', $editorNavigation);
+        $this->assertStringNotContainsString('href="'.route('admin.templates.index').'"', $editorNavigation);
         $this->assertStringNotContainsString('href="'.route('admin.superblogs.published').'"', $editorNavigation);
+        $this->assertStringNotContainsString('href="'.route('admin.superblogs.drafts').'"', $editorNavigation);
 
         $this->assertFalse($response->viewData('isAdmin'));
         $this->assertEqualsCanonicalizing(
@@ -192,9 +223,10 @@ class DashboardTest extends TestCase
             ->assertSee('RSS-innehåll');
 
         $sidebar = Str::before($response->getContent(), '<main id="main"');
-        $this->assertSame(1, substr_count($sidebar, '>Översikt</a>'));
+        $this->assertSame(1, preg_match_all('#Översikt\s*</a>#u', $sidebar));
         $this->assertStringNotContainsString('Publicerade', $sidebar);
-        $this->assertStringNotContainsString('UPPBYGGNAD', $sidebar);
+        $this->assertStringNotContainsString('Under uppbyggnad', $sidebar);
+        $this->assertStringNotContainsString('data-nav-group', $sidebar);
         $this->assertStringNotContainsString($superblog->name, $sidebar);
     }
 

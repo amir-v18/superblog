@@ -8,6 +8,9 @@ class SuperblogHomeContent
 {
     public function __construct(private readonly ArticlePublicationSnapshot $snapshots) {}
 
+    /** Articles per homepage page. Page 1 fills the template's front-page slots; later pages show a plain grid. */
+    public const PER_PAGE = 9;
+
     public function for(Superblog $superblog): array
     {
         $articles = $superblog->articles();
@@ -21,11 +24,18 @@ class SuperblogHomeContent
             $articles->where('is_selected_for_publication', true);
         }
 
-        $articles = $articles
+        // ?sida=N keeps the page in the URL for both the public site and the preview. Laravel reads it from the
+        // request and treats a missing or invalid value as page 1.
+        $articlePages = $articles
             ->with(['image', 'rssItem'])
             ->orderByDesc('published_at')
             ->orderByDesc('id')
-            ->get();
+            ->paginate(self::PER_PAGE, ['*'], 'sida');
+
+        // A page past the end is not a page; page 1 always exists, even for an empty magazine.
+        abort_if($articlePages->currentPage() > 1 && $articlePages->isEmpty(), 404);
+
+        $articles = $articlePages->getCollection();
 
         if ($superblog->status === 'published') {
             $articles = $articles->map(fn ($article) => $this->snapshots->apply($article));
@@ -56,6 +66,7 @@ class SuperblogHomeContent
         return [
             'theme' => $this->themeFor($superblog),
             'articles' => $articles,
+            'articlePages' => $articlePages,
             'manualArticles' => $manualArticles,
         ];
     }

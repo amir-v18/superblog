@@ -54,10 +54,16 @@ class AppServiceProvider extends ServiceProvider
             // Same rule as the dashboard: everything that is not published counts as under construction.
             [$published, $drafts] = $superblogs->partition(fn (Superblog $superblog): bool => $superblog->status === 'published');
 
+            // Shown as a badge on "Personal", so accounts waiting for approval are noticed without opening the page.
+            $pendingStaff = $user && Gate::forUser($user)->allows('manage-staff')
+                ? User::query()->where('approval_status', 'pending')->count()
+                : 0;
+
             $view->with([
                 'sidebarIsAdmin' => $isAdmin,
                 'sidebarPublished' => $published,
                 'sidebarDrafts' => $drafts,
+                'sidebarPendingStaff' => $pendingStaff,
             ]);
         });
     }

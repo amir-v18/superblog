@@ -36,8 +36,7 @@ class ArticlePublicationTest extends TestCase
             ->assertSee('href="'.route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']).'"', false)
             ->assertSee('>Publicera ändringar</button>', false)
             ->assertSee('action="'.route('admin.superblogs.articles.publish-selected', $superblog).'"', false)
-            ->assertSee('method="POST"', false)
-            ->assertSee('Superbloggens egen status ändras inte här.');
+            ->assertSee('method="POST"', false);
 
         $summary = $response->viewData('publicationSummary');
         $this->assertSame(2, $summary['selected']);
@@ -56,7 +55,6 @@ class ArticlePublicationTest extends TestCase
             ->assertOk()
             ->assertSee('Allt är uppdaterat. Det finns inga ändringar att publicera.')
             ->assertSee('Publicera artiklar')
-            ->assertSee('Superbloggens egen status ändras inte här.')
             ->assertDontSee('Avpublicera Superblog')
             ->assertDontSee('action="'.route('admin.superblogs.unpublish', $superblog).'"', false);
 
@@ -295,7 +293,7 @@ class ArticlePublicationTest extends TestCase
         $this->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
             ->assertSee('Still published article')
-            ->assertSee(route('public.superblogs.articles.show', [$superblog, $article]), false);
+            ->assertSee(route('admin.superblogs.preview.article', [$superblog, $article]), false);
     }
 
     public function test_unassigned_user_cannot_unpublish_a_superblog(): void

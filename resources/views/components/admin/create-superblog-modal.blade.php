@@ -16,8 +16,6 @@
     {{-- Clicks on this inner wrapper never reach the dialog itself, which is how app.js detects clicks outside. --}}
     <div class="flex flex-col gap-4 p-6.5">
         <h2 id="create-superblog-heading" class="text-[22px] font-semibold tracking-tight">Nytt magasin</h2>
-        <p class="text-[13px] leading-normal text-studio-muted">Välj en aktiv mall när du skapar magasinet. Namn och webbadress kan justeras senare i byggaren.</p>
-
         @if ($templates->isEmpty())
             <p role="status" class="rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-sm text-studio-warn-ink">
                 Det finns ingen aktiv mall. En mall måste finnas innan du kan skapa ett magasin.
@@ -76,12 +74,11 @@
             </fieldset>
 
             <div class="mt-1.5">
-                <x-admin.domain-input id="create-domain" :value="$reopen ? old('domain') : null" :error="$domainError" data-domain-target
-                                      help="Du kopplar domänen med DNS-inställningar i sista steget innan publicering. Har du ingen domän än kan du ändra adressen senare.">
+                <x-admin.domain-input id="create-domain" :value="$reopen ? old('domain') : null" :error="$domainError" data-domain-target>
                     <span class="flex items-center gap-2.5">
                         <span aria-hidden="true" class="grid size-6 shrink-0 place-items-center rounded-full bg-studio-brand text-xs font-bold text-studio-on-brand-step">3</span>
                         <span class="font-bold">Webbadress</span>
-                        <small class="text-[12.5px] font-normal text-studio-muted">Adressen där sajten publiceras (valfri)</small>
+                        <small class="text-[12.5px] font-normal text-studio-muted">(valfri)</small>
                     </span>
                 </x-admin.domain-input>
             </div>

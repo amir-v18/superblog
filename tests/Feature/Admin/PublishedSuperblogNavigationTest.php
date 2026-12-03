@@ -53,6 +53,35 @@ class PublishedSuperblogNavigationTest extends TestCase
         $this->assertSame(['Assigned live'], $response->viewData('superblogs')->pluck('name')->all());
     }
 
+    public function test_under_uppbyggnad_page_lists_only_accessible_unpublished_superblogs(): void
+    {
+        $owner = $this->makeUser(superAdmin: true);
+        $staff = $this->makeUser();
+        $assignedDraft = $this->makeSuperblog($owner, 'Assigned draft', 'draft');
+        $assignedDraft->staff()->attach($staff);
+        $this->makeSuperblog($owner, 'Unassigned draft', 'draft');
+        $this->makeSuperblog($owner, 'Assigned live', 'published')->staff()->attach($staff);
+
+        $response = $this->actingAs($staff)->get(route('admin.superblogs.drafts'))
+            ->assertOk()
+            ->assertSee('Superblogs under uppbyggnad')
+            ->assertSee('Assigned draft')
+            ->assertDontSee('Unassigned draft')
+            ->assertDontSee('Assigned live');
+
+        $this->assertSame(['Assigned draft'], $response->viewData('superblogs')->pluck('name')->all());
+    }
+
+    public function test_sidebar_heading_marks_its_list_page_as_current(): void
+    {
+        $admin = $this->makeUser(superAdmin: true);
+        $this->makeSuperblog($admin, 'Live magazine', 'published');
+
+        $html = $this->actingAs($admin)->get(route('admin.superblogs.published'))->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(route('admin.superblogs.published'), '#').'"\s+aria-current="page"#', $html);
+    }
+
     public function test_superblog_articles_tab_only_shows_articles_for_selected_superblog(): void
     {
         $owner = $this->makeUser(superAdmin: true);
