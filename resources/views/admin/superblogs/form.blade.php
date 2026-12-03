@@ -27,11 +27,6 @@
             <input id="name" name="name" value="{{ old('name', $superblog->name) }}" required maxlength="255" placeholder="t.ex. Dagens Budbärare" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
         </div>
         <div>
-            <label for="slug" class="block text-sm font-medium">URL-slug <small class="font-normal text-studio-muted">(valfri)</small></label>
-            <input id="slug" name="slug" value="{{ old('slug', $superblog->slug) }}" maxlength="255" aria-describedby="slug-help" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-            <p id="slug-help" class="mt-1 text-sm text-studio-muted">Små bokstäver och bindestreck, till exempel dagens-budbarare. Lämna tomt så skapas den från namnet. Måste vara unik bland alla magasin.</p>
-        </div>
-        <div>
             <label for="domain" class="block text-sm font-medium">Webbadress <small class="font-normal text-studio-muted">(krävs för publicering)</small></label>
             <input id="domain" name="domain" value="{{ old('domain', $superblog->domain) }}" maxlength="253" placeholder="dagensbudbarare.se" aria-describedby="domain-help" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
             <p id="domain-help" class="mt-1 text-sm text-studio-muted">Bara adressen, utan https://, port eller sökväg. Adresser med å, ä eller ö skrivs i punycode (xn--…).</p>

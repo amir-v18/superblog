@@ -6,8 +6,6 @@ use App\Models\Article;
 use App\Models\Superblog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 class SaveArticleRequest extends FormRequest
 {
@@ -29,26 +27,11 @@ class SaveArticleRequest extends FormRequest
             && in_array($article->status, ['draft', 'published'], true);
     }
 
-    protected function prepareForValidation(): void
-    {
-        $slug = $this->input('slug');
-
-        if (is_string($slug)) {
-            $this->merge(['slug' => Str::slug($slug)]);
-        }
-    }
-
     public function rules(): array
     {
         $superblog = $this->route('superblog');
         $article = $this->route('article');
         $requiresDocument = $article === null || $article->content_format->value === 'blocks_v1';
-        $uniqueSlug = Rule::unique('articles', 'slug')->where('superblog_id', $superblog->getKey());
-
-        if ($article instanceof Article) {
-            $uniqueSlug->ignore($article);
-        }
-
         $hasImage = $this->hasFile('image')
             || ($article instanceof Article && $article->image()->exists() && ! $this->boolean('remove_image'));
         $requiresAltText = $hasImage && ! $this->boolean('image_decorative');
@@ -56,13 +39,6 @@ class SaveArticleRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'author_name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'slug' => [
-                'required',
-                'string',
-                'max:255',
-                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
-                $uniqueSlug,
-            ],
             'document' => [
                 $requiresDocument ? 'required' : 'sometimes',
                 'string',
@@ -166,7 +142,6 @@ class SaveArticleRequest extends FormRequest
         return [
             'title' => 'artikeltitel',
             'author_name' => 'författarnamn',
-            'slug' => 'URL-slug',
             'document' => 'artikelinnehåll',
             'content' => 'artikelinnehåll',
             'image' => 'artikelbild',

@@ -28,9 +28,10 @@ Route::domain(PublicSite::centralHost())->group(function () {
     Route::get('/', [AuthenticatedSessionController::class, 'create'])->middleware('guest');
 
     // Local development only: real magazine domains do not point to DDEV, so a magazine can still be viewed at
-    // /superblogs/{slug}. Never registered in production, where these URLs give 404.
+    // /superblogs/{domain}, e.g. /superblogs/dagensbudbarare.se (a saved www. is left out). The full domain, not
+    // the slug, because it is unique and names the real site. Never registered in production, where these URLs give 404.
     if (app()->environment('local')) {
-        Route::prefix('superblogs/{superblog:slug}')->name('local.superblogs.')->scopeBindings()->group(function () {
+        Route::prefix('superblogs/{localSite}')->where(['localSite' => '[^/]+'])->name('local.superblogs.')->scopeBindings()->group(function () {
             Route::get('/', PublicSuperblogController::class)->name('show');
             Route::get('articles/{article:published_slug}', [PublicArticleController::class, 'show'])->name('articles.show');
             Route::get('articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])->name('articles.image');

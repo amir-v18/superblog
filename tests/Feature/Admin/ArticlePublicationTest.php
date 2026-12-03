@@ -231,11 +231,11 @@ class ArticlePublicationTest extends TestCase
     public function test_publication_is_blocked_when_other_required_grund_fields_are_invalid(): void
     {
         [$staff, $superblog] = $this->makeAdminSuperblog();
-        $superblog->update(['name' => '', 'slug' => 'invalid slug', 'domain' => 'teknikbyn.se']);
+        $superblog->update(['name' => '', 'domain' => 'teknikbyn.se']);
 
         $this->actingAs($staff)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHasErrors(['name', 'slug']);
+            ->assertSessionHasErrors(['name']);
 
         $this->assertSame('draft', $superblog->fresh()->status);
     }

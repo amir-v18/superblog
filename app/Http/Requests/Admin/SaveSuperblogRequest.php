@@ -22,20 +22,9 @@ class SaveSuperblogRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $slug = $this->input('slug');
-        $name = $this->input('name');
         $domain = $this->input('domain');
-        $routeSuperblog = $this->route('superblog');
-        $isCreating = ! ($routeSuperblog instanceof Superblog);
-
-        if ($slug === null && $isCreating && is_string($name)) {
-            $slug = Str::slug($name);
-        } elseif (is_string($slug)) {
-            $slug = Str::slug($slug);
-        }
 
         $this->merge([
-            'slug' => $slug,
             'domain' => is_string($domain) ? strtolower(rtrim(trim($domain), '.')) : $domain,
         ]);
     }
@@ -45,8 +34,17 @@ class SaveSuperblogRequest extends FormRequest
         $superblog = $this->route('superblog');
 
         return [
-            'name' => ['required', 'string', 'max:255'],
-            'slug' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('superblogs')->ignore($superblog)],
+            // Staff never see the slug; it is made from the name (superblogAttributes()). Its unique index is what keeps
+            // names unique, so "Teknikbyn" and "teknikbyn!" count as the same name.
+            'name' => ['required', 'string', 'max:255', function ($attribute, $value, $fail) use ($superblog) {
+                $slug = is_string($value) ? Str::slug($value) : '';
+
+                if ($slug === '') {
+                    $fail('Namnet måste innehålla minst en bokstav eller siffra.');
+                } elseif (Superblog::query()->where('slug', $slug)->when($superblog instanceof Superblog, fn ($query) => $query->whereKeyNot($superblog->getKey()))->exists()) {
+                    $fail('Det finns redan ett magasin med det namnet.');
+                }
+            }],
             'domain' => ['nullable', 'string', 'max:253', 'regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/', Rule::unique('superblogs')->ignore($superblog),
                 // The central host serves the admin, so it (or its www twin) can never be a magazine's public site.
                 function ($attribute, $value, $fail) {
@@ -83,11 +81,15 @@ class SaveSuperblogRequest extends FormRequest
         ];
     }
 
+    /** The validated fields plus the internal slug, which always follows the name. */
+    public function superblogAttributes(): array
+    {
+        return [...$this->validated(), 'slug' => Str::slug($this->validated('name'))];
+    }
+
     public function messages(): array
     {
         return [
-            'slug.unique' => 'Ett magasin med samma namn eller slug finns redan.',
-            'slug.regex' => 'Använd små bokstäver, siffror och bindestreck i sluggen.',
             'domain.regex' => 'Ange en giltig webbadress utan https://, till exempel exempel.se.',
             'domain.unique' => 'Webbadressen används redan av ett annat magasin.',
         ];

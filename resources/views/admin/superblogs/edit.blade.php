@@ -69,11 +69,6 @@
                         </div>
 
                         <div>
-                            <label for="slug" class="block text-sm font-medium">Slug</label>
-                            <x-admin.input id="slug" name="slug" value="{{ $old('slug', $superblog->slug) }}" required maxlength="255" class="mt-2" />
-                        </div>
-
-                        <div>
                             <span class="block text-sm font-medium">Vald mall</span>
                             <p class="mt-2 rounded-lg border border-studio-line bg-studio-bg p-3 text-sm">{{ $superblog->template?->name ?? 'Okänd mall' }}</p>
                         </div>
@@ -209,7 +204,7 @@
 
                             @if ($publicationErrors !== [])
                                 @php
-                                    $grundFieldNames = ['name' => 'Namn', 'slug' => 'Slug', 'template_id' => 'Mall', 'domain' => 'Domän'];
+                                    $grundFieldNames = ['name' => 'Namn', 'template_id' => 'Mall', 'domain' => 'Domän'];
                                 @endphp
                                 <aside role="status" class="mt-5 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-sm text-studio-warn-ink">
                                     <p class="font-semibold">Komplettera Grund innan du publicerar</p>

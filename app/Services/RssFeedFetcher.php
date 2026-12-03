@@ -8,6 +8,7 @@ use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
 use App\Support\ArticleHtmlSanitizer;
+use App\Support\ArticleSlug;
 use App\Support\RssFeedDnsResolver;
 use App\Support\RssFeedFetchException;
 use Carbon\CarbonImmutable;
@@ -161,15 +162,7 @@ class RssFeedFetcher
             return null;
         }
 
-        $baseSlug = Str::slug($rssItem->title) ?: 'rss-item-'.$rssItem->getKey();
-        $baseSlug = rtrim(mb_substr($baseSlug, 0, 240), '-') ?: 'rss-item-'.$rssItem->getKey();
-        $slug = $baseSlug;
-        $suffix = 2;
-
-        while ($superblog->articles()->where('slug', $slug)->exists()) {
-            $ending = '-'.$suffix++;
-            $slug = rtrim(mb_substr($baseSlug, 0, 255 - strlen($ending)), '-').$ending;
-        }
+        $slug = ArticleSlug::forTitle($superblog, $rssItem->title, fallback: 'rss-item-'.$rssItem->getKey());
 
         return $superblog->articles()->create([
             'rss_item_id' => $rssItem->getKey(),

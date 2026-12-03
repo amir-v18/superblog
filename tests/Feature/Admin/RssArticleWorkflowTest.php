@@ -440,7 +440,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->assertTrue($contentEditAt->equalTo($article->fresh()->content_modified_at));
     }
 
-    public function test_article_validation_rejects_missing_fields_and_duplicate_blog_slugs(): void
+    public function test_article_validation_rejects_missing_fields(): void
     {
         [$staff, $superblog, $source, $item] = $this->makeAssignedSourceAndItem();
         $article = $this->createDraft($staff, $superblog, $source, $item);
@@ -459,7 +459,7 @@ class RssArticleWorkflowTest extends TestCase
                 'content' => '',
             ])
             ->assertRedirect(route('admin.superblogs.articles.edit', [$superblog, $article]))
-            ->assertSessionHasErrors(['title', 'slug', 'content']);
+            ->assertSessionHasErrors(['title', 'content']);
 
         $this->assertDatabaseHas('articles', ['id' => $other->getKey(), 'slug' => 'taken-slug']);
         $this->assertSame('A source story', $article->fresh()->title);

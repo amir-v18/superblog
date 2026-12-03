@@ -11,7 +11,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
  */
 class PublicSite
 {
-    /** Route-name prefix of the local-only /superblogs/{slug} routes (APP_ENV=local, where real domains do not resolve). */
+    /** Route-name prefix of the local-only /superblogs/{domain} routes (APP_ENV=local, where real domains do not resolve). */
     private const LOCAL_ROUTE_PREFIX = 'local.superblogs.';
 
     /**
@@ -40,6 +40,14 @@ class PublicSite
         abort(404);
     }
 
+    /** The magazine behind a local /superblogs/{domain} URL: its saved domain, with or without www. */
+    public static function forLocalDomain(string $domain): Superblog
+    {
+        $domain = strtolower($domain);
+
+        return Superblog::query()->whereIn('domain', [$domain, 'www.'.$domain])->orderBy('id')->firstOrFail();
+    }
+
     public static function centralHost(): string
     {
         return (string) config('app.central_host');
@@ -56,25 +64,31 @@ class PublicSite
     public static function homeUrl(Superblog $superblog): string
     {
         return self::onLocalSlugRoute()
-            ? route(self::LOCAL_ROUTE_PREFIX.'show', $superblog->slug)
+            ? route(self::LOCAL_ROUTE_PREFIX.'show', self::localDomain($superblog))
             : route('public.superblogs.show', $superblog);
     }
 
     public static function articleUrl(Superblog $superblog, string $slug): string
     {
         return self::onLocalSlugRoute()
-            ? route(self::LOCAL_ROUTE_PREFIX.'articles.show', [$superblog->slug, $slug])
+            ? route(self::LOCAL_ROUTE_PREFIX.'articles.show', [self::localDomain($superblog), $slug])
             : route('public.superblogs.articles.show', [$superblog, $slug]);
     }
 
     public static function imageUrl(Superblog $superblog, string $slug): string
     {
         return self::onLocalSlugRoute()
-            ? route(self::LOCAL_ROUTE_PREFIX.'articles.image', [$superblog->slug, $slug])
+            ? route(self::LOCAL_ROUTE_PREFIX.'articles.image', [self::localDomain($superblog), $slug])
             : route('public.superblogs.articles.image', [$superblog, $slug]);
     }
 
-    /** Links on a page opened through the local slug routes stay on those routes instead of a domain that does not resolve locally. */
+    /** The {localSite} segment of the local routes: the saved domain without a leading www. */
+    private static function localDomain(Superblog $superblog): string
+    {
+        return preg_replace('/^www\./', '', (string) $superblog->domain);
+    }
+
+    /** Links on a page opened through the local /superblogs/{domain} routes stay on those routes instead of a domain that does not resolve locally. */
     private static function onLocalSlugRoute(): bool
     {
         return str_starts_with((string) request()->route()?->getName(), self::LOCAL_ROUTE_PREFIX);

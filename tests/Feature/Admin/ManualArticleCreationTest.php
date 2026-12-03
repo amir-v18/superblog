@@ -51,7 +51,7 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('data-block-type="paragraph"', false)
             ->assertSee('article-editor-required-mark', false)
             ->assertSee('data-required-marker="title"', false)
-            ->assertSee('data-required-marker="slug"', false)
+            ->assertDontSee('name="slug"', false)
             ->assertSee('data-image-alt-required-marker', false)
             ->assertSee('data-required-marker="brand-url" hidden', false)
             ->assertSee('data-article-add-block="h2"', false)
@@ -231,7 +231,7 @@ class ManualArticleCreationTest extends TestCase
 
         $this->from($editorUrl)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'Unsaved title progress',
-            'slug' => '',
+            'author_name' => str_repeat('a', 256),
             'document' => $this->documentWithBlocks([
                 ['type' => 'list', 'style' => 'bullet', 'items' => [
                     ['runs' => [['text' => 'Preserve this completed item.']]],
@@ -241,7 +241,7 @@ class ManualArticleCreationTest extends TestCase
                     ['runs' => []],
                 ]],
             ]),
-        ])->assertRedirect($editorUrl)->assertSessionHasErrors('slug');
+        ])->assertRedirect($editorUrl)->assertSessionHasErrors('author_name');
 
         $response = $this->get($editorUrl)->assertOk();
         $html = $response->getContent();
@@ -454,7 +454,7 @@ class ManualArticleCreationTest extends TestCase
             ]),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
-        $article = Article::query()->where('slug', 'generated-title')->firstOrFail();
+        $article = Article::query()->where('slug', 'the-generated-title')->firstOrFail();
         $this->assertSame(ArticleContentFormat::BlocksV1, $article->content_format);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
@@ -748,6 +748,36 @@ class ManualArticleCreationTest extends TestCase
         $this->get(route('admin.superblogs.articles.edit', [$superblog, $article]))
             ->assertOk()
             ->assertSee('Find me in Innehåll');
+    }
+
+    public function test_the_article_url_always_follows_the_title(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        // Another article already has "demo-artikel" live, though its working slug has since changed.
+        $superblog->articles()->create([
+            'title' => 'Renamed', 'slug' => 'renamed',
+            'content' => 'Body', 'source_type' => 'manual', 'status' => 'published',
+        ])->forceFill(['published_slug' => 'demo-artikel'])->save();
+
+        foreach (['Demo artikel', 'Demo artikel'] as $title) {
+            $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
+                'title' => $title,
+                // A posted slug is ignored: the URL is made from the title.
+                'slug' => 'v18',
+                'document' => $this->document('Introduction.'),
+            ])->assertSessionHasNoErrors();
+        }
+
+        $slugs = $superblog->articles()->where('title', 'Demo artikel')->orderBy('id')->pluck('slug')->all();
+        $this->assertSame(['demo-artikel-2', 'demo-artikel-3'], $slugs);
+
+        $first = $superblog->articles()->where('slug', 'demo-artikel-2')->firstOrFail();
+        $this->put(route('admin.superblogs.articles.update', [$superblog, $first]), [
+            'title' => 'Ny rubrik på artikeln',
+            'document' => $this->document('Introduction.'),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('ny-rubrik-pa-artikeln', $first->fresh()->slug);
     }
 
     private function makeAssignedSuperblog(): array
