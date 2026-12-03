@@ -1,6 +1,9 @@
 @extends($layout ?? 'layouts.public')
 
 @section('title', $article['title'])
+{{-- Social cards (Facebook, LinkedIn, X) cut titles after about 70 characters, so they get a version shortened at a
+     word with "…". The page title and the H1 keep the full title. --}}
+@section('social_title', \Illuminate\Support\Str::limit($article['title'], 70, '…', preserveWords: true))
 {{-- A null value here would open a long section that is never closed, so it must always be a string. --}}
 @section('meta_description', $article['description'] ?? '')
 @section('og_type', 'article')
@@ -24,7 +27,8 @@
         $jsonLd = [
             '@context' => 'https://schema.org',
             '@type' => 'NewsArticle',
-            'headline' => $article['title'],
+            // Google reads at most 110 characters of an Article headline.
+            'headline' => \Illuminate\Support\Str::limit($article['title'], 110, '…', preserveWords: true),
             // Public articles always have a first-publication date; only a never-published draft in the admin preview lacks one.
             ...($article['published_at'] ? ['datePublished' => $article['published_at']->toIso8601String()] : []),
             'isAccessibleForFree' => true,

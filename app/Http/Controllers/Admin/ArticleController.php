@@ -39,6 +39,9 @@ use Throwable;
 
 class ArticleController extends Controller
 {
+    /** Shortest introduction a published article may have; it is also the meta description. */
+    public const MIN_INTRODUCTION_LENGTH = 50;
+
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Superblog::class);
@@ -699,6 +702,7 @@ class ArticleController extends Controller
         if ($article->content_format === ArticleContentFormat::BlocksV1) {
             $document = $documents->readFrom($article);
             $this->validateImageReferences($article, $document ?? [], $documents);
+            $this->ensureIntroductionIsLongEnough(app(ArticleContentHtmlRenderer::class)->introductionText($document ?? []));
 
             return;
         }
@@ -706,6 +710,20 @@ class ArticleController extends Controller
         $safeContent = $htmlSanitizer->sanitize($article->content);
         $this->ensureSanitizedContentHasText($safeContent, $htmlSanitizer);
         $this->ensureValidContentStructure($article, $safeContent, $contentStructure);
+        $this->ensureIntroductionIsLongEnough($htmlSanitizer->firstParagraphText($safeContent));
+    }
+
+    /**
+     * The introduction becomes the meta description and the card teaser, so a published article needs a real one
+     * (decided 3 December 2026). Checked on every publication path, including updates of live articles.
+     */
+    private function ensureIntroductionIsLongEnough(string $introduction): void
+    {
+        $length = mb_strlen(trim(preg_replace('/\s+/u', ' ', $introduction) ?? ''));
+
+        if ($length < self::MIN_INTRODUCTION_LENGTH) {
+            throw ValidationException::withMessages(['introduction' => 'Inledningen måste vara minst '.self::MIN_INTRODUCTION_LENGTH." tecken innan artikeln publiceras (nu {$length})."]);
+        }
     }
 
     /** @return array{version: int, blocks: list<array<string, mixed>>} */

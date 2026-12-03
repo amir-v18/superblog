@@ -18,7 +18,11 @@
 
     {{-- Open Graph reuses the same sections so each page only defines its SEO values once. --}}
     <meta property="og:type" content="@yield('og_type', 'website')">
-    <meta property="og:title" content="@yield('title', 'Superblog')">
+    @hasSection('social_title')
+        <meta property="og:title" content="@yield('social_title')">
+    @else
+        <meta property="og:title" content="@yield('title', 'Superblog')">
+    @endif
     <meta property="og:description" content="@yield('meta_description', '')">
     <meta property="og:url" content="@yield('canonical', url()->current())">
 
