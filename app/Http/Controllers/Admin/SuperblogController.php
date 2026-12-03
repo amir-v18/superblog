@@ -51,7 +51,7 @@ class SuperblogController extends Controller
             $this->duplicateError();
         }
 
-        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Superblog created.');
+        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Magasinet har skapats.');
     }
 
     public function edit(Request $request, Superblog $superblog, SuperblogPublishingReadiness $publishingReadiness, ArticlePublicationPlan $publicationPlan): View|RedirectResponse
@@ -145,7 +145,7 @@ class SuperblogController extends Controller
             $this->duplicateError();
         }
 
-        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Superblog updated.');
+        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Magasinet har sparats.');
     }
 
     public function unpublish(Superblog $superblog): RedirectResponse
@@ -165,8 +165,8 @@ class SuperblogController extends Controller
         });
 
         $message = $wasPublished
-            ? 'Superblocket är avpublicerat. Artiklar och publiceringsdatum är oförändrade.'
-            : 'Superblocket var redan avpublicerat.';
+            ? 'Magasinet är avpublicerat. Artiklar och publiceringsdatum är oförändrade.'
+            : 'Magasinet var redan avpublicerat.';
 
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])->with('status', $message);
     }
@@ -193,7 +193,7 @@ class SuperblogController extends Controller
 
             if ($rssItemsAreUsedElsewhere) {
                 throw ValidationException::withMessages([
-                    'superblog' => 'This Superblog has RSS items linked to articles in another Superblog. Repair those links before deleting it.',
+                    'superblog' => 'Magasinet har RSS-poster som är kopplade till artiklar i ett annat magasin. Rätta kopplingarna innan du tar bort det.',
                 ]);
             }
 
@@ -203,13 +203,13 @@ class SuperblogController extends Controller
             $lockedSuperblog->delete();
         });
 
-        return to_route('admin.dashboard')->with('status', 'Superblog deleted.');
+        return to_route('admin.dashboard')->with('status', 'Magasinet har tagits bort.');
     }
 
     private function duplicateError(): never
     {
         // Unique database constraints also protect against concurrent form submissions.
-        throw ValidationException::withMessages(['slug' => 'The slug or domain is already in use. Please choose another.']);
+        throw ValidationException::withMessages(['slug' => 'Namnet eller webbadressen används redan av ett annat magasin. Välj ett annat.']);
     }
 
     private function availableTemplates()

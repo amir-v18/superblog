@@ -81,7 +81,7 @@ class TemplateManagementTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.templates.edit', $template))
             ->assertOk()
-            ->assertSee('Edit template')
+            ->assertSee('Redigera mall')
             ->assertSee('action="'.route('admin.templates.update', $template).'"', false)
             ->assertSee('name="name"', false)
             ->assertSee('name="is_active"', false)

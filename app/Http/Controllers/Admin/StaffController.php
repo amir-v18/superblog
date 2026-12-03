@@ -45,7 +45,7 @@ class StaffController extends Controller
         if ($validated['action'] === 'assign') {
             if ($user->is_super_admin) {
                 throw ValidationException::withMessages([
-                    'assignments' => 'Assignment editing is only available for ordinary staff accounts.',
+                    'assignments' => 'Magasin kan bara tilldelas vanliga redaktörskonton.',
                 ]);
             }
 
@@ -56,7 +56,7 @@ class StaffController extends Controller
                 // Recheck role flags while locked so assignment edits never alter broader access.
                 if ($staff->is_super_admin) {
                     throw ValidationException::withMessages([
-                        'assignments' => 'Assignment editing is only available for ordinary staff accounts.',
+                        'assignments' => 'Magasin kan bara tilldelas vanliga redaktörskonton.',
                     ]);
                 }
 
@@ -68,7 +68,7 @@ class StaffController extends Controller
                 return $staff->name;
             });
 
-            return to_route('admin.staff.index')->with('status', "Superblog assignments updated for {$staffName}.");
+            return to_route('admin.staff.index')->with('status', "Magasinen för {$staffName} har sparats.");
         }
 
         if (in_array($validated['action'], ['promote_admin', 'demote_admin'], true)) {
@@ -89,13 +89,13 @@ class StaffController extends Controller
 
             if ($actor->is($target)) {
                 throw ValidationException::withMessages([
-                    'staff' => 'You cannot change your own account status.',
+                    'staff' => 'Du kan inte ändra status på ditt eget konto.',
                 ]);
             }
 
             if ($target->is_super_admin) {
                 throw ValidationException::withMessages([
-                    'staff' => 'You cannot change the approval status of an admin account here.',
+                    'staff' => 'Godkännandestatus för en administratör kan inte ändras här.',
                 ]);
             }
 
@@ -103,8 +103,8 @@ class StaffController extends Controller
             $target->save();
 
             return $validated['action'] === 'approve'
-                ? "{$target->name} has been approved."
-                : "{$target->name} has been rejected.";
+                ? "{$target->name} har godkänts."
+                : "{$target->name} har avvisats.";
         });
 
         return to_route('admin.staff.index')->with('status', $message);
@@ -116,7 +116,7 @@ class StaffController extends Controller
 
         if ($action === 'demote_admin' && $actorId === $user->getKey()) {
             throw ValidationException::withMessages([
-                'staff' => 'You cannot demote your own admin account.',
+                'staff' => 'Du kan inte ta bort din egen administratörsbehörighet.',
             ]);
         }
 
@@ -136,32 +136,32 @@ class StaffController extends Controller
             if ($action === 'promote_admin') {
                 if ($target->is_super_admin || $target->approval_status !== 'approved') {
                     throw ValidationException::withMessages([
-                        'staff' => 'Only approved editors can be promoted to admin.',
+                        'staff' => 'Bara godkända redaktörer kan bli administratörer.',
                     ]);
                 }
 
                 $target->is_super_admin = true;
                 $target->save();
 
-                return "{$target->name} is now an admin.";
+                return "{$target->name} är nu administratör.";
             }
 
             if (! $target->is_super_admin) {
                 throw ValidationException::withMessages([
-                    'staff' => 'This account is not an admin.',
+                    'staff' => 'Kontot är inte en administratör.',
                 ]);
             }
 
             if ($admins->count() <= 1) {
                 throw ValidationException::withMessages([
-                    'staff' => 'You cannot demote the last remaining admin.',
+                    'staff' => 'Den sista administratören kan inte göras till redaktör.',
                 ]);
             }
 
             $target->is_super_admin = false;
             $target->save();
 
-            return "{$target->name} is now an editor.";
+            return "{$target->name} är nu redaktör.";
         });
 
         return to_route('admin.staff.index')->with('status', $message);
@@ -192,7 +192,7 @@ class StaffController extends Controller
             return $name;
         });
 
-        return to_route('admin.staff.index')->with('status', "Permanently deleted the account for {$name}.");
+        return to_route('admin.staff.index')->with('status', "Kontot för {$name} har tagits bort permanent.");
     }
 
     public function confirmDeletion(Request $request, User $user): View
@@ -207,19 +207,19 @@ class StaffController extends Controller
     {
         if ($request->user()->is($user)) {
             throw ValidationException::withMessages([
-                'staff' => 'You cannot delete your own account.',
+                'staff' => 'Du kan inte ta bort ditt eget konto.',
             ]);
         }
 
         if ($user->is_super_admin) {
             throw ValidationException::withMessages([
-                'staff' => 'Super-admin accounts cannot be deleted from Staff Management.',
+                'staff' => 'Administratörskonton kan inte tas bort under Personal.',
             ]);
         }
 
         if ($user->superblogs()->exists()) {
             throw ValidationException::withMessages([
-                'staff' => 'This account owns one or more Superblogs. Transfer ownership explicitly before deleting it.',
+                'staff' => 'Kontot äger ett eller flera magasin. Flytta ägarskapet innan du tar bort kontot.',
             ]);
         }
     }

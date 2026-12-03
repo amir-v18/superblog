@@ -13,6 +13,7 @@ use App\Support\RssFeedFetchException;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use SimpleXMLElement;
 use Throwable;
@@ -61,7 +62,7 @@ class RssFeedFetcher
                     $length = (int) $response->getHeaderLine('Content-Length');
 
                     if ($length > self::MAX_RESPONSE_BYTES) {
-                        throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+                        throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
                     }
                 },
             ])->get($rssSource->url);
@@ -71,24 +72,27 @@ class RssFeedFetcher
             }
 
             if ($sizeExceeded || $bytes > self::MAX_RESPONSE_BYTES) {
-                throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+                throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
             }
 
-            throw new RssFeedFetchException('The feed could not be reached. Check its URL and try again.');
+            // The raw cause goes to the log only; staff see a safe Swedish message.
+            Log::warning('RSS feed request failed.', ['rss_source_id' => $rssSource->getKey(), 'exception' => $exception]);
+
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: adressen svarade inte. Kontrollera adressen och försök igen.');
         }
 
         if (! $response->successful()) {
-            throw new RssFeedFetchException('The feed server returned an error response.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: servern svarade med ett fel. Försök igen senare eller kontrollera adressen.');
         }
 
         if ((int) $response->header('Content-Length') > self::MAX_RESPONSE_BYTES) {
-            throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
         }
 
         $body = $response->body();
 
         if (strlen($body) > self::MAX_RESPONSE_BYTES) {
-            throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
         }
 
         $items = $this->parse($body);
@@ -194,7 +198,7 @@ class RssFeedFetcher
         $parts = parse_url($url);
 
         if (! is_array($parts)) {
-            throw new RssFeedFetchException('This feed URL is not valid.');
+            throw new RssFeedFetchException('Flödets adress är inte giltig. Ändra adressen och försök igen.');
         }
 
         $scheme = strtolower($parts['scheme'] ?? '');
@@ -212,19 +216,19 @@ class RssFeedFetcher
             || str_ends_with($host, '.localhost')
             || str_ends_with($host, '.local')
             || str_ends_with($host, '.internal')) {
-            throw new RssFeedFetchException('This feed URL is not allowed. Use a public HTTP or HTTPS feed URL.');
+            throw new RssFeedFetchException('Flödets adress är inte tillåten. Använd en offentlig adress som börjar med http:// eller https://.');
         }
 
         $isIp = filter_var($host, FILTER_VALIDATE_IP) !== false;
         $addresses = $isIp ? [$host] : $this->dnsResolver->resolve($host);
 
         if ($addresses === []) {
-            throw new RssFeedFetchException('The feed hostname could not be resolved.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: domänen hittades inte. Kontrollera stavningen i adressen.');
         }
 
         foreach ($addresses as $address) {
             if (! $this->isPublicAddress($address)) {
-                throw new RssFeedFetchException('This feed URL resolves to a private or reserved network address.');
+                throw new RssFeedFetchException('Flödets adress pekar på ett privat eller reserverat nätverk. Använd en offentlig adress.');
             }
         }
 
@@ -306,7 +310,7 @@ class RssFeedFetcher
     private function parse(string $body): array
     {
         if (trim($body) === '' || preg_match('/<!DOCTYPE/i', $body)) {
-            throw new RssFeedFetchException('The feed is empty or contains unsupported XML.');
+            throw new RssFeedFetchException('Flödet är tomt eller har ett format som inte stöds. Kontrollera att adressen pekar på ett RSS- eller Atom-flöde.');
         }
 
         $previous = libxml_use_internal_errors(true);
@@ -315,11 +319,11 @@ class RssFeedFetcher
             $xml = simplexml_load_string($body, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_COMPACT);
 
             if ($xml === false) {
-                throw new RssFeedFetchException('The feed contains malformed XML.');
+                throw new RssFeedFetchException('Flödet innehåller felaktig XML. Kontrollera adressen eller kontakta den som publicerar flödet.');
             }
 
             if (! in_array($xml->getName(), ['rss', 'feed', 'RDF'], true)) {
-                throw new RssFeedFetchException('The response is not a supported RSS or Atom feed.');
+                throw new RssFeedFetchException('Adressen svarar inte med ett RSS- eller Atom-flöde. Kontrollera att du har angett flödets adress.');
             }
 
             $entries = $xml->channel->item ?? $xml->entry ?? $xml->item ?? [];

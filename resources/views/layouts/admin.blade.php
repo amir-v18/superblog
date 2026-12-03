@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-{{-- Fixed to Swedish: the admin text is Swedish, while APP_LOCALE stays English so validation messages do not change.
+{{-- Swedish, like APP_LOCALE (validation and pagination text come from lang/sv).
      The mode attribute is written for the light choice alone (App\Support\StudioMode: the account's choice when
      signed in, the browser's cookie for a guest); without it the tag is exactly as it was without this feature, and
      the default look applies. No other layout writes it. --}}
@@ -15,7 +15,7 @@
     @fonts(['unifrakturmaguntia'])
 </head>
 {{-- color-scheme makes native controls (radios, scrollbars, dialogs) dark too. --}}
-<body class="min-h-screen bg-studio-bg font-sans text-studio-ink antialiased accent-studio-brand [color-scheme:dark] lg:flex">
+<body class="min-h-screen bg-studio-bg font-studio text-studio-ink antialiased accent-studio-brand [color-scheme:dark] lg:flex">
     @php
         // A route with {superblog} (builder, RSS pages) marks that magazine as active in the menu.
         $currentSuperblog = request()->route('superblog');
@@ -26,17 +26,28 @@
     {{-- Hidden until focused, so keyboard users can skip the magazine list in the sidebar. --}}
     <a href="#main" class="sr-only rounded-lg bg-studio-brand px-4 py-2 text-sm font-semibold text-studio-on-brand focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">Hoppa till innehållet</a>
 
-    {{-- Stacks above the content on small screens and becomes a fixed-height sidebar from lg, so no JS toggle is needed. --}}
+    {{-- A fixed-height sidebar from lg. Below lg it sits above the content, and app.js folds the menu behind the
+         "Meny" button so pages start near the top; without JS the whole menu stays visible. --}}
     <aside class="flex flex-col gap-5.5 border-studio-contrast/6 bg-studio-side px-3.5 py-5.5 text-studio-side-ink lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-r studio-light:border-studio-line studio-light:max-lg:border-b">
-        <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.75 px-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-studio-brand">
-            <span aria-hidden="true" class="text-[26px] text-studio-brand-text">▙</span>
-            <span>
-                <b class="block text-base tracking-tight">Pressverket</b>
-                <small class="text-[11px] text-studio-side-muted">Magasinstudio</small>
-            </span>
-        </a>
+        <div class="flex items-center justify-between gap-3">
+            <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.75 px-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-studio-brand">
+                <span aria-hidden="true" class="text-[26px] text-studio-brand-text">▙</span>
+                <span>
+                    <b class="block text-base tracking-tight">Pressverket</b>
+                    <small class="text-[13px] text-studio-side-muted">Magasinstudio</small>
+                </span>
+            </a>
+            @auth
+                <button type="button" hidden data-sidebar-toggle aria-expanded="true" aria-controls="sidebar-menu"
+                        class="mr-20 inline-flex items-center gap-2 rounded-lg border border-studio-contrast/18 px-3 py-1.5 text-sm font-semibold text-studio-ink hover:border-studio-brand studio-focus-ring lg:hidden">
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="size-4"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+                    Meny
+                </button>
+            @endauth
+        </div>
 
         @auth
+            <div id="sidebar-menu" data-sidebar-menu class="flex min-h-0 flex-col gap-5.5 max-lg:data-collapsed:hidden lg:flex-1">
             <nav aria-label="Huvudmeny" class="flex flex-col gap-0.5 overflow-auto lg:flex-1">
                 <a href="{{ route('admin.dashboard') }}" @if (request()->routeIs('admin.dashboard')) aria-current="page" @endif class="{{ $navItemClasses }}">
                     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/></svg>
@@ -95,7 +106,7 @@
                                 <a href="{{ route('admin.staff.index') }}" @if (request()->routeIs('admin.staff.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">
                                     <span class="flex-1">Personal</span>
                                     @if ($sidebarPendingStaff > 0)
-                                        <span class="rounded-full bg-studio-brand px-1.75 py-px text-[11px] font-bold text-studio-on-brand tabular-nums">{{ $sidebarPendingStaff }}<span class="sr-only"> {{ $sidebarPendingStaff === 1 ? 'konto väntar' : 'konton väntar' }} på godkännande</span></span>
+                                        <span class="rounded-full bg-studio-brand px-1.75 py-px text-[13px] font-bold text-studio-on-brand tabular-nums">{{ $sidebarPendingStaff }}<span class="sr-only"> {{ $sidebarPendingStaff === 1 ? 'konto väntar' : 'konton väntar' }} på godkännande</span></span>
                                     @endif
                                 </a>
                             @endif
@@ -119,7 +130,7 @@
                     <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-full bg-studio-brand text-xs font-bold text-studio-on-brand">{{ $initials }}</span>
                     <div class="min-w-0">
                         <b class="block truncate text-[13px]">{{ auth()->user()->name }}</b>
-                        <small class="text-[11px] text-studio-side-muted">{{ auth()->user()->is_super_admin ? 'Administratör' : 'Redaktör' }}</small>
+                        <small class="text-[13px] text-studio-side-muted">{{ auth()->user()->is_super_admin ? 'Administratör' : 'Redaktör' }}</small>
                     </div>
                 </div>
                 <form method="POST" action="{{ route('logout') }}">
@@ -128,6 +139,7 @@
                         <span aria-hidden="true">⎋</span> Logga ut
                     </button>
                 </form>
+            </div>
             </div>
         @endauth
     </aside>
@@ -140,7 +152,12 @@
     {{-- Pages can replace the width and padding via @section('main-class'); the default keeps the old layout. --}}
     <main id="main" class="@yield('main-class', 'mx-auto w-full max-w-5xl px-6 py-12') lg:min-w-0">
         @if (session('status'))
-            <div role="status" class="mb-6 rounded-lg border border-studio-ok/30 bg-studio-live p-4 text-studio-ok">{{ session('status') }}</div>
+            <div role="status" class="mb-6 rounded-lg border border-studio-ok/30 bg-studio-live p-4 text-studio-ok">
+                {{ session('status') }}
+                @if (session('status_link_url'))
+                    <a href="{{ session('status_link_url') }}" class="ml-1 font-semibold underline underline-offset-4 studio-focus-ring">{{ session('status_link_label') }} →</a>
+                @endif
+            </div>
         @endif
         @if (session('warning'))
             <div role="alert" aria-live="assertive" class="mb-6 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-studio-warn-ink">{{ session('warning') }}</div>

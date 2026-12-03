@@ -152,7 +152,7 @@ class ArticleController extends Controller
             if (! $superblog->articles()->where('slug', $validated['slug'])->exists()) {
                 throw $exception;
             }
-            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i Superbloggen.']);
+            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i magasinet.']);
         } catch (Throwable $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
             throw $exception;
@@ -293,8 +293,8 @@ class ArticleController extends Controller
         $updatedMessage = $updated === 1 ? '1 artikel uppdaterades' : "{$updated} artiklar uppdaterades";
         $withdrawnMessage = $withdrawn === 1 ? '1 artikel drogs tillbaka' : "{$withdrawn} artiklar drogs tillbaka";
         $superblogMessage = ! $canPublishSuperblog
-            ? 'Superbloggens status ändrades inte.'
-            : ($sitePublished ? 'Superblocket publicerades.' : 'Superbloggens status var redan publicerad.');
+            ? 'Magasinets status ändrades inte.'
+            : ($sitePublished ? 'Magasinet publicerades.' : 'Magasinet var redan publicerat.');
         $message = "Publiceringen är klar: {$publishedMessage}, {$updatedMessage} och {$withdrawnMessage}. {$superblogMessage}";
 
         if ($skippedArticles !== []) {
@@ -627,7 +627,7 @@ class ArticleController extends Controller
             if (! $superblog->articles()->where('slug', $validated['slug'])->where('id', '<>', $article->getKey())->exists()) {
                 throw $exception;
             }
-            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i Superbloggen.']);
+            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i magasinet.']);
         } catch (Throwable $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
             throw $exception;
@@ -641,7 +641,9 @@ class ArticleController extends Controller
                 ->with('status', 'Artikeln har sparats och publicerats.');
         }
 
-        return to_route('admin.superblogs.articles.edit', [$superblog, $article])->with('status', 'Artikeln har sparats.');
+        return to_route('admin.superblogs.articles.edit', [$superblog, $article])->with('status', $article->status === 'published'
+            ? 'Ändringarna har sparats. Den publicerade versionen ändras först när du publicerar.'
+            : 'Artikeln har sparats.');
     }
 
     private function publishAfterSaveIfRequested(

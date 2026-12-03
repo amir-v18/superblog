@@ -11,7 +11,7 @@
         'settings' => '<circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
     ];
     $panelId = 'nav-group-'.$id;
-    $headingText = 'text-xs font-semibold text-studio-side-muted hover:text-studio-side-ink';
+    $headingText = 'text-[13px] font-semibold text-studio-side-muted hover:text-studio-side-ink';
 @endphp
 
 {{-- One collapsible sidebar group. With $href the icon and name are a link to the group's own page, and only the
@@ -34,7 +34,7 @@
                 <span class="flex-1 text-left">{{ $label }}</span>
             @endunless
             @if ($count !== null)
-                <span class="rounded-full bg-studio-contrast/10 px-1.75 py-px text-[11px] font-semibold tabular-nums">{{ $count }}</span>
+                <span class="rounded-full bg-studio-contrast/10 px-1.75 py-px text-[13px] font-semibold tabular-nums">{{ $count }}</span>
             @endif
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-2.5 shrink-0 opacity-60 transition-transform group-aria-expanded/toggle:rotate-90" xmlns="http://www.w3.org/2000/svg"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>

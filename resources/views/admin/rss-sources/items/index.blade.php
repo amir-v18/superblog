@@ -1,34 +1,34 @@
 @extends('layouts.admin')
 
-@section('title', 'Downloaded RSS items · '.$rssSource->name)
+@section('title', 'Hämtade poster · '.$rssSource->name)
 
 @section('content')
-    <a href="{{ route('admin.superblogs.rss-sources.index', $superblog) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Back to RSS sources</a>
+    <a href="{{ route('admin.superblogs.rss-sources.index', $superblog) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Tillbaka till flödena</a>
     <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-semibold tracking-tight">Downloaded items</h1>
+            <h1 class="text-3xl font-semibold tracking-tight">Hämtade poster</h1>
             <p class="mt-2 text-studio-muted">{{ $rssSource->name }} · {{ $superblog->name }}</p>
         </div>
         @can('update', $superblog)
             <div class="flex flex-wrap items-center gap-4">
                 <form method="POST" action="{{ route('admin.superblogs.rss-sources.fetch', [$superblog, $rssSource]) }}">
                     @csrf
-                    <button type="submit" class="rounded-lg bg-studio-brand px-4 py-2 text-sm font-medium text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Fetch now</button>
+                    <button type="submit" class="rounded-lg bg-studio-brand px-4 py-2 text-sm font-medium text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">↻ Hämta nu</button>
                 </form>
-                <a href="{{ route('admin.superblogs.rss-sources.items.clear', [$superblog, $rssSource]) }}" class="text-sm text-studio-bad underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Clear all items</a>
+                <a href="{{ route('admin.superblogs.rss-sources.items.clear', [$superblog, $rssSource]) }}" class="text-sm text-studio-bad underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Rensa alla poster</a>
             </div>
         @endcan
     </div>
 
-    <section class="mt-8 rounded-xl border border-studio-line bg-studio-panel p-6" aria-label="Downloaded RSS items">
+    <section class="mt-8 rounded-xl border border-studio-line bg-studio-panel p-6" aria-label="Hämtade RSS-poster">
         @forelse ($rssItems as $rssItem)
             <article class="border-b border-studio-line py-5 last:border-b-0">
                 <h2 class="text-lg font-semibold">{{ $rssItem->title }}</h2>
                 <p class="mt-1 text-sm text-studio-muted">
                     @if ($rssItem->published_at)
-                        Published {{ $rssItem->published_at->format('M j, Y H:i') }}
+                        Publicerad {{ $rssItem->published_at->locale('sv')->translatedFormat('j M Y H:i') }}
                     @else
-                        Publication date not provided
+                        Publiceringsdatum saknas
                     @endif
                 </p>
                 @if ($rssItem->url !== '')
@@ -44,21 +44,23 @@
                 @can('manageArticles', $superblog)
                     <div class="mt-4 flex flex-wrap items-center gap-4">
                         @if ($rssItem->article)
-                            <a href="{{ route('admin.superblogs.articles.edit', [$superblog, $rssItem->article]) }}" class="text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Edit draft article</a>
+                            <a href="{{ route('admin.superblogs.articles.edit', [$superblog, $rssItem->article]) }}" class="text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Redigera artikel</a>
+                            <x-admin.status-pill :live="$rssItem->article->status === 'published'" />
                         @else
+                            {{-- Fetching creates the article automatically; this only shows when it was deleted or the item is older than that. --}}
                             <form method="POST" action="{{ route('admin.superblogs.rss-sources.items.article.store', [$superblog, $rssSource, $rssItem]) }}">
                                 @csrf
-                                <button type="submit" class="rounded-lg bg-studio-brand px-3 py-2 text-sm font-medium text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Create article</button>
+                                <button type="submit" class="rounded-lg bg-studio-brand px-3 py-2 text-sm font-medium text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Skapa artikel</button>
                             </form>
                         @endif
                     </div>
                 @endcan
                 @can('update', $superblog)
-                    <a href="{{ route('admin.superblogs.rss-sources.items.delete', [$superblog, $rssSource, $rssItem]) }}" class="mt-4 inline-block text-sm text-studio-bad underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Delete item</a>
+                    <a href="{{ route('admin.superblogs.rss-sources.items.delete', [$superblog, $rssSource, $rssItem]) }}" class="mt-4 inline-block text-sm text-studio-bad underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Ta bort post</a>
                 @endcan
             </article>
         @empty
-            <p class="py-4 text-sm text-studio-muted">No items have been downloaded from this feed yet. Use Fetch now to check for items.</p>
+            <p class="py-4 text-sm text-studio-muted">Inga poster har hämtats från flödet ännu. Använd Hämta nu för att leta efter nya.</p>
         @endforelse
         <div class="mt-4">{{ $rssItems->links() }}</div>
     </section>

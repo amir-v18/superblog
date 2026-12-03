@@ -55,7 +55,7 @@ class ArticlePublicationTest extends TestCase
             ->assertOk()
             ->assertSee('Allt är uppdaterat. Det finns inga ändringar att publicera.')
             ->assertSee('Publicera artiklar')
-            ->assertDontSee('Avpublicera Superblog')
+            ->assertDontSee('Avpublicera magasinet')
             ->assertDontSee('action="'.route('admin.superblogs.unpublish', $superblog).'"', false);
 
         $this->post(route('admin.superblogs.unpublish', $superblog))->assertForbidden();
@@ -275,7 +275,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.unpublish', $superblog))
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
-            ->assertSessionHas('status', 'Superblocket är avpublicerat. Artiklar och publiceringsdatum är oförändrade.');
+            ->assertSessionHas('status', 'Magasinet är avpublicerat. Artiklar och publiceringsdatum är oförändrade.');
 
         $this->assertSame('draft', $superblog->fresh()->status);
         $this->assertSame('published', $article->fresh()->status);
@@ -284,7 +284,7 @@ class ArticlePublicationTest extends TestCase
 
         $this->get(route('admin.superblogs.published'))
             ->assertOk()
-            ->assertSee('Inga publicerade Superblogs ännu.');
+            ->assertSee('Inga publicerade magasin ännu.');
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertNotFound();
 
@@ -336,7 +336,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
-            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Magasinets status ändrades inte.');
 
         $this->assertSame('published', $selectedDraft->fresh()->status);
         $this->assertNotNull($selectedDraft->fresh()->published_at);
@@ -443,7 +443,7 @@ class ArticlePublicationTest extends TestCase
         $this->assertCount(1, $summary['to_withdraw']);
 
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Magasinets status ändrades inte.');
 
         $this->assertSame('published', $selectedDraft->fresh()->status);
         $this->assertSame('draft', $unselectedDraft->fresh()->status);
@@ -519,7 +519,7 @@ class ArticlePublicationTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 0 artiklar drogs tillbaka. Superblocket publicerades.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 0 artiklar drogs tillbaka. Magasinet publicerades.');
 
         $this->assertSame('published', $article->fresh()->status);
         $this->assertSame('published', $superblog->fresh()->status);

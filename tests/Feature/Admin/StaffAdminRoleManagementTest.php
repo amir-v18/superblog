@@ -22,7 +22,7 @@ class StaffAdminRoleManagementTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.staff.update', $editor), ['action' => 'promote_admin'])
             ->assertRedirect(route('admin.staff.index'))
-            ->assertSessionHas('status', "{$editor->name} is now an admin.");
+            ->assertSessionHas('status', "{$editor->name} är nu administratör.");
 
         $updatedEditor = $editor->fresh();
         $this->assertSame($editor->id, $updatedEditor->id);
@@ -45,7 +45,7 @@ class StaffAdminRoleManagementTest extends TestCase
             ->from(route('admin.staff.index'))
             ->post(route('admin.staff.update', $pending), ['action' => 'promote_admin'])
             ->assertRedirect(route('admin.staff.index'))
-            ->assertSessionHasErrors('staff', 'Only approved editors can be promoted to admin.');
+            ->assertSessionHasErrors('staff', 'Bara godkända redaktörer kan bli administratörer.');
 
         $this->assertFalse($pending->fresh()->is_super_admin);
         $this->assertSame('pending', $pending->fresh()->approval_status);
@@ -62,7 +62,7 @@ class StaffAdminRoleManagementTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.staff.update', $target), ['action' => 'demote_admin'])
             ->assertRedirect(route('admin.staff.index'))
-            ->assertSessionHas('status', "{$target->name} is now an editor.");
+            ->assertSessionHas('status', "{$target->name} är nu redaktör.");
 
         $updatedTarget = $target->fresh();
         $this->assertSame($target->id, $updatedTarget->id);
@@ -84,7 +84,7 @@ class StaffAdminRoleManagementTest extends TestCase
             ->from(route('admin.staff.index'))
             ->post(route('admin.staff.update', $admin), ['action' => 'demote_admin'])
             ->assertRedirect(route('admin.staff.index'))
-            ->assertSessionHasErrors('staff', 'You cannot demote your own admin account.');
+            ->assertSessionHasErrors('staff', 'Du kan inte ta bort din egen administratörsbehörighet.');
 
         $this->assertTrue($admin->fresh()->is_super_admin);
         $this->assertSame('approved', $admin->fresh()->approval_status);
@@ -135,11 +135,11 @@ class StaffAdminRoleManagementTest extends TestCase
             ->assertOk()
             ->assertSee('value="demote_admin"', false)
             ->assertSee('value="promote_admin"', false)
-            ->assertSee('onsubmit="return confirm(', false)
-            ->assertSee('Demote Other Admin to editor?', false)
-            ->assertSee('Promote Approved Editor to admin?', false)
-            ->assertDontSee('Promote Pending Editor to admin?', false)
-            ->assertDontSee('Demote Current Admin to editor?', false);
+            ->assertDontSee('onsubmit="return confirm(', false)
+            ->assertSee('Gör Other Admin till redaktör?', false)
+            ->assertSee('Gör Approved Editor till administratör?', false)
+            ->assertDontSee('Gör Pending Editor till administratör?', false)
+            ->assertDontSee('Gör Current Admin till redaktör?', false);
     }
 
     private function makeUser(string $email, bool $isAdmin, string $approvalStatus, ?string $googleSubject = null): User

@@ -50,7 +50,7 @@ class SaveSuperblogRequest extends FormRequest
             'description' => ['bail', 'nullable', 'string', function ($attribute, $value, $fail) {
                 // MySQL TEXT is limited by bytes, not the number of Unicode characters.
                 if (strlen($value) > 65535) {
-                    $fail('The description must not exceed 65,535 bytes.');
+                    $fail('Beskrivningen är för lång.');
                 }
             }],
             'template_id' => [
@@ -60,7 +60,7 @@ class SaveSuperblogRequest extends FormRequest
                 function ($attribute, $value, $fail) use ($superblog) {
                     if ($superblog instanceof Superblog) {
                         if ((int) $superblog->template_id !== (int) $value) {
-                            $fail('A Superblog template cannot be changed after creation.');
+                            $fail('Mallen kan inte bytas efter att magasinet har skapats.');
                         }
 
                         return;
@@ -69,10 +69,20 @@ class SaveSuperblogRequest extends FormRequest
                     $template = Template::find($value);
 
                     if (! $template || ! $template->is_active) {
-                        $fail('Select an active template.');
+                        $fail('Välj en aktiv mall.');
                     }
                 },
             ],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'slug.unique' => 'Ett magasin med samma namn eller slug finns redan.',
+            'slug.regex' => 'Använd små bokstäver, siffror och bindestreck i sluggen.',
+            'domain.regex' => 'Ange en giltig webbadress utan https://, till exempel exempel.se.',
+            'domain.unique' => 'Webbadressen används redan av ett annat magasin.',
         ];
     }
 }

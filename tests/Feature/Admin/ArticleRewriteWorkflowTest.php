@@ -232,12 +232,12 @@ class ArticleRewriteWorkflowTest extends TestCase
             ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertOk()
             ->assertSee('AI väntar')
-            ->assertSee('AI skriver om artikeln...')
+            ->assertSee('AI skriver om artikeln…')
             ->assertSee('AI redo för granskning')
             ->assertSee('AI-omskrivningen misslyckades')
             ->assertSee('Källtexten kunde inte skrivas om.')
             ->assertSee('Försök igen')
-            ->assertSee('role="progressbar"', false)
+            ->assertDontSee('role="progressbar"', false)
             ->assertSee('data-ai-status-active="true"', false);
     }
 

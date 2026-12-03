@@ -21,24 +21,24 @@ class GoogleAuthenticationController extends Controller
     public function redirect(): RedirectResponse
     {
         if (! $this->googleConfigured()) {
-            return to_route('login')->with('error', 'Google sign-in is not configured. Contact your administrator.');
+            return to_route('login')->with('error', 'Inloggning med Google är inte konfigurerad. Kontakta administratören.');
         }
 
         try {
             return Socialite::driver('google')->with(['prompt' => 'select_account'])->redirect();
         } catch (Throwable) {
-            return to_route('login')->with('error', 'Google sign-in is temporarily unavailable. Please try again.');
+            return to_route('login')->with('error', 'Inloggning med Google fungerar inte just nu. Försök igen om en stund.');
         }
     }
 
     public function callback(Request $request): RedirectResponse|View
     {
         if (! $this->googleConfigured()) {
-            return to_route('login')->with('error', 'Google sign-in is not configured. Contact your administrator.');
+            return to_route('login')->with('error', 'Inloggning med Google är inte konfigurerad. Kontakta administratören.');
         }
 
         if ($request->filled('error')) {
-            return to_route('login')->with('error', 'Google sign-in was cancelled or could not be completed. Please try again.');
+            return to_route('login')->with('error', 'Inloggningen med Google avbröts eller kunde inte slutföras. Försök igen.');
         }
 
         try {
@@ -46,7 +46,7 @@ class GoogleAuthenticationController extends Controller
             $googleUser = Socialite::driver('google')->user();
         } catch (Throwable) {
             // This also covers Socialite's OAuth state mismatch; do not bypass state validation.
-            return to_route('login')->with('error', 'Google sign-in could not be verified. Please try again.');
+            return to_route('login')->with('error', 'Inloggningen med Google kunde inte verifieras. Försök igen.');
         }
 
         $subject = $googleUser->getId();
@@ -54,7 +54,7 @@ class GoogleAuthenticationController extends Controller
         $raw = $googleUser->getRaw();
 
         if (! is_string($subject) || $subject === '' || strlen($subject) > 255) {
-            return to_route('login')->with('error', 'Google did not provide a valid account identity.');
+            return to_route('login')->with('error', 'Google skickade ingen giltig kontoidentitet. Försök igen eller välj ett annat konto.');
         }
 
         $user = User::where('google_subject', $subject)->first();
@@ -64,7 +64,7 @@ class GoogleAuthenticationController extends Controller
 
         if (($raw['email_verified'] ?? false) !== true || ! is_string($email)
             || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
-            return to_route('login')->with('error', 'Use a Google account with a verified email address.');
+            return to_route('login')->with('error', 'Använd ett Google-konto med en verifierad e-postadress.');
         }
 
         $identity = [
@@ -89,7 +89,7 @@ class GoogleAuthenticationController extends Controller
         if (! is_array($identity) || ! is_string($identity['subject'] ?? null)
             || ! is_string($identity['email'] ?? null)
             || (! is_string($identity['name'] ?? null) && ($identity['name'] ?? null) !== null)) {
-            return to_route('login')->with('error', 'Your Google sign-in session expired. Please try again.');
+            return to_route('login')->with('error', 'Inloggningen tog för lång tid och gick ut. Försök igen.');
         }
 
         $linked = User::where('google_subject', $identity['subject'])->first();

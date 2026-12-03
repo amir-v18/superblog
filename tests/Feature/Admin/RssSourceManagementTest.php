@@ -101,12 +101,12 @@ class RssSourceManagementTest extends TestCase
 
         $this->get(route('admin.superblogs.rss-sources.delete', [$superblog, $created]))
             ->assertOk()
-            ->assertSee('permanently deletes its stored RSS items')
-            ->assertSee('Any articles created from them will be kept.');
+            ->assertSee('sparade RSS-poster tas bort permanent')
+            ->assertSee('Artiklar som skapats från dem finns kvar.');
 
         $this->delete(route('admin.superblogs.rss-sources.destroy', [$superblog, $created]))
             ->assertRedirect(route('admin.superblogs.rss-sources.index', $superblog))
-            ->assertSessionHas('status', 'RSS source deleted. Its items were removed; any associated articles were kept.');
+            ->assertSessionHas('status', 'Flödet har tagits bort. Dess RSS-poster togs bort; artiklar som skapats från dem finns kvar.');
 
         $this->assertDatabaseMissing('rss_sources', ['id' => $created->getKey()]);
         $this->assertDatabaseMissing('rss_items', ['id' => $item->getKey()]);
@@ -140,13 +140,13 @@ class RssSourceManagementTest extends TestCase
             ->get(route('admin.superblogs.rss-sources.index', $superblog))
             ->assertOk()
             ->assertSee('Editor feed')
-            ->assertDontSee('Add RSS source')
-            ->assertDontSee('Fetch now');
+            ->assertDontSee('Lägg till flöde')
+            ->assertDontSee('Hämta nu');
 
         $this->get(route('admin.superblogs.rss-sources.items.index', [$superblog, $source]))
             ->assertOk()
             ->assertSee('Source article')
-            ->assertSee('Create article');
+            ->assertSee('Skapa artikel');
 
         $this->get(route('admin.superblogs.rss-sources.create', $superblog))->assertForbidden();
         $this->post(route('admin.superblogs.rss-sources.store', $superblog), [

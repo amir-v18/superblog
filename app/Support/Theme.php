@@ -22,6 +22,13 @@ class Theme
 
     public const DEFAULT = 'techenspraket';
 
+    /** Names staff see for each theme; the keys above stay ASCII because they end up in data-theme and saved settings. */
+    public const LABELS = [
+        'bondebladet' => 'Bondebladet',
+        'techenspraket' => 'Techenspråket',
+        'budbararen' => 'Budbäraren',
+    ];
+
     public const COLOR_KEYS = ['paper', 'white', 'ink', 'muted', 'primary', 'deep', 'line', 'pale'];
 
     public const FONT_KEYS = ['display', 'body'];
@@ -42,6 +49,12 @@ class Theme
         $name = is_array($theme) ? ($theme['name'] ?? null) : $theme;
 
         return in_array($name, self::NAMES, true) ? $name : null;
+    }
+
+    /** The display name for a theme, falling back to the capitalised key for a theme without a label. */
+    public static function label(string $name): string
+    {
+        return self::LABELS[$name] ?? ucfirst($name);
     }
 
     /**

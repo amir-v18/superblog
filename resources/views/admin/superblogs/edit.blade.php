@@ -11,7 +11,8 @@
         // Tabs are plain links with ?flik=..., so only the active tab is rendered and no JS is needed.
         // Each implemented step is a query-string tab with its own content branch below.
         $canManageSettings = $canManageSettings ?? false;
-        $publicationTab = $canManageSettings && $superblog->status === 'published' ? '6 Avpublicera' : ($canManageSettings ? '6 Publicera' : '3 Publicera');
+        // Always "Publicera": the tab reviews pending changes even when the magazine is live.
+        $publicationTab = $canManageSettings ? '6 Publicera' : '3 Publicera';
         $tabs = $canManageSettings
             ? ['innehall' => '4 Innehåll', 'skriv-artikel' => '5 Skriv artikel', 'publicera' => $publicationTab]
             : ['innehall' => '1 Innehåll', 'skriv-artikel' => '2 Skriv artikel', 'publicera' => $publicationTab];
@@ -19,7 +20,7 @@
             $tabs = ['grund' => '1 Grund', 'utseende' => '2 Utseende', 'floden' => '3 Flöden'] + $tabs;
         }
         $tab = in_array(request()->query('flik'), array_keys($tabs), true) ? request()->query('flik') : ($canManageSettings ? 'grund' : 'innehall');
-        $tabClasses = 'block whitespace-nowrap border-b-2 border-transparent px-2 py-[13px] text-center text-xs font-semibold text-studio-muted hover:text-studio-ink aria-[current=page]:border-studio-brand aria-[current=page]:text-studio-brand-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-brand';
+        $tabClasses = 'block whitespace-nowrap border-b-2 border-transparent px-2 py-[13px] text-center text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-[current=page]:border-studio-brand aria-[current=page]:text-studio-brand-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-brand';
         // The layout's "Nytt magasin" modal posts name, domain and template_id too, and old input is shared by
         // every form on the page. After a failed modal submit, its errors and values belong to the modal only.
         $fromCreateModal = old('_form') === 'create-superblog';
@@ -38,12 +39,13 @@
     </header>
 
     <div class="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[390px_minmax(0,1fr)]">
-        <section aria-label="Superblog steps" class="flex flex-col border-studio-line bg-studio-side lg:min-h-0 lg:border-r">
+        <section aria-label="Magasinets inställningar" class="flex flex-col border-studio-line bg-studio-side lg:min-h-0 lg:border-r">
             <nav aria-label="Byggarens steg" class="border-b border-studio-line">
                 <ul class="grid grid-cols-3">
                     @foreach ($tabs as $key => $label)
                         <li>
-                            <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => $key]) }}" @if ($tab === $key) aria-current="page" @endif class="{{ $tabClasses }}">{{ $label }}</a>
+                            {{-- "Skriv artikel" goes straight to the editor; ?flik=skriv-artikel still shows its short fallback panel. --}}
+                            <a href="{{ $key === 'skriv-artikel' ? route('admin.superblogs.articles.create', $superblog) : route('admin.superblogs.edit', [$superblog, 'flik' => $key]) }}" @if ($tab === $key) aria-current="page" @endif class="{{ $tabClasses }}">{{ $label }}</a>
                         </li>
                     @endforeach
                 </ul>
@@ -77,20 +79,21 @@
                         </div>
 
                         <x-admin.domain-input id="domain" :value="$old('domain', $superblog->domain)">
-                            Webbadress (valfri)
+                            Webbadress <small class="font-normal text-studio-muted">(krävs för publicering)</small>
                         </x-admin.domain-input>
 
                         <div>
                             <x-admin.button>Spara</x-admin.button>
                         </div>
                     </form>
-                    <section aria-labelledby="delete-superblog-heading" class="rounded-lg border border-studio-bad/35 bg-studio-panel p-4">
-                        <h3 id="delete-superblog-heading" class="font-semibold text-studio-bad">Ta bort Superblog</h3>
-                        <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="mt-3 inline-flex rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort Superblog permanent</a>
+                    {{-- One line and one button; the confirmation page names the magazine and asks again. --}}
+                    <section aria-label="Ta bort magasinet" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-studio-bad/35 bg-studio-panel p-4">
+                        <p class="min-w-0 flex-1 basis-48 text-sm text-studio-muted">Tar bort magasinet med alla artiklar och flöden. Det går inte att ångra.</p>
+                        <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="inline-flex shrink-0 rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort magasinet</a>
                     </section>
                 @elseif ($tab === 'floden')
                     @php
-                        // The dashboard card shows the same value. Swedish only here, since the app locale is English.
+                        // The dashboard card shows the same value.
                         $lastFetchedAt = $rssSources->max('last_fetched_at');
                         $lastFetched = $lastFetchedAt ? ucfirst($lastFetchedAt->locale('sv')->diffForHumans()) : 'Aldrig';
                     @endphp
@@ -150,7 +153,7 @@
                                             @if ($rssSource->is_active)
                                                 <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
                                                     <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-                                                    <span class="text-xs text-studio-muted">artiklar</span>
+                                                    <span class="text-[13px] text-studio-muted">artiklar</span>
                                                     <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
                                                 </div>
                                             @endif
@@ -169,6 +172,8 @@
                     <section aria-labelledby="articles-heading" data-ai-status-poll-url="{{ route('admin.superblogs.articles.ai-status', $superblog) }}" data-ai-status-active="{{ $hasActiveAiRewrites ? 'true' : 'false' }}">
                         <h2 id="articles-heading" class="text-lg font-semibold">Innehåll</h2>
                         <p data-ai-status-poll-error hidden role="alert" class="mt-3 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">AI-statusen kunde inte uppdateras. Vi försöker igen automatiskt.</p>
+                        {{-- The one live region for AI status changes; app.js writes a short summary per poll. --}}
+                        <p data-ai-status-announcer role="status" aria-live="polite" class="sr-only"></p>
                         <div hidden data-article-delete-notice role="status" aria-live="polite" class="fixed top-4 right-4 left-4 z-50 mx-auto max-w-md rounded-lg border border-studio-ok/30 bg-studio-live p-3 text-sm text-studio-ok shadow-xl"></div>
 
                         @foreach ([
@@ -177,6 +182,21 @@
                         ] as $group)
                             @include('admin.superblogs._article-section', ['group' => $group, 'superblog' => $superblog])
                         @endforeach
+
+                        @if ($manualArticles->total() > 0 || $rssArticles->total() > 0)
+                            {{-- One form for both lists. Saving never publishes; it opens Publicera. JS adds checks made on
+                                 other pages before submitting and keeps the unsaved count up to date.
+                                 lg:-bottom-5 cancels the scrolling panel's p-5: sticky respects that padding, so bottom-0 left a
+                                 20 px strip under the bar where articles showed through. Below lg the page itself scrolls. --}}
+                            <form id="article-selection-form" method="POST" data-article-selection-form
+                                  action="{{ route('admin.superblogs.articles.selection.update', [$superblog, 'flik' => 'innehall', 'manual_page' => request()->query('manual_page', 1), 'rss_page' => request()->query('rss_page', 1)]) }}"
+                                  class="sticky bottom-0 z-20 -mx-5 -mb-5 mt-6 flex lg:-bottom-5 flex-wrap items-center justify-end gap-3 border-t border-studio-line bg-studio-side px-5 py-3">
+                                @csrf
+                                @method('PUT')
+                                <p data-selection-unsaved role="status" aria-live="polite" class="mr-auto text-sm text-studio-muted"></p>
+                                <x-admin.button>Spara urval</x-admin.button>
+                            </form>
+                        @endif
                     </section>
                 @elseif ($tab === 'skriv-artikel')
                     <section aria-labelledby="write-article-heading">
@@ -191,7 +211,7 @@
                                 @php
                                     $grundFieldNames = ['name' => 'Namn', 'slug' => 'Slug', 'template_id' => 'Mall', 'domain' => 'Domän'];
                                 @endphp
-                                <aside role="status" class="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                                <aside role="status" class="mt-5 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-sm text-studio-warn-ink">
                                     <p class="font-semibold">Komplettera Grund innan du publicerar</p>
                                     <ul class="mt-2 list-inside list-disc">
                                         @foreach ($publicationErrors as $field => $messages)
@@ -207,7 +227,7 @@
                             @else
                                 <div class="mt-5 space-y-3" aria-label="Väntande publiceringsändringar">
                                     @if ($publicationSummary['publish_superblog'])
-                                        <p class="rounded-lg border border-studio-line bg-studio-panel p-3 text-sm"><strong>Superbloggen:</strong> publiceras och blir synlig på webben.</p>
+                                        <p class="rounded-lg border border-studio-line bg-studio-panel p-3 text-sm"><strong>Magasinet:</strong> publiceras och blir synlig på webben.</p>
                                     @endif
                                     @foreach ([['key' => 'to_publish', 'title' => 'Nya artiklar att publicera'], ['key' => 'to_update', 'title' => 'Publicerade artiklar med ändringar'], ['key' => 'to_withdraw', 'title' => 'Publicerade artiklar att dra tillbaka']] as $pendingGroup)
                                         @if ($publicationSummary[$pendingGroup['key']]->isNotEmpty())
@@ -222,7 +242,7 @@
                                         @endif
                                     @endforeach
                                     @if ($publicationSummary['blocked']->isNotEmpty())
-                                        <aside role="alert" class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                                        <aside role="alert" class="rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">
                                             <p class="font-semibold">Väntar på AI-omskrivning</p>
                                             <p class="mt-1">Valda artiklar måste vara färdigbearbetade innan de kan publiceras.</p>
                                             <ul class="mt-2 list-inside list-disc">
@@ -240,11 +260,24 @@
 
                         @if ($canManageSettings && $superblog->status === 'published')
                             <section aria-labelledby="unpublish-heading" class="mt-8 border-t border-studio-line pt-5">
-                                <h3 id="unpublish-heading" class="text-sm font-semibold">Ta hela Superbloggen offline</h3>
+                                <h3 id="unpublish-heading" class="text-sm font-semibold">Ta hela magasinet offline</h3>
+                                {{-- With JS the button opens the confirmation dialog; without JS it submits directly, as before. --}}
                                 <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-4">
                                     @csrf
-                                    <button type="submit" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 studio-focus-ring studio-light:border-studio-bad">Avpublicera Superblog</button>
+                                    <button type="submit" data-open-dialog="unpublish-superblog" class="rounded-lg border border-studio-bad/50 px-4 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/12 studio-focus-ring">Avpublicera magasinet</button>
                                 </form>
+
+                                <dialog id="unpublish-superblog" aria-labelledby="unpublish-dialog-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-studio-bad/40 bg-studio-panel p-0 text-studio-ink shadow-xl backdrop:bg-black/60">
+                                    <div class="p-5">
+                                        <h4 id="unpublish-dialog-heading" class="text-lg font-semibold">Ta {{ $superblog->name }} offline?</h4>
+                                        <p class="mt-2 break-words text-sm text-studio-muted">{{ $superblog->domain ?: 'Magasinet' }} slutar visas för besökare direkt. Artiklarna behåller sin status och du kan publicera magasinet igen.</p>
+                                        <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-5 flex flex-wrap items-center justify-end gap-3">
+                                            @csrf
+                                            <button type="button" data-close-dialog class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>
+                                            <button type="submit" class="rounded-lg bg-studio-bad px-3.5 py-2 text-sm font-semibold text-studio-on-bad hover:bg-studio-bad/85 studio-focus-ring">Ta offline</button>
+                                        </form>
+                                    </div>
+                                </dialog>
                             </section>
                         @endif
                     </section>
@@ -276,7 +309,7 @@
                                     <label class="flex cursor-pointer flex-col gap-3 rounded-lg border border-studio-line p-4 has-checked:border-studio-brand has-checked:ring-3 has-checked:ring-studio-brand/20">
                                         <span class="flex items-center gap-3">
                                             <input type="radio" name="theme" value="{{ $name }}" required @checked($selectedTheme === $name)>
-                                            <span class="text-sm font-medium">{{ ucfirst($name) }}</span>
+                                            <span class="text-sm font-medium">{{ Theme::label($name) }}</span>
                                         </span>
                                         {{-- data-theme scopes the theme's CSS variables to this preview; no values are written into a style attribute. --}}
                                         <span data-theme="{{ $name }}" aria-hidden="true" class="block rounded-md bg-paper p-3 text-ink">
@@ -303,14 +336,12 @@
 
         {{-- Stacks below the builder on small screens and shares the remaining grid width on desktop. --}}
         <section aria-label="Förhandsvisning" class="flex h-[70vh] min-w-0 flex-col bg-studio-preview-bg lg:h-auto lg:min-h-0">
-            <div class="flex flex-wrap items-center gap-3 border-b border-studio-line bg-studio-side px-4 py-2.25 text-xs text-studio-muted">
-                <span aria-hidden="true" class="tracking-[2px] text-studio-preview-dots">●●●</span>
+            <div class="flex flex-wrap items-center gap-3 border-b border-studio-line bg-studio-side px-4 py-2.25 text-[13px] text-studio-muted">
                 <code class="min-w-0 flex-1 truncate rounded-md bg-studio-bg px-2.5 py-1 text-studio-ink">{{ $superblog->domain ? 'https://'.$superblog->domain : 'Ingen webbadress än' }}</code>
-                <span data-preview-label>Dator</span>
                 {{-- Hidden until app.js runs, so the controls only appear when switching the preview works. --}}
                 <div role="group" aria-label="Förhandsvisning" hidden data-preview-devices class="inline-flex shrink-0 rounded-lg bg-studio-panel p-0.75 studio-light:bg-studio-bg">
-                    <button type="button" data-preview-device="desktop" aria-pressed="true" class="rounded-md px-3.5 py-1.5 text-xs font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Dator</button>
-                    <button type="button" data-preview-device="mobile" aria-pressed="false" class="rounded-md px-3.5 py-1.5 text-xs font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Mobil</button>
+                    <button type="button" data-preview-device="desktop" aria-pressed="true" class="rounded-md px-3.5 py-1.5 text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Dator</button>
+                    <button type="button" data-preview-device="mobile" aria-pressed="false" class="rounded-md px-3.5 py-1.5 text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Mobil</button>
                 </div>
             </div>
             <div data-preview-pane class="flex flex-1 flex-col overflow-auto p-5">

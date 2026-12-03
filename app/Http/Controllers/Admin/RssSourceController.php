@@ -50,7 +50,7 @@ class RssSourceController extends Controller
         });
 
         return $this->redirectAfterAction($request, $superblog)
-            ->with('status', 'RSS source created.');
+            ->with('status', 'Flödet har lagts till.');
     }
 
     public function edit(Superblog $superblog, RssSource $rssSource): View
@@ -73,7 +73,7 @@ class RssSourceController extends Controller
         });
 
         return $this->redirectAfterAction($request, $superblog)
-            ->with('status', 'RSS source updated.');
+            ->with('status', 'Flödet har sparats.');
     }
 
     public function confirmDeletion(Superblog $superblog, RssSource $rssSource): View
@@ -90,7 +90,7 @@ class RssSourceController extends Controller
         $this->sourceForSuperblog($superblog, $rssSource)->delete();
 
         return $this->redirectAfterAction($request, $superblog)
-            ->with('status', 'RSS source deleted. Its items were removed; any associated articles were kept.');
+            ->with('status', 'Flödet har tagits bort. Dess RSS-poster togs bort; artiklar som skapats från dem finns kvar.');
     }
 
     public function fetch(Request $request, Superblog $superblog, RssSource $rssSource, RssFeedFetcher $fetcher, ArticleRewriteDispatcher $rewriteDispatcher): RedirectResponse
@@ -108,8 +108,13 @@ class RssSourceController extends Controller
                 ->with('error', $exception->getMessage());
         }
 
+        // The layout renders status_link_* as a link after the status text, so the next step is one click away.
         return $this->redirectAfterAction($request, $superblog)
-            ->with('status', "Fetch completed. {$imported} new ".str('item')->plural($imported).' imported.');
+            ->with('status', $imported === 1
+                ? 'Hämtningen är klar. 1 ny artikel lades till i Innehåll.'
+                : "Hämtningen är klar. {$imported} nya artiklar lades till i Innehåll.")
+            ->with('status_link_url', route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
+            ->with('status_link_label', 'Visa i Innehåll');
     }
 
     public function items(Superblog $superblog, RssSource $rssSource): View
@@ -140,7 +145,7 @@ class RssSourceController extends Controller
         $this->itemForSource($rssSource, $rssItem)->delete();
 
         return to_route('admin.superblogs.rss-sources.items.index', [$superblog, $rssSource])
-            ->with('status', 'RSS item deleted. Any article created from it was kept.');
+            ->with('status', 'RSS-posten har tagits bort. En artikel som skapats från den finns kvar.');
     }
 
     public function confirmClearItems(Superblog $superblog, RssSource $rssSource): View
@@ -158,7 +163,9 @@ class RssSourceController extends Controller
         $deleted = $rssSource->rssItems()->delete();
 
         return to_route('admin.superblogs.rss-sources.items.index', [$superblog, $rssSource])
-            ->with('status', "Deleted {$deleted} RSS ".str('item')->plural($deleted).'. Any associated articles were kept.');
+            ->with('status', $deleted === 1
+                ? '1 RSS-post togs bort. Artiklar som skapats från den finns kvar.'
+                : "{$deleted} RSS-poster togs bort. Artiklar som skapats från dem finns kvar.");
     }
 
     // Compares against a fixed value, so a request can never choose its own redirect target.
@@ -191,7 +198,7 @@ class RssSourceController extends Controller
 
         // The schema stores URLs as TEXT, so serialize writes per Superblog instead of indexing that column.
         if ($query->exists()) {
-            throw ValidationException::withMessages(['url' => 'This feed URL is already added to this Superblog.']);
+            throw ValidationException::withMessages(['url' => 'Flödet finns redan i magasinet.']);
         }
     }
 }

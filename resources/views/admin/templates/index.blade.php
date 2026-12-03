@@ -1,13 +1,13 @@
 @extends('layouts.admin')
 
-@section('title', 'Templates')
+@section('title', 'Mallar')
 
 @section('content')
-    <a href="{{ route('admin.dashboard') }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Back to dashboard</a>
+    <a href="{{ route('admin.dashboard') }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till alla magasin</a>
     <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-semibold tracking-tight">Templates</h1>
-            <p class="mt-2 text-studio-muted">Manage the layouts available to Superblogs.</p>
+            <h1 class="text-3xl font-semibold tracking-tight">Mallar</h1>
+            <p class="mt-2 text-studio-muted">Layouterna som nya magasin kan byggas på.</p>
         </div>
     </div>
 
@@ -20,20 +20,20 @@
     @endif
 
     <section class="mt-8 rounded-xl border border-studio-line bg-studio-panel p-6" aria-labelledby="templates-heading">
-        <h2 id="templates-heading" class="text-lg font-semibold">Template catalog</h2>
+        <h2 id="templates-heading" class="text-lg font-semibold">Alla mallar</h2>
         <ul class="mt-4 divide-y divide-studio-line">
             @forelse ($templates as $template)
                 <li class="flex flex-wrap items-center justify-between gap-4 py-4">
                     <div>
                         <h3 class="font-medium">{{ $template->name }}</h3>
-                        <p class="mt-1 text-sm text-studio-muted">{{ $template->is_active ? 'Active' : 'Inactive' }} · Used by {{ $template->superblogs_count }} Superblogs</p>
+                        <p class="mt-1 text-sm text-studio-muted">{{ $template->is_active ? 'Aktiv' : 'Inaktiv' }} · Används av {{ $template->superblogs_count }} magasin</p>
                     </div>
                     <div class="flex gap-4 text-sm font-medium">
-                        <a href="{{ route('admin.templates.edit', $template) }}" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Edit</a>
+                        <a href="{{ route('admin.templates.edit', $template) }}" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand" aria-label="Redigera {{ $template->name }}">Redigera</a>
                     </div>
                 </li>
             @empty
-                <li class="py-4 text-sm text-studio-muted">No templates exist yet.</li>
+                <li class="py-4 text-sm text-studio-muted">Det finns inga mallar än.</li>
             @endforelse
         </ul>
         <div class="mt-4">{{ $templates->links() }}</div>
