@@ -10,7 +10,8 @@
         @endif
     </div>
     @if ($article && $superblog)
-        <h3 class="my-1.75 line-clamp-2 min-h-11 font-display text-sm leading-[1.35] font-semibold">
+        {{-- Exactly two lines tall (2 × 1.35em): a taller minimum height let the top of a clamped third line show under the "…". --}}
+        <h3 class="my-1.75 line-clamp-2 min-h-[2.7em] font-display text-sm leading-[1.35] font-semibold">
             <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview) }}" class="hover:underline">{{ $article->title }}</a>
         </h3>
         <x-article-date-lines :article="$article" class="text-[11px] text-ink/60" />

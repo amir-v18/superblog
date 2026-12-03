@@ -44,8 +44,8 @@ class RssArticleWorkflowTest extends TestCase
         $this->assertSame('draft', $article->status);
         $this->assertFalse($article->is_selected_for_publication);
         $this->assertSame('queued', $article->ai_status);
-        $this->assertSame('<p>Original feed content</p>', $article->content);
-        $this->assertSame('Original feed content', $item->fresh()->content);
+        $this->assertSame('<p>Original feed content that is long enough to be published as an introduction</p>', $article->content);
+        $this->assertSame('Original feed content that is long enough to be published as an introduction', $item->fresh()->content);
         $this->assertSame('A source summary', $item->fresh()->summary);
 
         $this->post(route('admin.superblogs.rss-sources.items.article.store', [$superblog, $source, $item]))
@@ -62,15 +62,15 @@ class RssArticleWorkflowTest extends TestCase
         $item = $source->rssItems()->create([
             'title' => 'A summary only story',
             'url' => 'https://news.example/summary-only',
-            'summary' => 'Only the feed summary.',
+            'summary' => 'Only the feed summary, which is long enough to become the introduction.',
         ]);
 
         $article = $this->createDraft($staff, $superblog, $source, $item);
 
         // The summary becomes the article body, while the RSS item keeps its own copy unchanged.
-        $this->assertSame('<p>Only the feed summary.</p>', $article->content);
+        $this->assertSame('<p>Only the feed summary, which is long enough to become the introduction.</p>', $article->content);
         $this->assertNull($item->fresh()->content);
-        $this->assertSame('Only the feed summary.', $item->fresh()->summary);
+        $this->assertSame('Only the feed summary, which is long enough to become the introduction.', $item->fresh()->summary);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
             ->assertSessionHas('status', 'Artikeln har publicerats.');
@@ -80,8 +80,8 @@ class RssArticleWorkflowTest extends TestCase
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
             ->assertSee('A summary only story')
-            ->assertSee('Only the feed summary.')
-            ->assertSee('<meta name="description" content="Only the feed summary.">', false);
+            ->assertSee('Only the feed summary, which is long enough to become the introduction.')
+            ->assertSee('<meta name="description" content="Only the feed summary, which is long enough to become the introduction.">', false);
     }
 
     public function test_item_page_offers_create_then_edit_for_its_article(): void
@@ -263,7 +263,7 @@ class RssArticleWorkflowTest extends TestCase
             ->get(route('admin.superblogs.articles.edit', [$superblog, $article]))
             ->assertOk()
             ->assertSee('Ursprungligt RSS-innehåll (skrivskyddat)')
-            ->assertSee('Original feed content');
+            ->assertSee('Original feed content that is long enough to be published as an introduction');
 
         $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'Edited title',
@@ -284,7 +284,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->assertSame($item->getKey(), $article->rss_item_id);
         $this->assertNull($article->published_at);
         $this->assertNull($article->content_modified_at);
-        $this->assertSame('Original feed content', $item->fresh()->content);
+        $this->assertSame('Original feed content that is long enough to be published as an introduction', $item->fresh()->content);
     }
 
     public function test_assigned_staff_can_publish_a_draft_directly_and_sets_published_at(): void
@@ -306,7 +306,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertOk()
             ->assertSee('name="selected_article_ids[]" value="'.$article->getKey().'" checked', false);
-        $this->assertSame('Original feed content', $item->fresh()->content);
+        $this->assertSame('Original feed content that is long enough to be published as an introduction', $item->fresh()->content);
     }
 
     public function test_individual_republication_preserves_the_first_publication_date(): void
@@ -338,7 +338,7 @@ class RssArticleWorkflowTest extends TestCase
         $article = $superblog->articles()->create([
             'title' => 'Admin draft',
             'slug' => 'admin-draft',
-            'content' => 'Article body',
+            'content' => 'Article body that is long enough to be published as an introduction.',
             'source_type' => 'manual',
         ]);
 
@@ -367,7 +367,7 @@ class RssArticleWorkflowTest extends TestCase
         $article = $superblog->articles()->create([
             'title' => 'Private draft',
             'slug' => 'private-draft',
-            'content' => 'Article body',
+            'content' => 'Article body that is long enough to be published as an introduction.',
             'source_type' => 'manual',
         ]);
 
@@ -403,7 +403,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'Updated published title',
             'slug' => 'updated-published-title',
-            'content' => 'Updated published body',
+            'content' => 'Updated published body that is long enough to pass the publication check',
             'status' => 'draft',
             'published_at' => null,
         ])->assertRedirect(route('admin.superblogs.articles.edit', [$superblog, $article]))
@@ -411,7 +411,7 @@ class RssArticleWorkflowTest extends TestCase
 
         $article->refresh();
         $this->assertSame('Updated published title', $article->title);
-        $this->assertSame('Updated published body', $this->articleIntroduction($article));
+        $this->assertSame('Updated published body that is long enough to pass the publication check', $this->articleIntroduction($article));
         $this->assertSame('published', $article->status);
         $this->assertTrue($publishedAt->equalTo($article->published_at));
         $this->assertNull($article->content_modified_at, 'Working edits must not change the public modified date before publication.');
@@ -434,7 +434,7 @@ class RssArticleWorkflowTest extends TestCase
         $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'Updated published title',
             'slug' => 'slug-only-change',
-            'document' => $this->document('Updated published body'),
+            'document' => $this->document('Updated published body that is long enough to pass the publication check'),
         ])->assertRedirect();
 
         $this->assertTrue($contentEditAt->equalTo($article->fresh()->content_modified_at));
@@ -511,7 +511,7 @@ class RssArticleWorkflowTest extends TestCase
         $item = $source->rssItems()->create([
             'title' => 'A source story',
             'url' => 'https://news.example/story',
-            'content' => 'Original feed content',
+            'content' => 'Original feed content that is long enough to be published as an introduction',
             'summary' => 'A source summary',
         ]);
 

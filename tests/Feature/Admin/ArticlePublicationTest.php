@@ -86,7 +86,7 @@ class ArticlePublicationTest extends TestCase
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
         $article = $this->makeArticle($superblog, 'Invalid structure', selected: true);
-        $article->update(['content' => '<p>Introduction.</p><h3>Orphan subsection</h3>']);
+        $article->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>']);
 
         $this->actingAs($staff)
             ->from(route('admin.superblogs.articles.edit', [$superblog, $article]))
@@ -116,7 +116,7 @@ class ArticlePublicationTest extends TestCase
         [$admin, $superblog] = $this->makeAdminSuperblog();
         $valid = $this->makeArticle($superblog, 'Valid selected', selected: true);
         $invalid = $this->makeArticle($superblog, 'Invalid selected', selected: true);
-        $invalid->update(['content' => '<p>Introduction.</p><h3>Orphan subsection</h3>']);
+        $invalid->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>']);
         $withdrawn = $this->makeArticle($superblog, 'Valid withdrawal', status: 'published', publishedAt: now()->subDay());
 
         $this->actingAs($admin)
@@ -141,6 +141,37 @@ class ArticlePublicationTest extends TestCase
             ->assertSee('role="alert"', false);
     }
 
+    public function test_publication_requires_an_introduction_of_at_least_fifty_characters(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $shortIntroduction = '<p>'.str_repeat('x', 49).'</p><h2>Main section</h2><p>Body text.</p>';
+        $short = $this->makeArticle($superblog, 'Short introduction', selected: true);
+        $short->update(['content' => $shortIntroduction]);
+        $valid = $this->makeArticle($superblog, 'Long introduction', selected: true);
+        $live = $this->makeArticle($superblog, 'Live article', status: 'published', selected: true, publishedAt: now()->subDay());
+        $liveSnapshot = $live->published_snapshot;
+        $live->update(['content' => $shortIntroduction]);
+
+        $this->actingAs($staff)
+            ->from(route('admin.superblogs.articles.edit', [$superblog, $short]))
+            ->post(route('admin.superblogs.articles.publish', [$superblog, $short]))
+            ->assertSessionHasErrors('introduction');
+        $this->assertSame('draft', $short->fresh()->status);
+        $this->assertNull($short->fresh()->published_at);
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel publicerades')
+                && str_contains($message, 'Short introduction')
+                && str_contains($message, 'Live article')
+                && str_contains($message, 'Inledningen måste vara minst 50 tecken'));
+
+        $this->assertSame('published', $valid->fresh()->status);
+        $this->assertSame('draft', $short->fresh()->status);
+        $this->assertNull($short->fresh()->published_snapshot);
+        $this->assertSame('published', $live->fresh()->status);
+        $this->assertEquals($liveSnapshot, $live->fresh()->published_snapshot);
+    }
+
     public function test_structured_document_can_be_published_and_rendered_publicly(): void
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
@@ -150,7 +181,7 @@ class ArticlePublicationTest extends TestCase
             'blocks' => [[
                 'id' => '1a912ca0-1111-4111-8111-111111111111',
                 'type' => 'introduction',
-                'runs' => [['text' => 'A structured introduction.']],
+                'runs' => [['text' => 'A structured introduction. It is long enough to be published publicly.']],
             ]],
         ]);
         $article->save();
@@ -182,7 +213,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'New working title',
             'slug' => 'new-working-title',
-            'content' => '<p>New working body.</p>',
+            'content' => '<p>New working body. It is long enough to be published as an introduction.</p>',
         ])->assertRedirect();
 
         $article->refresh();
@@ -570,7 +601,7 @@ class ArticlePublicationTest extends TestCase
         $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => str($title)->slug(),
-            'content' => 'Article content',
+            'content' => 'Article content that is long enough to be published as an introduction.',
             'source_type' => 'manual',
             'status' => $status,
             'is_selected_for_publication' => $selected,
