@@ -9,10 +9,10 @@ class WarningPolicy
 {
     public function view(User $user, Warning $warning): bool
     {
-        // Service-wide warnings have no magazine and are for admins only.
+        // Service-wide warnings have no magazine and are visible to all staff.
         return $warning->superblog
             ? $user->canAccessSuperblog($warning->superblog)
-            : $user->canAccessAdmin() && $user->is_super_admin === true;
+            : $user->canAccessAdmin();
     }
 
     /** "Meddela admin": staff who can see the warning flag it for admins. */

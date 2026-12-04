@@ -124,7 +124,7 @@ class WarningsTest extends TestCase
             ->assertSee('bg-studio-bad">2<span class="sr-only"> öppna varningar, 1 fel</span>', false);
     }
 
-    public function test_a_blocked_ai_service_raises_one_red_warning_for_admins_instead_of_one_per_article(): void
+    public function test_a_blocked_ai_service_raises_one_red_warning_for_all_staff_instead_of_one_per_article(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
@@ -152,8 +152,13 @@ class WarningsTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.warnings.index'))
             ->assertSee('AI-tjänsten är blockerad')->assertSee('Alla magasin')->assertSee('kvoten eller anropsgränsen är nådd');
-        $this->actingAs($editor)->get(route('admin.warnings.index'))->assertSee('Inga öppna varningar just nu.');
-        $this->post(route('admin.warnings.report', $warning))->assertForbidden();
+        // Editors see it too, but can only notify an admin.
+        $this->actingAs($editor)->get(route('admin.warnings.index'))
+            ->assertSee('AI-tjänsten är blockerad')->assertSee('Meddela admin')->assertDontSee('Åtgärdad');
+        $this->post(route('admin.warnings.resolve', $warning))->assertForbidden();
+        $this->post(route('admin.warnings.report', $warning))->assertRedirect(route('admin.warnings.index'));
+        $this->assertSame($editor->getKey(), $warning->fresh()->reported_by);
+        $this->actingAs($this->makeUser())->get(route('admin.warnings.index'))->assertForbidden();
 
         // The next rewrite that gets through clears the service warning.
         $third = $this->rssArticle($superblog);

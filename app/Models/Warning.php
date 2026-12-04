@@ -17,7 +17,7 @@ class Warning extends Model
 
     public const TYPE_AI_REWRITE_FAILED = 'ai_rewrite_failed';
 
-    /** Service-wide (no magazine): the AI provider refuses every request. Admins only. */
+    /** Service-wide (no magazine): the AI provider refuses every request. Shown to all staff. */
     public const TYPE_AI_SERVICE_UNAVAILABLE = 'ai_service_unavailable';
 
     public const SEVERITY_ERROR = 'error';
@@ -61,14 +61,20 @@ class Warning extends Model
         return $query->whereNull('resolved_at');
     }
 
-    /** Admins see every warning, service-wide ones included; editors only those of their assigned magazines. */
+    /** Admins see every warning; editors see their assigned magazines' warnings and the service-wide ones. */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->canAccessAdmin() && $user->is_super_admin) {
+        if (! $user->canAccessAdmin()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->is_super_admin) {
             return $query;
         }
 
-        return $query->whereHas('superblog', fn (Builder $superblogs) => $superblogs->accessibleTo($user));
+        return $query->where(fn (Builder $visible) => $visible
+            ->whereNull('superblog_id')
+            ->orWhereHas('superblog', fn (Builder $superblogs) => $superblogs->accessibleTo($user)));
     }
 
     public function isError(): bool
