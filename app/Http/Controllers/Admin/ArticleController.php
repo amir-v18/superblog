@@ -16,6 +16,7 @@ use App\Services\ArticleRewriteDispatcher;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleContentStructure;
+use App\Support\ArticleDuplicator;
 use App\Support\ArticleHtmlSanitizer;
 use App\Support\ArticleImageProcessor;
 use App\Support\ArticlePublicationPlan;
@@ -689,6 +690,18 @@ class ArticleController extends Controller
         }
     }
 
+    /** Copy the saved version into a new manual draft and open it in the editor. */
+    public function duplicate(Superblog $superblog, Article $article, ArticleDuplicator $duplicator): RedirectResponse
+    {
+        Gate::authorize('manageArticles', $superblog);
+        $article = $this->articleForSuperblog($superblog, $article);
+
+        $copy = $duplicator->duplicate($article);
+
+        return to_route('admin.superblogs.articles.edit', [$superblog, $copy])
+            ->with('status', 'Kopian har skapats som ett utkast. Ändra den och spara.');
+    }
+
     private function ensureArticleCanBePublished(
         Article $article,
         ArticleHtmlSanitizer $htmlSanitizer,
@@ -703,6 +716,7 @@ class ArticleController extends Controller
             $document = $documents->readFrom($article);
             $this->validateImageReferences($article, $document ?? [], $documents);
             $this->ensureIntroductionIsLongEnough(app(ArticleContentHtmlRenderer::class)->introductionText($document ?? []));
+            $this->ensureCustomerLinksArePresent($article, $this->documentHrefs($document ?? []));
 
             return;
         }
@@ -711,6 +725,60 @@ class ArticleController extends Controller
         $this->ensureSanitizedContentHasText($safeContent, $htmlSanitizer);
         $this->ensureValidContentStructure($article, $safeContent, $contentStructure);
         $this->ensureIntroductionIsLongEnough($htmlSanitizer->firstParagraphText($safeContent));
+        preg_match_all('/<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1/i', $safeContent, $matches);
+        $this->ensureCustomerLinksArePresent($article, array_map(fn (string $href): string => html_entity_decode($href, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $matches[2]));
+    }
+
+    /**
+     * Manual articles are customer content: they need a brand link (Källor) and a product/service link placed in
+     * the text before they are published (decided 4 December 2026). Checked on every publication path.
+     *
+     * @param  list<string>  $bodyHrefs
+     */
+    private function ensureCustomerLinksArePresent(Article $article, array $bodyHrefs): void
+    {
+        if ($article->source_type !== 'manual') {
+            return;
+        }
+
+        $links = $article->articleLinks()->get();
+        $filled = fn ($link): bool => $link && trim((string) $link->url) !== '' && trim((string) $link->anchor_text) !== '';
+        $errors = [];
+
+        $product = $links->first(fn ($link): bool => in_array($link->type, ['product', 'service'], true));
+        if (! $filled($product) || ! in_array(trim((string) $product->url), array_map('trim', $bodyHrefs), true)) {
+            $errors['links.product.url'] = 'Lägg till en produkt- eller tjänstelänk i texten innan artikeln publiceras: markera text och välj ”Infoga produktlänk”.';
+        }
+
+        if (! $filled($links->firstWhere('type', 'brand'))) {
+            $errors['links.brand.url'] = 'Ange varumärkets webbadress och länktext under Kundlänkar innan artikeln publiceras.';
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * @param  array{version?: int, blocks?: list<array<string, mixed>>}  $document
+     * @return list<string>
+     */
+    private function documentHrefs(array $document): array
+    {
+        $hrefs = [];
+        foreach ($document['blocks'] ?? [] as $block) {
+            $runs = $block['runs'] ?? [];
+            foreach ($block['items'] ?? [] as $item) {
+                $runs = [...$runs, ...($item['runs'] ?? [])];
+            }
+            foreach ($runs as $run) {
+                if (isset($run['href'])) {
+                    $hrefs[] = (string) $run['href'];
+                }
+            }
+        }
+
+        return $hrefs;
     }
 
     /**

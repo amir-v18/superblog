@@ -15,12 +15,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Concerns\CreatesCustomerLinks;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class ArticleEditorMediaTest extends TestCase
 {
-    use CreatesPublishedArticleSnapshots, RefreshDatabase;
+    use CreatesCustomerLinks, CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     private const INTRODUCTION = 'Introduction. This opening paragraph is long enough to be published.';
 
@@ -33,6 +34,7 @@ class ArticleEditorMediaTest extends TestCase
             'title' => 'Image story',
             'slug' => 'image-story',
             'document' => $this->document('A story with an image, long enough to pass the introduction check.'),
+            'links' => $this->customerLinks(),
             'image' => UploadedFile::fake()->image('field.jpg', 1200, 800),
             'image_alt_text' => 'A field at sunrise',
         ])->assertRedirect();
@@ -67,6 +69,7 @@ class ArticleEditorMediaTest extends TestCase
             'title' => 'Accessible image',
             'slug' => 'accessible-image',
             'document' => $this->document(self::INTRODUCTION),
+            'links' => $this->customerLinks(),
             'image' => UploadedFile::fake()->image('cover.png'),
         ];
 
@@ -317,6 +320,7 @@ class ArticleEditorMediaTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now(),
         ]);
+        $this->addCustomerLinks($article);
         $oldPath = 'articles/'.$article->getKey().'/live.jpg';
         Storage::disk('article_media')->put($oldPath, 'old image bytes');
         $media = $article->image()->create([
@@ -391,7 +395,7 @@ class ArticleEditorMediaTest extends TestCase
     {
         Storage::fake('article_media');
         [$admin, $superblog] = $this->makeSuperblog();
-        $article = $this->makeArticle($superblog, 'Private image');
+        $article = $this->addCustomerLinks($this->makeArticle($superblog, 'Private image'));
         $media = $article->image()->create([
             'path' => 'articles/'.$article->getKey().'/private.jpg',
             'filename' => 'private.jpg',
@@ -517,7 +521,7 @@ class ArticleEditorMediaTest extends TestCase
         $article = $superblog->articles()->create(array_merge([
             'title' => $title,
             'slug' => Str::slug($title),
-            'content' => 'Original legacy body that is long enough to be published as an introduction.',
+            'content' => '<p>Original legacy body that is long enough to be published as an introduction.</p>'.$this->customerProductLinkHtml(),
             'source_type' => 'manual',
             'status' => 'draft',
             'is_selected_for_publication' => false,
@@ -549,7 +553,7 @@ class ArticleEditorMediaTest extends TestCase
                 'id' => (string) Str::uuid(),
                 'type' => 'introduction',
                 'runs' => [['text' => $introduction]],
-            ], ...$extraBlocks],
+            ], ...$extraBlocks, $this->customerProductLinkBlock()],
         ];
     }
 }

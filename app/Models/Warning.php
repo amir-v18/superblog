@@ -17,6 +17,9 @@ class Warning extends Model
 
     public const TYPE_AI_REWRITE_FAILED = 'ai_rewrite_failed';
 
+    /** Saved customer/product anchor text was still in the article after backlink removal. */
+    public const TYPE_BACKLINK_CLEANUP_FAILED = 'backlink_cleanup_failed';
+
     /** Service-wide (no magazine): the AI provider refuses every request. Shown to all staff. */
     public const TYPE_AI_SERVICE_UNAVAILABLE = 'ai_service_unavailable';
 
@@ -88,6 +91,7 @@ class Warning extends Model
             self::TYPE_RSS_FETCH_FAILED => 'RSS-flödet kunde inte hämtas',
             self::TYPE_AI_REWRITE_FAILED => 'AI-omskrivningen misslyckades',
             self::TYPE_AI_SERVICE_UNAVAILABLE => 'AI-tjänsten är blockerad',
+            self::TYPE_BACKLINK_CLEANUP_FAILED => 'Kundlänk kunde inte tas bort helt',
             default => 'Varning',
         };
     }
@@ -101,7 +105,7 @@ class Warning extends Model
                 : route('admin.superblogs.rss-sources.items.index', [$this->superblog_id, $this->rss_source_id]);
         }
 
-        if ($this->type === self::TYPE_AI_REWRITE_FAILED && $this->article_id) {
+        if (in_array($this->type, [self::TYPE_AI_REWRITE_FAILED, self::TYPE_BACKLINK_CLEANUP_FAILED], true) && $this->article_id) {
             return route('admin.superblogs.articles.edit', [$this->superblog_id, $this->article_id]);
         }
 
@@ -112,7 +116,7 @@ class Warning extends Model
     {
         return match ($this->type) {
             self::TYPE_RSS_FETCH_FAILED => 'Gå till flödet',
-            self::TYPE_AI_REWRITE_FAILED => 'Gå till artikeln',
+            self::TYPE_AI_REWRITE_FAILED, self::TYPE_BACKLINK_CLEANUP_FAILED => 'Gå till artikeln',
             default => 'Öppna',
         };
     }

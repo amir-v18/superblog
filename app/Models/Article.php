@@ -15,13 +15,18 @@ class Article extends Model
 {
     protected static function booted(): void
     {
-        // A failed AI rewrite raises a warning; it clears once the article is rewritten or published.
+        // Warnings tied to an article's state: a failed AI rewrite, and leftover customer text after backlink removal.
         static::updated(function (Article $article): void {
             if (! $article->wasChanged(['ai_status', 'status'])) {
                 return;
             }
 
             $warnings = app(WarningRecorder::class);
+
+            // Republishing after the leftover text was handled closes the backlink warning.
+            if ($article->wasChanged('status') && $article->status === 'published') {
+                $warnings->backlinkCleanupResolved($article);
+            }
 
             if ($article->ai_status === 'failed' && $article->status !== 'published') {
                 if ($article->wasChanged('ai_status')) {

@@ -92,6 +92,10 @@ The editor should feel like a document editor, not Markdown or a full-featured r
 
 Only the current article version is stored. For RSS articles, the original first-seen RSS item remains available separately; there is no general article revision-history system in V1.
 
+
+Duplicating (decided 4 December 2026): `Duplicera` in the article editor copies the saved working version into a new manual draft in the same magazine and opens it. Copied: title with " (kopia)", body, byline, image (as a new file and Media row, with the body's image block repointed), and the brand and product links. Not copied: publication state, dates, published slug, and live snapshot. An RSS article can be duplicated too; the copy is a manual article without the RSS item, so it has no Källor source link and the RSS item keeps exactly one article.
+
+Manual articles require both customer links before publication (decided 4 December 2026): a brand link with URL and link text (shown under Källor), and a product/service link with URL and link text whose URL is placed in the article text. Drafts can be saved without them. The check runs on every publication path (`Spara och publicera`, single publish, Innehåll batch publication, and updates of live articles); in batch publication a failing article is skipped and reported. RSS articles are not affected. Consequence: after a customer's links are removed, a manual article cannot be republished or updated live until new customer links are added.
 Status: the inline visual editor, structured `blocks_v1` creation/editing, separate backlink editing, safe legacy conversion/fallback, structured public rendering, and one-image article media workflow are implemented. New manual articles use `blocks_v1`. Existing RSS-created and legacy articles remain `legacy_html` until a supported edit converts them; unsupported legacy structure remains safely editable in legacy mode. New RSS articles use the AI rewrite workflow below; image generation and bulk legacy conversion are not implemented.
 
 ### RSS and AI processing
@@ -142,9 +146,19 @@ New Google identities may create only ordinary pending staff accounts. Existing 
 
 When a customer leaves, the application searches stored article links and links in article body content by the exact URL host. `www` and subdomains are different hosts. There is no customer table in V1.
 
-Remove matching customer/product/service links, not the article. When a product link is embedded in article text, remove the entire sentence containing that saved product-link anchor. Remove other matching link markup while retaining its surrounding sentence. After cleanup, check whether any saved customer/product anchor text remains in the article text. If none remains, leave the article's publication state and selection unchanged. If anchor text remains, cleanup failed: set the article to draft, clear its publication selection to prevent a later Innehåll save from republishing it, preserve its first `published_at` value, and create a warning visible to admins and editors. Do not unpublish solely because a customer or product is mentioned in generic text when no saved anchor text remains.
+Remove matching customer/product/service links, not the article. When a product link is embedded in article text, remove the entire sentence containing that saved product-link anchor. Remove other matching link markup while retaining its surrounding sentence. After cleanup, check whether every product/service link sentence was removed. If so, leave the article's publication state and selection unchanged. If a product/service sentence could not be removed, cleanup failed: set the article to draft, clear its publication selection to prevent a later Innehåll save from republishing it, preserve its first `published_at` value, and create a warning visible to admins and editors. Do not unpublish solely because a customer or product is mentioned in generic text when no saved anchor text remains.
 
-Status: planned; the exact-host rule and article behavior are confirmed.
+Implementation (`App\Services\BacklinkRemover`, `/admin/backlankar`, sidebar `Ta bort kundlänkar`):
+
+* Admins and editors enter the customer's domain (a bare host or a URL; the host is lowercased) and see a preview of affected articles in the magazines they can manage before confirming. Editors only reach their assigned magazines.
+* Matching is by exact URL host in saved ArticleLinks, in body links, and in the frozen public snapshot.
+* Product/service links (`product`, `service`): the sentence containing the linked anchor is removed. In `blocks_v1` this works across formatting runs; an emptied paragraph, heading, or list item is removed, and an emptied introduction is replaced by the following paragraph. If the result would be an invalid document, only the links are unwrapped and the anchor check decides. In `legacy_html` the sentence is removed only when the paragraph is plain text around the link; otherwise the link is unwrapped.
+* Other matching links are unwrapped and keep their text. Matching saved ArticleLinks are deleted.
+* The working copy and the published snapshot are cleaned separately, so live links disappear immediately without publishing unrelated working changes. A changed public version of a published article updates `content_modified_at`.
+* Failure check: cleanup fails only when a product/service sentence could not be removed safely (legacy HTML with formatting around the link, or a removal that would leave an invalid document; the link is then just unwrapped). The article is then withdrawn to draft if published, unselected, keeps `published_at`, and gets a `backlink_cleanup_failed` warning (orange) naming the link text. The warning resolves when the article is published again. Brand and other unwrapped link texts are meant to stay, and the same words elsewhere are ordinary text, so they never cause a withdrawal. (Decided 2026-12-04: the earlier rule, "any saved anchor text left anywhere in the body", withdrew articles for common words such as "känns" in a heading.)
+* RSS source items are never changed.
+
+Status: implemented. Tests run on SQLite.
 
 ### Warnings
 
@@ -160,7 +174,7 @@ Implementation (`warnings` table, `App\Models\Warning`, `App\Services\WarningRec
 * Resolution is automatic when the problem is gone; admins can also mark a warning `Åtgärdad` (`resolved_by`, `resolved_at`). Editors cannot close warnings; they use `Meddela admin` (`reported_by`, `reported_at`), which places the warning first in the admin list. Reporting is in-app only, with no email.
 * The sidebar entry `Varningar` (`/admin/varningar`) is shown to admins and editors. Its badge counts open warnings the user can see (admins: all; editors: assigned magazines plus service-wide warnings): red when any open warning is an error, otherwise orange. Each warning links to where it is fixed: the Flöden tab (admins) or the feed's items (editors), or the article editor.
 
-Status: implemented for RSS fetch failures and failed AI rewrites. Backlink-cleanup and image-generation warnings are planned and should use the same recorder.
+Status: implemented for RSS fetch failures, failed AI rewrites, a blocked AI service, and backlink cleanup that leaves anchor text behind. Image-generation warnings are planned and should use the same recorder.
 
 ### Reader access and paywalls
 

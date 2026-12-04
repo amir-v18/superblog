@@ -15,11 +15,12 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Concerns\CreatesCustomerLinks;
 use Tests\TestCase;
 
 class RssArticleWorkflowTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesCustomerLinks, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -338,9 +339,10 @@ class RssArticleWorkflowTest extends TestCase
         $article = $superblog->articles()->create([
             'title' => 'Admin draft',
             'slug' => 'admin-draft',
-            'content' => 'Article body that is long enough to be published as an introduction.',
+            'content' => '<p>Article body that is long enough to be published as an introduction.</p>'.$this->customerProductLinkHtml(),
             'source_type' => 'manual',
         ]);
+        $this->addCustomerLinks($article);
 
         $this->actingAs($superAdmin)
             ->post(route('admin.superblogs.articles.publish', [$superblog, $article]))

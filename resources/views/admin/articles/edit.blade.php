@@ -77,7 +77,13 @@
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[.12em] text-studio-muted">Artikelredigerare</p>
                     </div>
-                    <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
+                        @unless ($isCreating)
+                            {{-- Submits the separate form below the editor: forms cannot be nested. Copies the saved version. --}}
+                            <button type="submit" form="duplicate-article" title="Skapar ett nytt utkast från den sparade versionen" class="rounded-lg border border-studio-line px-3 py-1.5 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Duplicera</button>
+                        @endunless
+                    </div>
                 </div>
 
                 <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2" role="toolbar" aria-label="Textformatering">
@@ -189,13 +195,17 @@
                  summarised here (app.js keeps the summary current); the brand link is edited here and shown under Källor. --}}
             @php($productUrl = old('links.product.url', $productLink->url ?? ''))
             @php($productAnchor = old('links.product.anchor_text', $productLink->anchor_text ?? ''))
-            <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading">
+            @php($customerLinksRequired = $article->source_type !== 'rss')
+            <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading" @if ($customerLinksRequired) data-customer-links-required @endif>
                 <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Kundlänkar</h2>
+                @if ($customerLinksRequired)
+                    <p class="mt-1 text-sm text-studio-muted">Båda länkarna krävs för att publicera en manuell artikel. Utkast kan sparas utan dem.</p>
+                @endif
                 <div class="mt-4 max-w-xl space-y-5">
                     <input type="hidden" name="links[product][url]" value="{{ $productUrl }}" data-editor-link-url="product">
                     <input type="hidden" name="links[product][anchor_text]" value="{{ $productAnchor }}" data-editor-link-anchor="product">
                     <div>
-                        <h3 class="text-sm font-medium">Produkt- eller tjänstelänk <span class="font-normal text-studio-muted">(i texten)</span></h3>
+                        <h3 class="text-sm font-medium">Produkt- eller tjänstelänk <span class="font-normal text-studio-muted">(i texten)</span> @if ($customerLinksRequired)<span class="font-semibold text-studio-bad" aria-hidden="true">*</span>@endif</h3>
                         <p data-product-link-current @if (! filled($productUrl)) hidden @endif class="mt-1 text-sm wrap-break-word">
                             ”<span data-product-link-text>{{ $productAnchor }}</span>” → <span data-product-link-url class="break-all text-studio-muted">{{ $productUrl }}</span>
                         </p>
@@ -203,10 +213,10 @@
                     </div>
                     <div class="space-y-3">
                     <h3 class="text-sm font-medium">Varumärkeslänk <span class="font-normal text-studio-muted">(under Källor)</span></h3>
-                    <label class="block text-sm font-medium" for="brand-url">Varumärkets webbadress <span data-required-marker="brand-url" hidden class="font-semibold text-studio-bad" aria-hidden="true">*</span>
+                    <label class="block text-sm font-medium" for="brand-url">Varumärkets webbadress <span data-required-marker="brand-url" @unless ($customerLinksRequired) hidden @endunless class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="brand-url" name="links[brand][url]" type="url" inputmode="url" maxlength="2048" value="{{ old('links.brand.url', $brandLink->url ?? '') }}" data-editor-link-url="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     </label>
-                    <label class="block text-sm font-medium" for="brand-anchor">Varumärkets länktext <span data-required-marker="brand-anchor" hidden class="font-semibold text-studio-bad" aria-hidden="true">*</span>
+                    <label class="block text-sm font-medium" for="brand-anchor">Varumärkets länktext <span data-required-marker="brand-anchor" @unless ($customerLinksRequired) hidden @endunless class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="brand-anchor" name="links[brand][anchor_text]" maxlength="255" value="{{ old('links.brand.anchor_text', $brandLink->anchor_text ?? '') }}" data-editor-link-anchor="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     </label>
                     </div>
@@ -219,6 +229,11 @@
                 <button type="submit" name="publish_after_save" value="1" data-save-publish-article class="rounded-lg bg-studio-brand px-5 py-3 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara och publicera</button>
             </div>
         </form>
+        @unless ($isCreating)
+            <form id="duplicate-article" method="POST" action="{{ route('admin.superblogs.articles.duplicate', [$superblog, $article]) }}" hidden>
+                @csrf
+            </form>
+        @endunless
     @else
         <section class="mt-6 space-y-4 rounded-xl border border-studio-line bg-studio-panel p-6" aria-label="Artikelinnehåll (skrivskyddat)">
             <h2 class="text-xl font-semibold">{{ $article->title }}</h2>
