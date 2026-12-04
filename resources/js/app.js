@@ -484,8 +484,11 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             if (anchor) anchor.required = anchorRequired;
             const urlMarker = form.querySelector(`[data-required-marker="${type}-url"]`);
             const anchorMarker = form.querySelector(`[data-required-marker="${type}-anchor"]`);
-            if (urlMarker) urlMarker.hidden = !urlRequired;
-            if (anchorMarker) anchorMarker.hidden = !anchorRequired;
+            // Manual articles always show the stars: both customer links are required to publish, though a
+            // draft can still be saved without them, so the inputs only become `required` as a pair.
+            const alwaysRequired = Boolean(form.querySelector('[data-customer-links-required]'));
+            if (urlMarker) urlMarker.hidden = !(urlRequired || alwaysRequired);
+            if (anchorMarker) anchorMarker.hidden = !(anchorRequired || alwaysRequired);
         });
     };
 

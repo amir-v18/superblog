@@ -11,11 +11,12 @@ use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\CreatesCustomerLinks;
 use Tests\TestCase;
 
 class ArticlePublicationTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesCustomerLinks, RefreshDatabase;
 
     public function test_authorized_user_can_open_publicera_and_see_the_pending_changes(): void
     {
@@ -86,7 +87,7 @@ class ArticlePublicationTest extends TestCase
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
         $article = $this->makeArticle($superblog, 'Invalid structure', selected: true);
-        $article->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>']);
+        $article->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>'.$this->customerProductLinkHtml()]);
 
         $this->actingAs($staff)
             ->from(route('admin.superblogs.articles.edit', [$superblog, $article]))
@@ -116,7 +117,7 @@ class ArticlePublicationTest extends TestCase
         [$admin, $superblog] = $this->makeAdminSuperblog();
         $valid = $this->makeArticle($superblog, 'Valid selected', selected: true);
         $invalid = $this->makeArticle($superblog, 'Invalid selected', selected: true);
-        $invalid->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>']);
+        $invalid->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>'.$this->customerProductLinkHtml()]);
         $withdrawn = $this->makeArticle($superblog, 'Valid withdrawal', status: 'published', publishedAt: now()->subDay());
 
         $this->actingAs($admin)
@@ -144,7 +145,7 @@ class ArticlePublicationTest extends TestCase
     public function test_publication_requires_an_introduction_of_at_least_fifty_characters(): void
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
-        $shortIntroduction = '<p>'.str_repeat('x', 49).'</p><h2>Main section</h2><p>Body text.</p>';
+        $shortIntroduction = '<p>'.str_repeat('x', 49).'</p><h2>Main section</h2><p>Body text.</p>'.$this->customerProductLinkHtml();
         $short = $this->makeArticle($superblog, 'Short introduction', selected: true);
         $short->update(['content' => $shortIntroduction]);
         $valid = $this->makeArticle($superblog, 'Long introduction', selected: true);
@@ -182,7 +183,7 @@ class ArticlePublicationTest extends TestCase
                 'id' => '1a912ca0-1111-4111-8111-111111111111',
                 'type' => 'introduction',
                 'runs' => [['text' => 'A structured introduction. It is long enough to be published publicly.']],
-            ]],
+            ], $this->customerProductLinkBlock()],
         ]);
         $article->save();
 
@@ -213,7 +214,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'New working title',
             'slug' => 'new-working-title',
-            'content' => '<p>New working body. It is long enough to be published as an introduction.</p>',
+            'content' => '<p>New working body. It is long enough to be published as an introduction.</p>'.$this->customerProductLinkHtml(),
         ])->assertRedirect();
 
         $article->refresh();
@@ -601,12 +602,13 @@ class ArticlePublicationTest extends TestCase
         $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => str($title)->slug(),
-            'content' => 'Article content that is long enough to be published as an introduction.',
+            'content' => '<p>Article content that is long enough to be published as an introduction.</p>'.$this->customerProductLinkHtml(),
             'source_type' => 'manual',
             'status' => $status,
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+        $this->addCustomerLinks($article);
 
         if ($status === 'published' && $publishedAt !== null) {
             $article->forceFill([

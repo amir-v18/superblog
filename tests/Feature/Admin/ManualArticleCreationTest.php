@@ -10,12 +10,13 @@ use App\Models\User;
 use App\Support\ArticleContentDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Concerns\CreatesCustomerLinks;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class ManualArticleCreationTest extends TestCase
 {
-    use CreatesPublishedArticleSnapshots, RefreshDatabase;
+    use CreatesCustomerLinks, CreatesPublishedArticleSnapshots, RefreshDatabase;
 
     private const INTRODUCTION = 'Introduction text. It is long enough to pass the publication check.';
 
@@ -55,7 +56,8 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('data-required-marker="title"', false)
             ->assertDontSee('name="slug"', false)
             ->assertSee('data-image-alt-required-marker', false)
-            ->assertSee('data-required-marker="brand-url" hidden', false)
+            ->assertDontSee('data-required-marker="brand-url" hidden', false)
+            ->assertSee('data-customer-links-required', false)
             ->assertSee('data-article-add-block="h2"', false)
             ->assertSee('data-article-add-block="h3"', false)
             ->assertSee('data-article-add-block="bullet"', false)
@@ -146,6 +148,7 @@ class ManualArticleCreationTest extends TestCase
             'title' => 'A bylined story',
             'slug' => 'a-bylined-story',
             'document' => $this->document('The article body. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
         ])->assertRedirect();
         $article = Article::query()->where('slug', 'a-bylined-story')->firstOrFail();
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
@@ -173,6 +176,7 @@ class ManualArticleCreationTest extends TestCase
             'title' => 'Ready to publish',
             'slug' => 'ready-to-publish',
             'document' => $this->document('Saved before publication. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
             'publish_after_save' => '1',
         ]);
 
@@ -202,6 +206,7 @@ class ManualArticleCreationTest extends TestCase
                     ['runs' => []],
                 ]],
             ]),
+            'links' => $this->customerLinks(),
             'publish_after_save' => '1',
         ]);
 
@@ -261,6 +266,7 @@ class ManualArticleCreationTest extends TestCase
             'title' => 'Draft to update',
             'slug' => 'draft-to-update',
             'document' => $this->document('Original body.'),
+            'links' => $this->customerLinks(),
         ])->assertRedirect();
         $article = Article::query()->where('slug', 'draft-to-update')->firstOrFail();
 
@@ -288,6 +294,7 @@ class ManualArticleCreationTest extends TestCase
             'title' => 'Already live',
             'slug' => 'already-live',
             'document' => $this->document('First version. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
         ])->assertRedirect();
         $article = Article::query()->where('slug', 'already-live')->firstOrFail();
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
@@ -454,6 +461,7 @@ class ManualArticleCreationTest extends TestCase
                 ['type' => 'heading', 'level' => 2, 'runs' => [['text' => 'Main section']]],
                 ['type' => 'paragraph', 'runs' => [['text' => 'Section body.']]],
             ]),
+            'links' => $this->customerLinks(),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $article = Article::query()->where('slug', 'the-generated-title')->firstOrFail();
@@ -612,6 +620,7 @@ class ManualArticleCreationTest extends TestCase
             'title' => 'A public manual story',
             'slug' => 'a-public-manual-story',
             'document' => $this->document('The manual body text. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $article = Article::query()->where('slug', 'a-public-manual-story')->firstOrFail();
@@ -637,6 +646,7 @@ class ManualArticleCreationTest extends TestCase
             'title' => 'An old form post',
             'slug' => 'an-old-form-post',
             'document' => $this->document('The body text. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
             'excerpt' => 'Old ingress text',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -831,7 +841,7 @@ class ManualArticleCreationTest extends TestCase
                 'id' => (string) Str::uuid(),
                 'type' => 'introduction',
                 'runs' => [['text' => $introduction]],
-            ]],
+            ], $this->customerProductLinkBlock()],
         ], JSON_THROW_ON_ERROR);
     }
 
@@ -847,6 +857,7 @@ class ManualArticleCreationTest extends TestCase
         $blocks = $includeIntroduction
             ? [['type' => 'introduction', 'runs' => [['text' => self::INTRODUCTION]]], ...$bodyBlocks]
             : $bodyBlocks;
+        $blocks[] = $this->customerProductLinkBlock();
 
         foreach ($blocks as &$block) {
             $block['id'] = (string) Str::uuid();

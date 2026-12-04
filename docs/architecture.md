@@ -92,6 +92,8 @@ The editor should feel like a document editor, not Markdown or a full-featured r
 
 Only the current article version is stored. For RSS articles, the original first-seen RSS item remains available separately; there is no general article revision-history system in V1.
 
+
+Manual articles require both customer links before publication (decided 4 December 2026): a brand link with URL and link text (shown under Källor), and a product/service link with URL and link text whose URL is placed in the article text. Drafts can be saved without them. The check runs on every publication path (`Spara och publicera`, single publish, Innehåll batch publication, and updates of live articles); in batch publication a failing article is skipped and reported. RSS articles are not affected. Consequence: after a customer's links are removed, a manual article cannot be republished or updated live until new customer links are added.
 Status: the inline visual editor, structured `blocks_v1` creation/editing, separate backlink editing, safe legacy conversion/fallback, structured public rendering, and one-image article media workflow are implemented. New manual articles use `blocks_v1`. Existing RSS-created and legacy articles remain `legacy_html` until a supported edit converts them; unsupported legacy structure remains safely editable in legacy mode. New RSS articles use the AI rewrite workflow below; image generation and bulk legacy conversion are not implemented.
 
 ### RSS and AI processing
