@@ -16,6 +16,7 @@ use App\Services\ArticleRewriteDispatcher;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleContentStructure;
+use App\Support\ArticleDuplicator;
 use App\Support\ArticleHtmlSanitizer;
 use App\Support\ArticleImageProcessor;
 use App\Support\ArticlePublicationPlan;
@@ -687,6 +688,18 @@ class ArticleController extends Controller
         if ($message !== null) {
             throw ValidationException::withMessages(['content' => 'Artikel ”'.$article->title.'”: '.$message]);
         }
+    }
+
+    /** Copy the saved version into a new manual draft and open it in the editor. */
+    public function duplicate(Superblog $superblog, Article $article, ArticleDuplicator $duplicator): RedirectResponse
+    {
+        Gate::authorize('manageArticles', $superblog);
+        $article = $this->articleForSuperblog($superblog, $article);
+
+        $copy = $duplicator->duplicate($article);
+
+        return to_route('admin.superblogs.articles.edit', [$superblog, $copy])
+            ->with('status', 'Kopian har skapats som ett utkast. Ändra den och spara.');
     }
 
     private function ensureArticleCanBePublished(

@@ -77,7 +77,13 @@
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[.12em] text-studio-muted">Artikelredigerare</p>
                     </div>
-                    <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
+                        @unless ($isCreating)
+                            {{-- Submits the separate form below the editor: forms cannot be nested. Copies the saved version. --}}
+                            <button type="submit" form="duplicate-article" title="Skapar ett nytt utkast från den sparade versionen" class="rounded-lg border border-studio-line px-3 py-1.5 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Duplicera</button>
+                        @endunless
+                    </div>
                 </div>
 
                 <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2" role="toolbar" aria-label="Textformatering">
@@ -223,6 +229,11 @@
                 <button type="submit" name="publish_after_save" value="1" data-save-publish-article class="rounded-lg bg-studio-brand px-5 py-3 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara och publicera</button>
             </div>
         </form>
+        @unless ($isCreating)
+            <form id="duplicate-article" method="POST" action="{{ route('admin.superblogs.articles.duplicate', [$superblog, $article]) }}" hidden>
+                @csrf
+            </form>
+        @endunless
     @else
         <section class="mt-6 space-y-4 rounded-xl border border-studio-line bg-studio-panel p-6" aria-label="Artikelinnehåll (skrivskyddat)">
             <h2 class="text-xl font-semibold">{{ $article->title }}</h2>

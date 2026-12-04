@@ -131,6 +131,7 @@ Route::domain(PublicSite::centralHost())->group(function () {
                     Route::delete('{article}', [ArticleController::class, 'destroy'])->name('destroy');
                     Route::post('{article}/publish', [ArticleController::class, 'publish'])->name('publish');
                     Route::post('{article}/retry-ai', [ArticleController::class, 'retryRewrite'])->name('retry-ai');
+                    Route::post('{article}/duplicate', [ArticleController::class, 'duplicate'])->name('duplicate');
                 });
             Route::get('articles', [ArticleController::class, 'index'])->name('admin.articles.index');
             Route::get('publicerade', [DashboardController::class, 'published'])->name('admin.superblogs.published');
