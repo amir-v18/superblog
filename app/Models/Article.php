@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ArticleContentFormat;
+use App\Services\WarningRecorder;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,30 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable(['superblog_id', 'rss_item_id', 'title', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_locked', 'is_selected_for_publication', 'published_at'])]
 class Article extends Model
 {
+    protected static function booted(): void
+    {
+        // A failed AI rewrite raises a warning; it clears once the article is rewritten or published.
+        static::updated(function (Article $article): void {
+            if (! $article->wasChanged(['ai_status', 'status'])) {
+                return;
+            }
+
+            $warnings = app(WarningRecorder::class);
+
+            if ($article->ai_status === 'failed' && $article->status !== 'published') {
+                if ($article->wasChanged('ai_status')) {
+                    $warnings->aiRewriteFailed($article);
+                }
+
+                return;
+            }
+
+            if ($article->status === 'published' || ! in_array($article->ai_status, ['queued', 'processing'], true)) {
+                $warnings->aiRewriteRecovered($article);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

@@ -28,9 +28,26 @@ class RssFeedFetcher
     public function __construct(
         private readonly RssFeedDnsResolver $dnsResolver,
         private readonly ArticleHtmlSanitizer $htmlSanitizer,
+        private readonly WarningRecorder $warnings,
     ) {}
 
+    /** Every fetch path goes through here, so a failing feed always shows up under Varningar and clears on success. */
     public function fetch(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity = 5): int
+    {
+        try {
+            $imported = $this->fetchFeed($rssSource, $rewriteDispatcher, $quantity);
+        } catch (RssFeedFetchException $exception) {
+            $this->warnings->rssFetchFailed($rssSource, $exception->getMessage());
+
+            throw $exception;
+        }
+
+        $this->warnings->rssFetchSucceeded($rssSource);
+
+        return $imported;
+    }
+
+    private function fetchFeed(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity): int
     {
         if ($quantity < 1 || $quantity > self::MAX_ITEMS) {
             throw new InvalidArgumentException('RSS fetch quantity must be between 1 and '.self::MAX_ITEMS.'.');

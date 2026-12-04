@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Contracts\ArticleRewriteProvider;
 use App\Models\Superblog;
 use App\Models\User;
+use App\Models\Warning;
 use App\Services\AnthropicArticleRewriteProvider;
 use App\Services\GeminiArticleRewriteProvider;
 use App\Services\OpenAiArticleRewriteProvider;
@@ -65,8 +66,17 @@ class AppServiceProvider extends ServiceProvider
                 ? User::query()->where('approval_status', 'pending')->count()
                 : 0;
 
+            // Open warnings the user can see; the badge turns red when any of them blocks content.
+            $openWarnings = $user
+                ? Warning::query()->open()->visibleTo($user)
+                    ->selectRaw('count(*) as total, sum(case when severity = ? then 1 else 0 end) as errors', [Warning::SEVERITY_ERROR])
+                    ->first()
+                : null;
+
             $view->with([
                 'sidebarIsAdmin' => $isAdmin,
+                'sidebarWarnings' => (int) ($openWarnings?->total ?? 0),
+                'sidebarWarningErrors' => (int) ($openWarnings?->errors ?? 0),
                 'sidebarPublished' => $published,
                 'sidebarDrafts' => $drafts,
                 'sidebarPendingStaff' => $pendingStaff,

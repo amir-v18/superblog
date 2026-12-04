@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\SuperblogController;
 use App\Http\Controllers\Admin\SuperblogPreviewController;
 use App\Http\Controllers\Admin\SuperblogThemeController;
 use App\Http\Controllers\Admin\TemplateController;
+use App\Http\Controllers\Admin\WarningController;
 use App\Http\Controllers\ArticleMediaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GoogleAuthenticationController;
@@ -81,6 +82,9 @@ Route::domain(PublicSite::centralHost())->group(function () {
     Route::middleware('auth')->group(function () {
         Route::prefix('admin')->middleware('can:access-admin')->group(function () {
             Route::get('/', DashboardController::class)->name('admin.dashboard');
+            Route::get('varningar', [WarningController::class, 'index'])->name('admin.warnings.index');
+            Route::post('varningar/{warning}/meddela-admin', [WarningController::class, 'report'])->name('admin.warnings.report');
+            Route::post('varningar/{warning}/atgardad', [WarningController::class, 'resolve'])->name('admin.warnings.resolve');
             Route::prefix('staff')->name('admin.staff.')->middleware('can:manage-staff')->group(function () {
                 Route::get('/', [StaffController::class, 'index'])->name('index');
                 Route::get('{user}/delete', [StaffController::class, 'confirmDeletion'])->name('confirm-delete');
