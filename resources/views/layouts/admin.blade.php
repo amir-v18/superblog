@@ -61,6 +61,10 @@
                         <span class="rounded-full px-1.75 py-px text-[13px] font-bold text-studio-on-bad tabular-nums {{ $sidebarWarningErrors > 0 ? 'bg-studio-bad' : 'bg-studio-pending' }}">{{ $sidebarWarnings }}<span class="sr-only"> {{ ($sidebarWarnings === 1 ? 'öppen varning' : 'öppna varningar').($sidebarWarningErrors > 0 ? ', '.$sidebarWarningErrors.' fel' : '') }}</span></span>
                     @endif
                 </a>
+                <a href="{{ route('admin.backlinks.index') }}" @if (request()->routeIs('admin.backlinks.*')) aria-current="page" @endif class="{{ $navItemClasses }}">
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.9.9"/><path d="M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.9-.9"/></svg>
+                    Ta bort kundlänkar
+                </a>
 
                 @if ($sidebarIsAdmin)
                     {{-- Admins get status groups with every magazine; editors open their assignments from Översikt.

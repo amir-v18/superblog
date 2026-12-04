@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ArticleController;
+use App\Http\Controllers\Admin\BacklinkRemovalController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RssSourceController;
 use App\Http\Controllers\Admin\StaffController;
@@ -85,6 +86,8 @@ Route::domain(PublicSite::centralHost())->group(function () {
             Route::get('varningar', [WarningController::class, 'index'])->name('admin.warnings.index');
             Route::post('varningar/{warning}/meddela-admin', [WarningController::class, 'report'])->name('admin.warnings.report');
             Route::post('varningar/{warning}/atgardad', [WarningController::class, 'resolve'])->name('admin.warnings.resolve');
+            Route::get('backlankar', [BacklinkRemovalController::class, 'index'])->name('admin.backlinks.index');
+            Route::delete('backlankar', [BacklinkRemovalController::class, 'destroy'])->name('admin.backlinks.destroy');
             Route::prefix('staff')->name('admin.staff.')->middleware('can:manage-staff')->group(function () {
                 Route::get('/', [StaffController::class, 'index'])->name('index');
                 Route::get('{user}/delete', [StaffController::class, 'confirmDeletion'])->name('confirm-delete');
