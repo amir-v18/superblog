@@ -53,6 +53,14 @@
                     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/></svg>
                     Översikt
                 </a>
+                <a href="{{ route('admin.warnings.index') }}" @if (request()->routeIs('admin.warnings.*')) aria-current="page" @endif class="{{ $navItemClasses }}">
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg"><path d="M5.5 8.5a4.5 4.5 0 0 1 9 0c0 3.6 1.5 5 1.5 5H4s1.5-1.4 1.5-5Z"/><path d="M8.5 16.2a1.6 1.6 0 0 0 3 0"/></svg>
+                    <span class="flex-1">Varningar</span>
+                    @if ($sidebarWarnings > 0)
+                        {{-- Red while something blocks content (a failing feed), orange for article-level problems. --}}
+                        <span class="rounded-full px-1.75 py-px text-[13px] font-bold text-studio-on-bad tabular-nums {{ $sidebarWarningErrors > 0 ? 'bg-studio-bad' : 'bg-studio-pending' }}">{{ $sidebarWarnings }}<span class="sr-only"> {{ ($sidebarWarnings === 1 ? 'öppen varning' : 'öppna varningar').($sidebarWarningErrors > 0 ? ', '.$sidebarWarningErrors.' fel' : '') }}</span></span>
+                    @endif
+                </a>
 
                 @if ($sidebarIsAdmin)
                     {{-- Admins get status groups with every magazine; editors open their assignments from Översikt.
