@@ -22,7 +22,9 @@
         // A route with {superblog} (builder, RSS pages) marks that magazine as active in the menu.
         $currentSuperblog = request()->route('superblog');
         $currentSuperblogId = $currentSuperblog instanceof App\Models\Superblog ? $currentSuperblog->getKey() : $currentSuperblog;
-        $navItemClasses = 'flex items-center gap-2.5 rounded-[7px] px-2.5 py-2.25 text-sm text-studio-side-nav hover:bg-studio-contrast/7 aria-[current=page]:bg-studio-contrast/12 aria-[current=page]:font-semibold aria-[current=page]:text-studio-contrast studio-focus-ring studio-light:aria-[current=page]:bg-studio-brand/8';
+        $navItemClasses = 'flex items-center gap-2.5 rounded-[7px] px-2.5 py-2.25 text-sm text-studio-side-nav bg-studio-contrast/5 hover:bg-studio-contrast/10 aria-[current=page]:bg-studio-contrast/14 aria-[current=page]:font-semibold aria-[current=page]:text-studio-contrast studio-focus-ring studio-light:aria-[current=page]:bg-studio-brand/8';
+        // Items inside an open group: no resting background, so only the group heading reads as a button.
+        $navSubItemClasses = str_replace(' bg-studio-contrast/5 ', ' ', $navItemClasses).' pl-9';
     @endphp
 
     {{-- Hidden until focused, so keyboard users can skip the magazine list in the sidebar. --}}
@@ -41,7 +43,7 @@
             </a>
             @auth
                 <button type="button" hidden data-sidebar-toggle aria-expanded="true" aria-controls="sidebar-menu"
-                        class="mr-20 inline-flex items-center gap-2 rounded-lg border border-studio-contrast/18 px-3 py-1.5 text-sm font-semibold text-studio-ink hover:border-studio-brand studio-focus-ring lg:hidden">
+                        class="mr-20 inline-flex items-center gap-2 rounded-lg border border-studio-contrast/18 bg-studio-contrast/5 px-3 py-1.5 text-sm font-semibold text-studio-ink hover:border-studio-brand studio-focus-ring lg:hidden">
                     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="size-4"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
                     Meny
                 </button>
@@ -50,7 +52,7 @@
 
         @auth
             <div id="sidebar-menu" data-sidebar-menu class="flex min-h-0 flex-col gap-5.5 max-lg:data-collapsed:hidden lg:flex-1">
-            <nav aria-label="Huvudmeny" class="flex flex-col gap-0.5 overflow-auto lg:flex-1">
+            <nav aria-label="Huvudmeny" class="flex flex-col gap-1 overflow-auto lg:flex-1">
                 <a href="{{ route('admin.dashboard') }}" @if (request()->routeIs('admin.dashboard')) aria-current="page" @endif class="{{ $navItemClasses }}">
                     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="3" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1"/></svg>
                     Översikt
@@ -83,7 +85,7 @@
                                 @php
                                     $themeName = App\Support\Theme::nameFor($superblog);
                                 @endphp
-                                <a href="{{ route('admin.superblogs.edit', $superblog) }}" @if ($superblog->getKey() == $currentSuperblogId) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">
+                                <a href="{{ route('admin.superblogs.edit', $superblog) }}" @if ($superblog->getKey() == $currentSuperblogId) aria-current="page" @endif class="{{ $navSubItemClasses }}">
                                     {{-- data-theme scopes the theme's CSS variables to the dot, so bg-primary is the magazine's own color. --}}
                                     @if ($themeName)
                                         <i data-theme="{{ $themeName }}" aria-hidden="true" class="size-2.5 shrink-0 rounded-[3px] bg-primary"></i>
@@ -109,7 +111,7 @@
                     <div class="mt-3">
                         <x-admin.nav-group id="administration" label="Administration" icon="settings" :has-current="request()->routeIs('admin.staff.*', 'admin.templates.*', 'admin.settings.*')">
                             @if ($canManageStaff)
-                                <a href="{{ route('admin.staff.index') }}" @if (request()->routeIs('admin.staff.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">
+                                <a href="{{ route('admin.staff.index') }}" @if (request()->routeIs('admin.staff.*')) aria-current="page" @endif class="{{ $navSubItemClasses }}">
                                     <span class="flex-1">Personal</span>
                                     @if ($sidebarPendingStaff > 0)
                                         <span class="rounded-full bg-studio-brand px-1.75 py-px text-[13px] font-bold text-studio-on-brand tabular-nums">{{ $sidebarPendingStaff }}<span class="sr-only"> {{ $sidebarPendingStaff === 1 ? 'konto väntar' : 'konton väntar' }} på godkännande</span></span>
@@ -117,10 +119,10 @@
                                 </a>
                             @endif
                             @if ($canManageTemplates)
-                                <a href="{{ route('admin.templates.index') }}" @if (request()->routeIs('admin.templates.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">Mallar</a>
+                                <a href="{{ route('admin.templates.index') }}" @if (request()->routeIs('admin.templates.*')) aria-current="page" @endif class="{{ $navSubItemClasses }}">Mallar</a>
                             @endif
                             @if ($canManageAppSettings)
-                                <a href="{{ route('admin.settings.edit') }}" @if (request()->routeIs('admin.settings.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">Inställningar</a>
+                                <a href="{{ route('admin.settings.edit') }}" @if (request()->routeIs('admin.settings.*')) aria-current="page" @endif class="{{ $navSubItemClasses }}">Inställningar</a>
                             @endif
                         </x-admin.nav-group>
                     </div>
@@ -152,7 +154,7 @@
                 </div>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-lg border border-studio-contrast/18 px-3 py-2.25 text-[13px] font-semibold text-studio-ink transition hover:border-studio-brand hover:bg-studio-brand/13 hover:text-studio-contrast studio-focus-ring">
+                    <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-lg border border-studio-contrast/18 bg-studio-contrast/5 px-3 py-2.25 text-[13px] font-semibold text-studio-ink transition hover:border-studio-brand hover:bg-studio-brand/13 hover:text-studio-contrast studio-focus-ring">
                         <span aria-hidden="true">⎋</span> Logga ut
                     </button>
                 </form>

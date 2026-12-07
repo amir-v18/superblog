@@ -19,7 +19,7 @@
      group starts closed (decided 7 December 2026); app.js reopens the ones the viewer opened before. Without JS the
      noscript rule in the layout shows all lists. --}}
 <div data-nav-group="{{ $id }}" @if ($hasCurrent) data-nav-group-current @endif>
-    <div class="flex items-center rounded-[7px] hover:bg-studio-contrast/7">
+    <div class="flex items-center rounded-[7px] bg-studio-contrast/5 hover:bg-studio-contrast/10">
         @if ($href)
             <a href="{{ $href }}" @if ($current) aria-current="page" @endif class="flex min-w-0 flex-1 items-center gap-2.5 rounded-[7px] px-2.5 py-2 {{ $headingText }} aria-[current=page]:text-studio-contrast studio-focus-ring">
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg">{!! $iconPaths[$icon] !!}</svg>
@@ -39,7 +39,7 @@
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-2.5 shrink-0 opacity-60 transition-transform group-aria-expanded/toggle:rotate-90" xmlns="http://www.w3.org/2000/svg"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
     </div>
-    <div id="{{ $panelId }}" data-nav-panel hidden class="flex flex-col gap-0.5 pb-1.5">
+    <div id="{{ $panelId }}" data-nav-panel hidden class="flex flex-col gap-1 pt-1 pb-1.5">
         {{ $slot }}
     </div>
 </div>
