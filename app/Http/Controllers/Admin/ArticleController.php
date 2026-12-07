@@ -948,12 +948,14 @@ class ArticleController extends Controller
                 }
 
                 if ($imageIndexes === []) {
-                    $document['blocks'][] = [
+                    // A new image goes right under the introduction (the first block), like in the editor.
+                    $position = ($document['blocks'][0]['type'] ?? null) === 'introduction' ? 1 : count($document['blocks']);
+                    array_splice($document['blocks'], $position, 0, [[
                         'id' => (string) Str::uuid(),
                         'type' => 'image',
                         'media_id' => (int) $media->getKey(),
                         'caption' => '',
-                    ];
+                    ]]);
                 } else {
                     $document['blocks'][$imageIndexes[0]]['media_id'] = (int) $media->getKey();
                 }

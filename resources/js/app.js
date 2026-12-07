@@ -1361,8 +1361,11 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         if (!file) return;
         removeImageField.value = '0';
         if (!legacyMode && !body.querySelector('[data-block-type="image"]')) {
+            // A new image goes right under the introduction; the block can be moved afterwards.
             const imageBlock = makeWrapper('image');
-            insertAfterFocus(imageBlock);
+            const introduction = body.querySelector(':scope > [data-block-type="introduction"]');
+            if (introduction) introduction.after(imageBlock);
+            else insertAfterFocus(imageBlock);
         }
         updateImagePreview(file);
         syncImageAltRequirement();

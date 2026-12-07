@@ -47,6 +47,8 @@ class ArticleEditorMediaTest extends TestCase
         $article->refresh();
         $this->assertSame('published', $article->status);
         $this->assertSame((int) $article->image->getKey(), $article->published_snapshot['image']['id']);
+        $blocks = (new ArticleContentDocument)->readFrom($article)['blocks'];
+        $this->assertSame(['introduction', 'image'], [$blocks[0]['type'], $blocks[1]['type']], 'A new image goes under the introduction.');
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))->assertOk()->assertSee('The first image');
     }
 
