@@ -15,9 +15,9 @@
 @endphp
 
 {{-- One collapsible sidebar group. With $href the icon and name are a link to the group's own page, and only the
-     count and arrow on the right open or close the list; without it the whole heading opens and closes it. The list
-     is open in the HTML, so everything stays reachable without JS; app.js applies the viewer's last choice, except
-     that a group holding the current page always stays open. --}}
+     count and arrow on the right open or close the list; without it the whole heading opens and closes it. Every
+     group starts closed (decided 7 December 2026); app.js reopens the ones the viewer opened before. Without JS the
+     noscript rule in the layout shows all lists. --}}
 <div data-nav-group="{{ $id }}" @if ($hasCurrent) data-nav-group-current @endif>
     <div class="flex items-center rounded-[7px] hover:bg-studio-contrast/7">
         @if ($href)
@@ -26,7 +26,7 @@
                 <span class="truncate">{{ $label }}</span>
             </a>
         @endif
-        <button type="button" data-nav-toggle aria-expanded="true" aria-controls="{{ $panelId }}"
+        <button type="button" data-nav-toggle aria-expanded="false" aria-controls="{{ $panelId }}"
                 @if ($href) aria-label="Visa eller dölj {{ $label }}" @endif
                 @class(['group/toggle flex items-center gap-2 rounded-[7px] px-2.5 py-2 studio-focus-ring', $headingText, 'w-full gap-2.5' => ! $href])>
             @unless ($href)
@@ -39,7 +39,7 @@
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-2.5 shrink-0 opacity-60 transition-transform group-aria-expanded/toggle:rotate-90" xmlns="http://www.w3.org/2000/svg"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
     </div>
-    <div id="{{ $panelId }}" data-nav-panel class="flex flex-col gap-0.5 pb-1.5">
+    <div id="{{ $panelId }}" data-nav-panel hidden class="flex flex-col gap-0.5 pb-1.5">
         {{ $slot }}
     </div>
 </div>

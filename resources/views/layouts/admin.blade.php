@@ -13,6 +13,8 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     {{-- Only the logo font of the newspaper theme, for template and magazine thumbnails. Named, so the admin does not start loading other fonts. --}}
     @fonts(['unifrakturmaguntia'])
+    {{-- Sidebar groups are closed in the HTML and opened by app.js; without JS every list stays visible. --}}
+    <noscript><style>[data-nav-panel][hidden] { display: flex; }</style></noscript>
 </head>
 {{-- color-scheme makes native controls (radios, scrollbars, dialogs) dark too. --}}
 <body class="min-h-screen bg-studio-bg font-studio text-studio-ink antialiased accent-studio-brand [color-scheme:dark] lg:flex">
@@ -97,15 +99,6 @@
                     @endforeach
                 @endif
 
-                @can('create', App\Models\Superblog::class)
-                    {{-- Opens the modal at the end of this layout; without JS it is a normal link to the fallback page. --}}
-                    <a href="{{ route('admin.superblogs.create') }}" data-open-dialog="create-superblog"
-                       @if (request()->routeIs('admin.superblogs.create')) aria-current="page" @endif
-                       class="{{ $navItemClasses }} mt-2 justify-center border border-dashed border-studio-side-mark text-studio-side-ink">
-                        + Nytt magasin
-                    </a>
-                @endcan
-
                 {{-- Admin-only pages; the routes check the same permissions again. --}}
                 @php
                     $canManageStaff = Gate::allows('manage-staff');
@@ -141,6 +134,14 @@
                     ->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))
                     ->implode('');
             @endphp
+            @can('create', App\Models\Superblog::class)
+                {{-- Above the profile, apart from the navigation. Opens the modal at the end of this layout; without JS it is a normal link to the fallback page. --}}
+                <a href="{{ route('admin.superblogs.create') }}" data-open-dialog="create-superblog"
+                   @if (request()->routeIs('admin.superblogs.create')) aria-current="page" @endif
+                   class="{{ $navItemClasses }} justify-center border border-dashed border-studio-side-mark text-studio-side-ink">
+                    + Nytt magasin
+                </a>
+            @endcan
             <div class="flex flex-col gap-2.5 border-t border-studio-contrast/12 px-2 pt-2.5">
                 <div class="flex min-w-0 items-center gap-2.5">
                     <span aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-full bg-studio-brand text-xs font-bold text-studio-on-brand">{{ $initials }}</span>

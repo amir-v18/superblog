@@ -34,7 +34,7 @@ class DashboardTest extends TestCase
         $this->assertStringContainsString('Publicerade', $adminNavigation);
         $this->assertStringContainsString('Under uppbyggnad', $adminNavigation);
         $this->assertSame(3, substr_count($adminNavigation, 'data-nav-group="'));
-        $this->assertSame(3, substr_count($adminNavigation, 'data-nav-toggle aria-expanded="true"'));
+        $this->assertSame(3, substr_count($adminNavigation, 'data-nav-toggle aria-expanded="false"'));
         $this->assertStringContainsString('href="'.route('admin.superblogs.drafts').'"', $adminNavigation);
         $this->assertStringNotContainsString('Visa alla', $adminNavigation);
         $this->assertStringContainsString('href="'.route('admin.staff.index').'"', $adminNavigation);

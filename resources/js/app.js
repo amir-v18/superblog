@@ -1646,8 +1646,8 @@ if (modeForms.length > 0) {
     });
 }
 
-// Sidebar groups: the count-and-arrow button opens and closes the list, and the choice is remembered in this browser
-// only. A group holding the current page always starts open, and blocked storage leaves every group open.
+// Sidebar groups start closed; the count-and-arrow button opens and closes the list, and an opened group is
+// remembered in this browser only. Blocked storage leaves every group closed.
 document.querySelectorAll('[data-nav-group]').forEach((group) => {
     const toggle = group.querySelector('[data-nav-toggle]');
     const panel = group.querySelector('[data-nav-panel]');
@@ -1662,11 +1662,11 @@ document.querySelectorAll('[data-nav-group]').forEach((group) => {
     };
 
     try {
-        if (window.localStorage.getItem(key) === 'closed' && !group.hasAttribute('data-nav-group-current')) {
-            setOpen(false);
+        if (window.localStorage.getItem(key) === 'open') {
+            setOpen(true);
         }
     } catch {
-        // Storage unavailable: keep the server's open state.
+        // Storage unavailable: keep the server's closed state.
     }
 
     toggle.addEventListener('click', () => {
@@ -1675,9 +1675,9 @@ document.querySelectorAll('[data-nav-group]').forEach((group) => {
 
         try {
             if (open) {
-                window.localStorage.removeItem(key);
+                window.localStorage.setItem(key, 'open');
             } else {
-                window.localStorage.setItem(key, 'closed');
+                window.localStorage.removeItem(key);
             }
         } catch {
             // Storage unavailable: the choice only lasts for this page.
