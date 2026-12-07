@@ -61,7 +61,7 @@
                                     </div>
                                 @endif
                                 <h3 class="mb-1.5 font-display text-[21px] leading-[1.12] font-bold text-balance">
-                                    <a href="{{ \App\Support\ArticlePage::url($superblog, $story, $isPreview ?? false) }}" class="after:absolute after:inset-0 group-hover/card:text-primary">{{ $story->title }}</a>
+                                    <a href="{{ \App\Support\ArticlePage::url($superblog, $story, $isPreview ?? false) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:text-primary">{{ $story->title }}</a>
                                 </h3>
                                 <x-classic.date :article="$story" :class="$byline" />
                                 <x-preview-edit-link :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1.5" />
@@ -79,7 +79,7 @@
                 <section aria-label="Huvudartikel" class="group/card relative min-w-0 border-x border-line px-5 @max-[1000px]:order-first @max-[1000px]:col-span-full @max-[1000px]:mb-3.5 @max-[1000px]:border-x-0 @max-[1000px]:border-b @max-[1000px]:px-0 @max-[1000px]:pb-3.5 @max-[640px]:border-b-0 @max-[640px]:pb-0">
                     @if ($lead)
                         <h2 class="mt-1 text-center font-display text-[clamp(34px,4.4cqw,62px)] leading-[1.02] font-black tracking-[-.01em] text-balance @max-[640px]:text-[34px]">
-                            <a href="{{ \App\Support\ArticlePage::url($superblog, $lead, $isPreview ?? false) }}" class="after:absolute after:inset-0 group-hover/card:text-primary">{{ $lead->title }}</a>
+                            <a href="{{ \App\Support\ArticlePage::url($superblog, $lead, $isPreview ?? false) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:text-primary">{{ $lead->title }}</a>
                         </h2>
                         <div class="mt-2 mb-3.5 border-y border-line py-[5px] text-center {{ $byline }}"><x-classic.date :article="$lead" /></div>
                         <x-preview-edit-link :article="$lead" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mx-auto mb-3.5 flex" />
@@ -117,7 +117,7 @@
                                 <li class="group/card relative grid grid-cols-[22px_1fr] items-center gap-2 border-b border-dotted border-line py-[7px] text-sm leading-[1.3]">
                                     <span aria-hidden="true" class="font-display text-[22px] leading-none font-medium text-primary">{{ $loop->iteration }}</span>
                                     <div class="min-w-0">
-                                        <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview ?? false) }}" class="after:absolute after:inset-0 group-hover/card:underline">{{ $article->title }}</a>
+                                        <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview ?? false) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:underline">{{ $article->title }}</a>
                                         <x-classic.date :article="$article" :class="$byline" />
                                         <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1" />
                                     </div>
@@ -162,7 +162,7 @@
                                 </div>
                                 @if ($story)
                                     <h3 class="mb-1.5 font-display text-[19px] leading-[1.12] font-bold text-balance">
-                                        <a href="{{ \App\Support\ArticlePage::url($superblog, $story, $isPreview ?? false) }}" class="after:absolute after:inset-0 group-hover/card:text-primary">{{ $story->title }}</a>
+                                        <a href="{{ \App\Support\ArticlePage::url($superblog, $story, $isPreview ?? false) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:text-primary">{{ $story->title }}</a>
                                     </h3>
                                     <x-classic.date :article="$story" :class="$byline" />
                                     <x-preview-edit-link :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="mt-1.5" />

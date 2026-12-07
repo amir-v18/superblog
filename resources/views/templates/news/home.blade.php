@@ -51,7 +51,7 @@
                         <div class="flex w-full flex-col gap-2 rounded-md bg-paper/92 p-4">
                             <p class="{{ $eyebrow }}">Senaste artikeln</p>
                             <h2 class="line-clamp-3 font-display text-3xl leading-tight font-semibold tracking-tight">
-                                <a href="{{ \App\Support\ArticlePage::url($superblog, $featuredArticle, $isPreview) }}" class="after:absolute after:inset-0 group-hover/card:underline">{{ $featuredArticle->title }}</a>
+                                <a href="{{ \App\Support\ArticlePage::url($superblog, $featuredArticle, $isPreview) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:underline">{{ $featuredArticle->title }}</a>
                             </h2>
                             <x-article-date-lines :article="$featuredArticle" class="text-xs text-ink/60" />
                             <x-preview-edit-link :article="$featuredArticle" :superblog="$superblog" :is-preview="$isPreview" />
@@ -75,7 +75,7 @@
                     <h2 id="latest-sidebar-heading" class="mb-1 border-b-3 border-primary pb-2 {{ $eyebrow }}">Mest lästa artiklar just nu</h2>
                     @forelse ($manualArticles as $article)
                         <div class="group/card relative border-b border-ink/12 py-3">
-                            <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview) }}" class="block font-medium after:absolute after:inset-0 group-hover/card:underline">{{ $article->title }}</a>
+                            <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview) }}" class="block font-medium after:absolute after:inset-0 after:z-1 group-hover/card:underline">{{ $article->title }}</a>
                             <x-article-date-lines :article="$article" class="mt-1 text-[11px] text-ink/60" />
                             <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview" class="mt-1.5" />
                         </div>

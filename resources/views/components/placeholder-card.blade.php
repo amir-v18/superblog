@@ -13,7 +13,7 @@
     @if ($article && $superblog)
         {{-- Exactly two lines tall (2 × 1.35em): a taller minimum height let the top of a clamped third line show under the "…". --}}
         <h3 class="my-1.75 line-clamp-2 min-h-[2.7em] font-display text-sm leading-[1.35] font-semibold">
-            <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview) }}" class="after:absolute after:inset-0 group-hover/card:underline">{{ $article->title }}</a>
+            <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:underline">{{ $article->title }}</a>
         </h3>
         <x-article-date-lines :article="$article" class="text-[11px] text-ink/60" />
         <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview" />
