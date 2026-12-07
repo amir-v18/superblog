@@ -1560,16 +1560,16 @@ document.querySelectorAll('form').forEach((form) => {
     });
 });
 
-// Dator/Mobil in the builder preview: mobile is 390 px, desktop is drawn 1240 px wide and scaled to fit (never under 30 %).
+// Dator/Mobil in the builder preview: desktop is drawn 1240 px wide and mobile 390 px, each scaled down to fit the pane on any
+// screen, so the preview never spills sideways.
 const previewPane = document.querySelector('[data-preview-pane]');
 const previewDevices = document.querySelector('[data-preview-devices]');
 const previewFrame = document.querySelector('[data-preview-frame]');
 const previewIframe = previewFrame?.querySelector('iframe');
 
-// fit: desktop is scaled down to the pane; mobile is always shown at full size.
 const DEVICES = {
-    desktop: { width: 1240, fit: true },
-    mobile: { width: 390, fit: false },
+    desktop: { width: 1240 },
+    mobile: { width: 390 },
 };
 
 if (previewPane && previewDevices) {
@@ -1583,8 +1583,10 @@ if (previewPane && previewDevices) {
 
     const render = () => {
         const current = DEVICES[device];
-        // clientWidth includes the pane's 2 × 20 px padding, so 40 px is subtracted.
-        const scale = current.fit ? Math.min(1, Math.max(0.3, (previewPane.clientWidth - 40) / current.width)) : 1;
+        // clientWidth includes the pane's padding, which changes with the screen size.
+        const style = getComputedStyle(previewPane);
+        const available = previewPane.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const scale = Math.min(1, Math.max(0.1, available / current.width));
 
         // transform shrinks only the look, so the iframe keeps a 1240 px viewport; the frame gets the scaled size and clips the rest.
         previewFrame.style.width = `${current.width * scale}px`;

@@ -329,7 +329,7 @@
         </section>
 
         {{-- Stacks below the builder on small screens and shares the remaining grid width on desktop. --}}
-        <section aria-label="Förhandsvisning" class="flex h-[70vh] min-w-0 flex-col bg-studio-preview-bg lg:h-auto lg:min-h-0">
+        <section aria-label="Förhandsvisning" class="flex h-[70vh] h-[70dvh] min-w-0 flex-col bg-studio-preview-bg lg:h-auto lg:min-h-0">
             <div class="flex flex-wrap items-center gap-3 border-b border-studio-line bg-studio-side px-4 py-2.25 text-[13px] text-studio-muted">
                 <code class="min-w-0 flex-1 truncate rounded-md bg-studio-bg px-2.5 py-1 text-studio-ink">{{ $superblog->domain ? 'https://'.$superblog->domain : 'Ingen webbadress än' }}</code>
                 {{-- Hidden until app.js runs, so the controls only appear when switching the preview works. --}}
@@ -338,7 +338,7 @@
                     <button type="button" data-preview-device="mobile" aria-pressed="false" class="rounded-md px-3.5 py-1.5 text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-pressed:bg-studio-brand aria-pressed:text-studio-on-brand studio-focus-ring">Mobil</button>
                 </div>
             </div>
-            <div data-preview-pane class="flex flex-1 flex-col overflow-auto p-5">
+            <div data-preview-pane class="flex flex-1 flex-col overflow-auto p-3 sm:p-5">
                 {{-- The empty hint lives in the builder, not in the iframe, so it can never end up on the public site. --}}
                 @if ($publishedArticlesCount === 0)
                     @php
@@ -354,10 +354,11 @@
                         <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => $emptyNextTab]) }}" data-empty-magazine-next class="font-bold text-studio-brand-text studio-focus-ring">{{ $emptyNextLabel }} →</a>
                     </div>
                 @endif
-                {{-- Without JS the frame fills the pane unscaled. app.js sizes it per device; overflow-hidden clips the space the scaled iframe still takes up. --}}
+                {{-- Without JS the frame fills the pane unscaled. app.js sizes it per device; overflow-hidden clips the space the scaled iframe still takes up.
+                     max-w-none: the iframe is drawn wider than the frame and scaled down, so the global iframe max-width must not apply. --}}
                 <div data-preview-frame class="mx-auto min-h-0 w-full flex-1 overflow-hidden bg-white shadow-[0_14px_50px_var(--color-studio-preview-shadow)]">
                     {{-- A real page in an iframe, so the preview uses the public theme CSS without mixing it into the admin. It reloads with the builder on save and tab change. --}}
-                    <iframe src="{{ route('admin.superblogs.preview', $superblog) }}" title="Förhandsvisning av {{ $superblog->name }}" class="block h-full w-full origin-top-left"></iframe>
+                    <iframe src="{{ route('admin.superblogs.preview', $superblog) }}" title="Förhandsvisning av {{ $superblog->name }}" class="block h-full w-full max-w-none origin-top-left"></iframe>
                 </div>
             </div>
         </section>
