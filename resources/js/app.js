@@ -1266,6 +1266,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
                 if (wrapper.dataset.blockType === 'image' && imageInput) {
                     imageInput.value = '';
                     if (aiGeneratedField) aiGeneratedField.value = '0';
+                    syncThumbnail();
                 }
                 wrapper.remove();
             } else {
@@ -1345,12 +1346,34 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
 
     let fillingGeneratedImage = false;
 
-    const showGenerateImageStatus = (message, isError = false) => {
+    // tone: 'muted' while working, 'ok' when done, 'bad' on errors.
+    const showGenerateImageStatus = (message, tone = 'muted') => {
         if (!generateImageStatus) return;
         generateImageStatus.textContent = message;
         generateImageStatus.hidden = message === '';
-        generateImageStatus.classList.toggle('text-studio-bad', isError);
-        generateImageStatus.classList.toggle('text-studio-muted', !isError);
+        generateImageStatus.classList.toggle('text-studio-bad', tone === 'bad');
+        generateImageStatus.classList.toggle('text-studio-ok', tone === 'ok');
+        generateImageStatus.classList.toggle('font-medium', tone !== 'muted');
+        generateImageStatus.classList.toggle('text-studio-muted', tone === 'muted');
+    };
+
+    const thumbnailWrap = form.querySelector('[data-image-thumbnail-wrap]');
+    const thumbnail = form.querySelector('[data-image-thumbnail]');
+    const thumbnailLoading = form.querySelector('[data-image-thumbnail-loading]');
+    const hasCurrentImage = () => Boolean(imageInput?.files?.length
+        || (form.dataset.originalImageId && removeImageField?.value !== '1'));
+    const syncThumbnail = ({ loading = false } = {}) => {
+        if (!thumbnailWrap || !thumbnail) return;
+        const file = imageInput?.files?.[0];
+        if (file) {
+            if (thumbnail.dataset.objectUrl) URL.revokeObjectURL(thumbnail.dataset.objectUrl);
+            thumbnail.dataset.objectUrl = URL.createObjectURL(file);
+            thumbnail.src = thumbnail.dataset.objectUrl;
+        }
+        const showImage = hasCurrentImage() && Boolean(thumbnail.getAttribute('src'));
+        thumbnail.hidden = !showImage;
+        if (thumbnailLoading) thumbnailLoading.hidden = !loading;
+        thumbnailWrap.hidden = !showImage && !loading;
     };
 
     imageInput?.addEventListener('change', () => {
@@ -1360,6 +1383,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         if (aiImageBadge) aiImageBadge.hidden = !(fillingGeneratedImage && file);
         if (!file) return;
         removeImageField.value = '0';
+        syncThumbnail();
         if (!legacyMode && !body.querySelector('[data-block-type="image"]')) {
             // A new image goes right under the introduction; the block can be moved afterwards.
             const imageBlock = makeWrapper('image');
@@ -1378,7 +1402,11 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         syncFields();
         const titleText = (titleField?.value ?? title.textContent ?? '').trim();
         if (titleText === '') {
-            showGenerateImageStatus('Skriv en rubrik innan du genererar en bild.', true);
+            showGenerateImageStatus('Skriv en rubrik innan du genererar en bild.', 'bad');
+            return;
+        }
+        // A second click must not silently throw away the image the first one made.
+        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en ny AI-bild. Vill du fortsätta?')) {
             return;
         }
         const introduction = (body.querySelector('[data-block-type="introduction"] [data-editor-text]')?.textContent
@@ -1390,6 +1418,8 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         generateImageButton.setAttribute('aria-busy', 'true');
         if (generateImageLabel) generateImageLabel.textContent = 'Skapar bild…';
         showGenerateImageStatus('Skapar bild… Det kan ta upp till en minut.');
+        syncThumbnail({ loading: true });
+        let generated = false;
 
         try {
             const response = await fetch(generateImageButton.dataset.url, {
@@ -1407,7 +1437,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
                 const message = response.status === 429
                     ? 'För många bilder på kort tid. Vänta en minut och försök igen.'
                     : result?.message ?? 'Bilden kunde inte skapas. Försök igen.';
-                showGenerateImageStatus(message, true);
+                showGenerateImageStatus(message, 'bad');
                 return;
             }
 
@@ -1426,13 +1456,15 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             } finally {
                 fillingGeneratedImage = false;
             }
-            showGenerateImageStatus('Bilden är klar. Spara för att behålla den.');
+            generated = true;
+            showGenerateImageStatus('✓ Bilden är klar och visas under inledningen. Spara för att behålla den.', 'ok');
         } catch {
-            showGenerateImageStatus('Bilden kunde inte skapas. Kontrollera anslutningen och försök igen.', true);
+            showGenerateImageStatus('Bilden kunde inte skapas. Kontrollera anslutningen och försök igen.', 'bad');
         } finally {
+            syncThumbnail();
             generateImageButton.disabled = false;
             generateImageButton.removeAttribute('aria-busy');
-            if (generateImageLabel) generateImageLabel.textContent = idleLabel;
+            if (generateImageLabel) generateImageLabel.textContent = generated ? 'Generera en ny bild' : idleLabel;
         }
     });
 
@@ -1447,6 +1479,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         if (aiImageBadge) aiImageBadge.hidden = true;
         syncImageAltRequirement();
         syncRemoveImageButton();
+        syncThumbnail();
         setDirty();
         updateBlockControls();
         syncFields();

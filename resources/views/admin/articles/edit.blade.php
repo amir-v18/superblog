@@ -179,7 +179,7 @@
                     <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="group inline-flex rounded-lg border border-studio-line bg-studio-contrast/5 px-3 py-2 text-sm font-medium hover:bg-studio-contrast/10 items-center gap-2 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">
                         {{-- Shown while app.js marks the button aria-busy. --}}
                         <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
-                        <span data-generate-image-label>Generera bild med AI</span>
+                        <span data-generate-image-label>{{ $image ? 'Generera en ny bild' : 'Generera bild med AI' }}</span>
                     </button>
                 </div>
                 <input type="hidden" name="image_ai_generated" value="0" data-image-ai-generated-field>
@@ -190,6 +190,16 @@
                         {{ $article->ai_image_error ?: 'Den automatiska bilden kunde inte skapas.' }}
                     @endif
                 </p>
+                {{-- The current image, so a generated or uploaded one is visible here and not only up in the text. --}}
+                <figure data-image-thumbnail-wrap class="mt-4 w-full max-w-sm" @if (! $image) hidden @endif>
+                    <div class="relative aspect-3/2 overflow-hidden rounded-lg border border-studio-line bg-studio-bg">
+                        <img data-image-thumbnail src="{{ $image ? $imageUrl : '' }}" alt="" @if (! $image) hidden @endif class="absolute inset-0 size-full object-cover">
+                        <div data-image-thumbnail-loading hidden class="absolute inset-0 grid place-items-center bg-studio-bg/85 text-sm text-studio-muted">
+                            <span class="inline-flex items-center gap-2"><span aria-hidden="true" class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"></span>Skapar bild…</span>
+                        </div>
+                    </div>
+                    <figcaption class="mt-1.5 text-[13px] text-studio-muted">Visas under inledningen.</figcaption>
+                </figure>
                 @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-start">
                     <label class="block text-sm font-medium" for="article-image">Ladda upp eller byt bild
