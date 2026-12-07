@@ -9,6 +9,7 @@ use App\Models\Superblog;
 use App\Models\User;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleHtmlSanitizer;
+use App\Support\CustomerUrl;
 use DOMDocument;
 use DOMElement;
 use DOMText;
@@ -19,7 +20,8 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Removes a departing customer's backlinks by exact URL host (www and subdomains are other hosts).
+ * Removes a departing customer's backlinks by URL host: "kund.se" and "www.kund.se" are the same customer, other
+ * subdomains are other hosts. Product URLs compare with CustomerUrl (scheme, www and a trailing slash do not matter).
  *
  * Product/service links lose the whole sentence around their anchor; other matching links are unwrapped and keep
  * their text. Saved ArticleLinks to the host are deleted. The working copy and the frozen public snapshot are
@@ -38,7 +40,7 @@ class BacklinkRemover
         private readonly WarningRecorder $warnings,
     ) {}
 
-    /** Accepts "kund.se" or a full URL and returns the lowercase host, or null when it is not a valid host. */
+    /** Accepts "kund.se", "www.kund.se" or a full URL and returns the lowercase host without www, or null. */
     public static function normalizeHost(?string $input): ?string
     {
         $input = trim((string) $input);
@@ -47,7 +49,7 @@ class BacklinkRemover
         }
 
         $host = parse_url(str_contains($input, '://') ? $input : 'https://'.$input, PHP_URL_HOST);
-        $host = is_string($host) ? rtrim(strtolower($host), '.') : '';
+        $host = is_string($host) ? (string) CustomerUrl::host($host) : '';
 
         return preg_match(self::HOST_PATTERN, $host) === 1 ? $host : null;
     }
@@ -160,7 +162,7 @@ class BacklinkRemover
     {
         $productUrls = collect($removedLinks)
             ->filter(fn (array $link): bool => in_array($link['type'] ?? null, self::PRODUCT_TYPES, true))
-            ->pluck('url')->map(fn ($url): string => trim((string) $url))->unique()->values()->all();
+            ->pluck('url')->map(fn ($url): ?string => CustomerUrl::key((string) $url))->filter()->unique()->values()->all();
 
         $failedUrls = [];
         $cleaned = $format === ArticleContentFormat::BlocksV1->value
@@ -170,7 +172,7 @@ class BacklinkRemover
         // Only a product/service sentence that could not be removed counts as a failed cleanup. Brand and other
         // link texts are meant to stay, and the same words elsewhere in the article are ordinary text.
         $remaining = collect($removedLinks)
-            ->filter(fn (array $link): bool => in_array(trim((string) ($link['url'] ?? '')), $failedUrls, true))
+            ->filter(fn (array $link): bool => in_array(CustomerUrl::key((string) ($link['url'] ?? '')), $failedUrls, true))
             ->map(fn (array $link): string => trim((string) ($link['anchor_text'] ?? '')) ?: (string) $link['url'])
             ->unique()->values()->all();
 
@@ -196,7 +198,7 @@ class BacklinkRemover
         } catch (ValidationException) {
             // Removing a sentence would leave an invalid article (for example an empty introduction with nothing
             // to promote). Unwrap the links only and send the article to a human.
-            $failedUrls = array_values(array_intersect($productUrls, array_map('trim', $this->hrefs($content, ArticleContentFormat::BlocksV1->value))));
+            $failedUrls = array_values(array_intersect($productUrls, array_map(fn (string $href): ?string => CustomerUrl::key($href), $this->hrefs($content, ArticleContentFormat::BlocksV1->value))));
 
             return $this->documents->serialize($this->cleanBlocks($document, $host, $productUrls, removeSentences: false));
         }
@@ -263,7 +265,7 @@ class BacklinkRemover
             $range = null;
             foreach ($runs as $run) {
                 $length = strlen((string) $run['text']);
-                if ($range === null && $length > 0 && isset($run['href']) && in_array(trim((string) $run['href']), $productUrls, true)) {
+                if ($range === null && $length > 0 && isset($run['href']) && in_array(CustomerUrl::key((string) $run['href']), $productUrls, true)) {
                     $range = [strlen($text), strlen($text) + $length];
                 }
                 $text .= (string) $run['text'];
@@ -394,7 +396,7 @@ class BacklinkRemover
 
                 $changed = true;
                 $parent = $link->parentNode;
-                $isProduct = in_array(trim($link->getAttribute('href')), $productUrls, true);
+                $isProduct = in_array(CustomerUrl::key($link->getAttribute('href')), $productUrls, true);
 
                 if ($isProduct && $parent instanceof DOMElement && $this->onlyTextAround($parent, $link)) {
                     $before = '';
@@ -419,7 +421,7 @@ class BacklinkRemover
 
                 if ($isProduct) {
                     // Formatting around the link makes sentence removal unsafe; unwrap it and flag the article.
-                    $failedUrls[] = trim($link->getAttribute('href'));
+                    $failedUrls[] = (string) CustomerUrl::key($link->getAttribute('href'));
                 }
 
                 while ($link->firstChild) {
@@ -466,7 +468,7 @@ class BacklinkRemover
     {
         $urlHost = parse_url(trim((string) $url), PHP_URL_HOST);
 
-        return is_string($urlHost) && rtrim(strtolower($urlHost), '.') === $host;
+        return is_string($urlHost) && CustomerUrl::host($urlHost) === $host;
     }
 
     /** @return array{article: Article, saved_links: int, product_links: int, text_links: int, live: bool} */

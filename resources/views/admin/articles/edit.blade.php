@@ -111,7 +111,7 @@
                     <p id="link-popover-heading" data-link-popover-heading class="text-sm font-semibold"></p>
                     <p class="mt-1 text-sm text-studio-muted">Länktext: <q data-link-popover-text class="break-words text-studio-ink"></q></p>
                     <label for="link-popover-url" class="mt-3 block text-sm font-medium">Webbadress</label>
-                    <input id="link-popover-url" data-link-popover-url type="url" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error link-popover-replaces"
+                    <input id="link-popover-url" data-link-popover-url type="text" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error link-popover-replaces"
                            class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     <p id="link-popover-replaces" data-link-popover-replaces hidden class="mt-2 break-words text-sm text-studio-warn-ink"></p>
                     <p id="link-popover-error" data-link-popover-error hidden role="alert" class="mt-2 text-sm text-studio-bad"></p>
@@ -214,7 +214,7 @@
                     <div class="space-y-3">
                     <h3 class="text-sm font-medium">Varumärkeslänk <span class="font-normal text-studio-muted">(under Källor)</span></h3>
                     <label class="block text-sm font-medium" for="brand-url">Varumärkets webbadress <span data-required-marker="brand-url" @unless ($customerLinksRequired) hidden @endunless class="font-semibold text-studio-bad" aria-hidden="true">*</span>
-                        <input id="brand-url" name="links[brand][url]" type="url" inputmode="url" maxlength="2048" value="{{ old('links.brand.url', $brandLink->url ?? '') }}" data-editor-link-url="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
+                        <input id="brand-url" name="links[brand][url]" type="text" inputmode="url" maxlength="2048" value="{{ old('links.brand.url', $brandLink->url ?? '') }}" data-editor-link-url="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     </label>
                     <label class="block text-sm font-medium" for="brand-anchor">Varumärkets länktext <span data-required-marker="brand-anchor" @unless ($customerLinksRequired) hidden @endunless class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="brand-anchor" name="links[brand][anchor_text]" maxlength="255" value="{{ old('links.brand.anchor_text', $brandLink->anchor_text ?? '') }}" data-editor-link-anchor="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">

@@ -4,6 +4,12 @@ const paginationRequests = new Map();
 // Unsaved Innehåll checkbox choices by article id (true = selected). They survive pagination and live refreshes,
 // and the selection form adds the ones on other pages before it submits, so no check is silently dropped.
 const pendingSelection = new Map();
+
+// Mirrors App\Support\CustomerUrl::withScheme(): "vaning18.se/x" is typed as a site, not a relative path.
+function withUrlScheme(value) {
+    const trimmed = value.trim();
+    return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*(?::\d+)?(?:[/?#]|$)/i.test(trimmed) ? `https://${trimmed}` : trimmed;
+}
 let selectionSubmitting = false;
 
 function selectionCheckboxes(root = document) {
@@ -593,7 +599,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         const brandText = form.querySelector('[data-editor-link-anchor="brand"]')?.value.trim() ?? '';
         let hasBrand = false;
         try {
-            hasBrand = ['http:', 'https:'].includes(new URL(brandUrl).protocol) && Boolean(brandText);
+            hasBrand = ['http:', 'https:'].includes(new URL(withUrlScheme(brandUrl)).protocol) && Boolean(brandText);
         } catch {}
         const brandRow = form.querySelector('[data-editor-brand-row]');
         const brandPreviewLink = form.querySelector('[data-editor-brand-preview]');
@@ -955,7 +961,9 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     };
 
     const applyLinkPopover = () => {
-        const href = linkPopover.querySelector('[data-link-popover-url]').value.trim();
+        const urlField = linkPopover.querySelector('[data-link-popover-url]');
+        const href = withUrlScheme(urlField.value);
+        urlField.value = href;
         const error = linkPopover.querySelector('[data-link-popover-error]');
         const message = linkUrlError(href, linkPopoverType);
         if (message) {

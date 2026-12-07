@@ -65,6 +65,37 @@ class CustomerLinkPublicationTest extends TestCase
         $this->assertSame('published', Article::query()->sole()->status);
     }
 
+    public function test_customer_links_match_regardless_of_scheme_www_and_trailing_slash(): void
+    {
+        [$admin, $superblog] = $this->magazine();
+
+        $this->actingAs($admin)->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Med olika stavningar',
+            'document' => $this->document(withProductLink: true, productHref: 'http://WWW.kund.example.test/produkt/'),
+            'links' => [
+                'brand' => ['url' => 'www.kund.example.test', 'anchor_text' => 'Kund AB'],
+                'product' => ['url' => 'kund.example.test/produkt', 'anchor_text' => 'Produkten'],
+            ],
+            'publish_after_save' => '1',
+        ])->assertSessionHasNoErrors();
+
+        $article = Article::query()->sole();
+        $this->assertSame('published', $article->status);
+        $this->assertEqualsCanonicalizing(
+            ['https://www.kund.example.test', 'https://kund.example.test/produkt'],
+            $article->articleLinks()->pluck('url')->all(),
+        );
+        $this->assertStringContainsString('rel="sponsored"', $this->get(route('admin.superblogs.articles.edit', [$superblog, $article]))->getContent());
+
+        // The path still matters: another page on the same site is not the product link.
+        $this->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Annan sida',
+            'document' => $this->document(withProductLink: true, productHref: 'https://kund.example.test/annan'),
+            'links' => $this->links(),
+            'publish_after_save' => '1',
+        ])->assertSessionHasErrors(['links.product.url']);
+    }
+
     public function test_innehall_batch_publication_skips_a_manual_article_without_customer_links(): void
     {
         [$admin, $superblog] = $this->magazine();
@@ -97,13 +128,13 @@ class CustomerLinkPublicationTest extends TestCase
         ];
     }
 
-    private function document(bool $withProductLink = false): string
+    private function document(bool $withProductLink = false, string $productHref = 'https://kund.example.test/produkt'): string
     {
         $blocks = [['id' => (string) Str::uuid(), 'type' => 'introduction', 'runs' => [['text' => self::INTRODUCTION]]]];
         if ($withProductLink) {
             $blocks[] = ['id' => (string) Str::uuid(), 'type' => 'paragraph', 'runs' => [
                 ['text' => 'Prova '],
-                ['text' => 'Produkten', 'href' => 'https://kund.example.test/produkt'],
+                ['text' => 'Produkten', 'href' => $productHref],
                 ['text' => ' i dag.'],
             ]];
         }

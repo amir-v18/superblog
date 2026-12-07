@@ -22,6 +22,7 @@ use App\Support\ArticleImageProcessor;
 use App\Support\ArticlePublicationPlan;
 use App\Support\ArticlePublicationSnapshot;
 use App\Support\ArticleSlug;
+use App\Support\CustomerUrl;
 use App\Support\LegacyArticleDocumentConverter;
 use App\Support\SuperblogPublishingReadiness;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -746,7 +747,7 @@ class ArticleController extends Controller
         $errors = [];
 
         $product = $links->first(fn ($link): bool => in_array($link->type, ['product', 'service'], true));
-        if (! $filled($product) || ! in_array(trim((string) $product->url), array_map('trim', $bodyHrefs), true)) {
+        if (! $filled($product) || ! collect($bodyHrefs)->contains(fn ($href): bool => CustomerUrl::same((string) $href, (string) $product->url))) {
             $errors['links.product.url'] = 'Lägg till en produkt- eller tjänstelänk i texten innan artikeln publiceras: markera text och välj ”Infoga produktlänk”.';
         }
 

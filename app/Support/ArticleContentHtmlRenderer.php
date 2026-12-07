@@ -22,7 +22,7 @@ class ArticleContentHtmlRenderer
             }
 
             $href = html_entity_decode($hrefMatch[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            if (! in_array($href, $sponsoredUrls, true)) {
+            if (! in_array(CustomerUrl::key($href), $sponsoredUrls, true)) {
                 return $matches[0];
             }
 
@@ -163,10 +163,11 @@ class ArticleContentHtmlRenderer
             if (isset($run['href'])) {
                 $href = (string) $run['href'];
                 $attributes = ' href="'.$this->escape($href).'"';
-                if (in_array($href, $links['sponsored'], true)) {
+                $key = CustomerUrl::key($href);
+                if ($key !== null && in_array($key, $links['sponsored'], true)) {
                     $attributes .= ' rel="sponsored"';
                 }
-                if ($editor && in_array($href, $links['product'], true)) {
+                if ($editor && $key !== null && in_array($key, $links['product'], true)) {
                     $attributes .= ' data-article-product-link';
                 }
                 $text = '<a'.$attributes.'>'.$text.'</a>';
@@ -190,8 +191,8 @@ class ArticleContentHtmlRenderer
                 continue;
             }
 
-            $url = trim((string) $link->url);
-            if (! in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+            $url = CustomerUrl::key($link->url);
+            if ($url === null) {
                 continue;
             }
 

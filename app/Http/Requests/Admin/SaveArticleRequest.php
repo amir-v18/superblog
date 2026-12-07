@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Models\Article;
 use App\Models\Superblog;
+use App\Support\CustomerUrl;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 
@@ -25,6 +26,23 @@ class SaveArticleRequest extends FormRequest
         return $article instanceof Article
             && (int) $article->superblog_id === (int) $superblog->getKey()
             && in_array($article->status, ['draft', 'published'], true);
+    }
+
+    /** "vaning18.se" and "www.vaning18.se" are accepted in the customer link fields and saved with https://. */
+    protected function prepareForValidation(): void
+    {
+        $links = $this->input('links');
+        if (! is_array($links)) {
+            return;
+        }
+
+        foreach (['brand', 'product'] as $key) {
+            if (is_array($links[$key] ?? null) && is_string($links[$key]['url'] ?? null)) {
+                $links[$key]['url'] = CustomerUrl::withScheme($links[$key]['url']);
+            }
+        }
+
+        $this->merge(['links' => $links]);
     }
 
     public function rules(): array

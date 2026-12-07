@@ -26,7 +26,7 @@ class BacklinkRemovalTest extends TestCase
             $this->block('introduction', [$this->textRun('En introduktion om hösten och nya produkter för hemmet.')]),
             $this->block('paragraph', [
                 $this->textRun('Första meningen stannar. Köp '),
-                $this->textRun('Mjuka lampan', 'https://kund.se/lampa'),
+                $this->textRun('Mjuka lampan', 'http://www.kund.se/lampa/'),
                 $this->textRun(' i dag. Sista meningen stannar.'),
             ]),
             $this->block('paragraph', [
@@ -34,6 +34,8 @@ class BacklinkRemovalTest extends TestCase
                 $this->textRun('leverantören', 'https://kund.se/om'),
                 $this->textRun(' och hos '),
                 $this->textRun('grannen', 'https://www.kund.se/'),
+                $this->textRun(' och '),
+                $this->textRun('butiken', 'https://shop.kund.se/'),
                 $this->textRun('.'),
             ]),
         ], [
@@ -52,9 +54,10 @@ class BacklinkRemovalTest extends TestCase
         $article->refresh();
         $paragraphs = $this->paragraphTexts($article->content);
         $this->assertSame('Första meningen stannar. Sista meningen stannar.', $paragraphs[1]);
-        $this->assertSame('Läs mer hos leverantören och hos grannen.', $paragraphs[2]);
-        $this->assertStringContainsString('https://www.kund.se/', $article->content, 'www is a different host.');
-        $this->assertStringNotContainsString('https://kund.se', $article->content);
+        $this->assertSame('Läs mer hos leverantören och hos grannen och butiken.', $paragraphs[2]);
+        $this->assertStringNotContainsString('//kund.se', $article->content);
+        $this->assertStringNotContainsString('www.kund.se', $article->content, 'www is the same customer.');
+        $this->assertStringContainsString('https://shop.kund.se/', $article->content, 'Other subdomains are other hosts.');
         $this->assertSame(['https://annan.se'], $article->articleLinks()->pluck('url')->all());
 
         // The live version is cleaned too, without republishing, and stays published.
