@@ -213,7 +213,8 @@
                  summarised here (app.js keeps the summary current); the brand link is edited here and shown under Källor. --}}
             @php($productUrl = old('links.product.url', $productLink->url ?? ''))
             @php($productAnchor = old('links.product.anchor_text', $productLink->anchor_text ?? ''))
-            @php($customerLinksRequired = $article->source_type !== 'rss')
+            {{-- Only for going live: a published article can be updated without them (see ensureCustomerLinksArePresent). --}}
+            @php($customerLinksRequired = $article->source_type !== 'rss' && $article->status !== 'published')
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading" @if ($customerLinksRequired) data-customer-links-required @endif>
                 <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Kundlänkar</h2>
                 @if ($customerLinksRequired)

@@ -112,6 +112,43 @@ class CustomerLinkPublicationTest extends TestCase
         $this->assertSame('draft', $article->fresh()->status);
     }
 
+    public function test_a_live_article_stays_live_and_can_be_updated_after_its_customer_links_are_removed(): void
+    {
+        [$admin, $superblog] = $this->magazine();
+        $superblog->update(['status' => 'published', 'domain' => 'kundlankar.example.test']);
+        $this->actingAs($admin)->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Live med kundlänkar',
+            'document' => $this->document(withProductLink: true),
+            'links' => $this->links(),
+            'publish_after_save' => '1',
+        ])->assertSessionHasNoErrors();
+        $article = Article::query()->sole();
+
+        // The customer leaves: links gone from the article, then an edit is published from the editor and from Innehåll.
+        $article->articleLinks()->delete();
+        $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'Live utan kundlänkar',
+            'document' => $this->document(),
+            'publish_after_save' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('published', $article->fresh()->status);
+        $this->assertSame('Live utan kundlänkar', $article->fresh()->published_snapshot['title']);
+
+        $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'Uppdaterad i Innehåll',
+            'document' => $this->document(),
+        ])->assertSessionHasNoErrors();
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertSessionHas('status', fn (string $message): bool => str_contains($message, '1 artikel uppdaterades'));
+        $this->assertSame('Uppdaterad i Innehåll', $article->fresh()->published_snapshot['title']);
+
+        // Once withdrawn, going live again needs both links.
+        $article->fresh()->forceFill(['status' => 'draft'])->save();
+        $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))
+            ->assertSessionHasErrors(['links.product.url', 'links.brand.url']);
+        $this->assertSame('draft', $article->fresh()->status);
+    }
+
     /** @return array{0: User, 1: Superblog} */
     private function magazine(): array
     {

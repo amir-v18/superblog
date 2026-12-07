@@ -747,13 +747,15 @@ class ArticleController extends Controller
 
     /**
      * Manual articles are customer content: they need a brand link (Källor) and a product/service link placed in
-     * the text before they are published (decided 4 December 2026). Checked on every publication path.
+     * the text before they go live (decided 4 December 2026). Checked on every path that takes an article live.
+     * An article that is already live may be updated without them, for example after a customer's links were
+     * removed: it stays published until someone withdraws it (decided 7 December 2026).
      *
      * @param  list<string>  $bodyHrefs
      */
     private function ensureCustomerLinksArePresent(Article $article, array $bodyHrefs): void
     {
-        if ($article->source_type !== 'manual') {
+        if ($article->source_type !== 'manual' || $article->status === 'published') {
             return;
         }
 
