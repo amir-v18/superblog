@@ -1554,8 +1554,31 @@ if (previewIframe) {
         }
     };
 
+    // Links to other sites (sources, customer links) open in a new tab: most sites refuse to be shown in a frame
+    // ("refused to connect"). Links within the magazine preview stay in the frame.
+    const openExternalLinksOutside = () => {
+        const doc = previewIframe.contentDocument;
+        if (!doc?.documentElement || doc.documentElement.dataset.externalLinksHandled) {
+            return;
+        }
+        doc.documentElement.dataset.externalLinksHandled = '1';
+        doc.addEventListener('click', (event) => {
+            // The target belongs to the iframe's window, so check against that window's Element, not ours.
+            const link = event.target instanceof (doc.defaultView?.Element ?? Element) ? event.target.closest('a[href]') : null;
+            if (!link || event.defaultPrevented) return;
+
+            const url = new URL(link.getAttribute('href'), doc.baseURI);
+            if (!['http:', 'https:'].includes(url.protocol) || url.origin === window.location.origin) return;
+
+            event.preventDefault();
+            window.open(url.href, '_blank', 'noopener,noreferrer');
+        });
+    };
+
     // Also covers unsaved values that are already in the form, e.g. old input after a validation error.
     previewIframe.addEventListener('load', sync);
+    previewIframe.addEventListener('load', openExternalLinksOutside);
+    openExternalLinksOutside();
     nameInput?.addEventListener('input', sync);
     themeRadios.forEach((radio) => radio.addEventListener('change', sync));
     sync();
