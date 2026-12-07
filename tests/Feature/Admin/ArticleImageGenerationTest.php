@@ -1,0 +1,252 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Contracts\ArticleRewriteProvider;
+use App\Jobs\GenerateArticleImage;
+use App\Jobs\RewriteRssArticle;
+use App\Models\Article;
+use App\Models\Superblog;
+use App\Models\Template;
+use App\Models\User;
+use App\Models\Warning;
+use App\Services\ArticleImageService;
+use App\Services\ArticleRewriteDispatcher;
+use App\Services\ArticleRewriteService;
+use App\Support\ArticleContentDocument;
+use App\Support\ArticleWorkingFingerprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\Concerns\CreatesCustomerLinks;
+use Tests\TestCase;
+
+class ArticleImageGenerationTest extends TestCase
+{
+    use CreatesCustomerLinks, RefreshDatabase;
+
+    private int $imageStatus = 200;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+        Storage::fake('article_media');
+        config([
+            'services.article_images.provider' => 'openai',
+            'services.article_images.providers.openai.api_key' => 'test-key',
+        ]);
+        // One closure fake: a second Http::fake() would not replace it.
+        Http::fake(fn () => $this->imageStatus === 200
+            ? Http::response(['data' => [['b64_json' => base64_encode($this->png())]]])
+            : Http::response(['error' => ['message' => 'nope', 'param' => $this->imageStatus === 400 ? 'model' : null]], $this->imageStatus));
+    }
+
+    public function test_a_finished_rewrite_queues_an_illustration_that_lands_after_the_introduction(): void
+    {
+        [, $superblog, $article] = $this->rewrittenRssArticle();
+
+        Queue::assertPushed(GenerateArticleImage::class);
+        $this->assertSame('queued', $article->fresh()->ai_image_status);
+
+        $this->runImageJob($article);
+
+        $article->refresh()->load('image');
+        $this->assertNull($article->ai_image_status);
+        $this->assertTrue($article->image->ai_generated);
+        $this->assertSame('image/jpeg', $article->image->mime_type);
+        $this->assertSame('AI-genererad illustration: A rewritten title', $article->image->alt_text);
+        Storage::disk('article_media')->assertExists($article->image->path);
+        $this->assertSame('ready', $article->ai_status, 'The text stays ready and selectable.');
+
+        $blocks = app(ArticleContentDocument::class)->readFrom($article)['blocks'];
+        $this->assertSame('introduction', $blocks[0]['type']);
+        $this->assertSame('image', $blocks[1]['type']);
+        $this->assertSame((int) $article->image->getKey(), $blocks[1]['media_id']);
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.openai.com/v1/images/generations'
+            && str_contains($request['prompt'], 'not photorealistic')
+            && str_contains($request['prompt'], 'A rewritten title'));
+    }
+
+    public function test_the_job_never_replaces_an_image_or_overwrites_an_edit_made_after_queueing(): void
+    {
+        [, , $article] = $this->rewrittenRssArticle();
+        $article->forceFill(['title' => 'Edited by a person'])->save();
+
+        $this->runImageJob($article);
+
+        $this->assertNull($article->fresh()->ai_image_status);
+        $this->assertNull($article->fresh()->image);
+        $this->assertSame('Edited by a person', $article->fresh()->title);
+        Http::assertNothingSent();
+
+        [, , $withImage] = $this->rewrittenRssArticle();
+        $withImage->image()->create(['path' => 'articles/own.jpg', 'filename' => 'own.jpg', 'mime_type' => 'image/jpeg', 'alt_text' => 'Own photo']);
+        $this->runImageJob($withImage);
+
+        $this->assertSame('Own photo', $withImage->fresh()->image->alt_text);
+        $this->assertFalse($withImage->fresh()->image->ai_generated);
+    }
+
+    public function test_a_failed_illustration_warns_and_any_new_image_clears_the_warning(): void
+    {
+        $this->imageStatus = 403;
+        [, , $article] = $this->rewrittenRssArticle();
+        $job = $this->imageJobFor($article);
+
+        try {
+            $job->handle(app(ArticleImageService::class), app(ArticleContentDocument::class), app(ArticleWorkingFingerprint::class));
+            $this->fail('The provider error should reach the queue for a retry.');
+        } catch (\Throwable $exception) {
+            $job->failed($exception);
+        }
+
+        $article->refresh();
+        $this->assertSame('failed', $article->ai_image_status);
+        $this->assertStringContainsString('nekade bildgenerering', $article->ai_image_error);
+        $this->assertSame('ready', $article->ai_status);
+        $this->assertDatabaseHas('warnings', ['type' => Warning::TYPE_AI_IMAGE_FAILED, 'article_id' => $article->id, 'resolved_at' => null]);
+
+        $article->image()->create(['path' => 'articles/own.jpg', 'filename' => 'own.jpg', 'mime_type' => 'image/jpeg', 'alt_text' => 'Own photo']);
+
+        $this->assertNull($article->fresh()->ai_image_status);
+        $this->assertDatabaseMissing('warnings', ['type' => Warning::TYPE_AI_IMAGE_FAILED, 'article_id' => $article->id, 'resolved_at' => null]);
+    }
+
+    public function test_generate_button_returns_an_image_without_saving_anything(): void
+    {
+        [$admin, $superblog] = $this->superblog();
+
+        $response = $this->actingAs($admin)->postJson(route('admin.superblogs.articles.generate-image', $superblog), [
+            'title' => 'Hösten i skärgården',
+            'introduction' => 'Färjorna går glesare.',
+        ])->assertOk()->assertJsonPath('mime_type', 'image/jpeg')
+            ->assertJsonPath('alt_text', 'AI-genererad illustration: Hösten i skärgården');
+
+        $this->assertNotFalse(imagecreatefromstring(base64_decode($response->json('image'))));
+        $this->assertDatabaseCount('media', 0);
+
+        $this->postJson(route('admin.superblogs.articles.generate-image', $superblog), ['title' => ''])
+            ->assertUnprocessable()->assertJsonValidationErrors('title');
+
+        $this->imageStatus = 429;
+        $this->postJson(route('admin.superblogs.articles.generate-image', $superblog), ['title' => 'Något'])
+            ->assertUnprocessable()->assertJsonPath('message', fn (string $message) => str_contains($message, 'nekade bildgenerering'));
+
+        $this->imageStatus = 400;
+        $this->postJson(route('admin.superblogs.articles.generate-image', $superblog), ['title' => 'Något'])
+            ->assertUnprocessable()->assertJsonPath('message', fn (string $message) => str_contains($message, 'OPENAI_IMAGE_MODEL'));
+
+        $outsider = $this->user();
+        $this->actingAs($outsider)->postJson(route('admin.superblogs.articles.generate-image', $superblog), ['title' => 'Något'])
+            ->assertForbidden();
+    }
+
+    public function test_a_saved_generated_image_is_labelled_on_the_public_page(): void
+    {
+        [$admin, $superblog] = $this->superblog();
+
+        $this->actingAs($admin)->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Illustrated story',
+            'slug' => 'illustrated-story',
+            'document' => json_encode(['version' => 1, 'blocks' => [
+                ['id' => (string) Str::uuid(), 'type' => 'introduction', 'runs' => [['text' => 'An introduction that is long enough to be published as a teaser.']]],
+                $this->customerProductLinkBlock(),
+            ]], JSON_THROW_ON_ERROR),
+            'links' => $this->customerLinks(),
+            'image' => UploadedFile::fake()->image('ai-illustration.jpg', 1200, 800),
+            'image_alt_text' => 'AI-genererad illustration: Illustrated story',
+            'image_ai_generated' => '1',
+        ])->assertRedirect();
+
+        $article = Article::query()->where('slug', 'illustrated-story')->firstOrFail();
+        $this->assertTrue($article->image->ai_generated);
+
+        $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertRedirect();
+        $superblog->update(['status' => 'published']);
+
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article->fresh()]))
+            ->assertOk()
+            ->assertSee('AI-genererad bild');
+    }
+
+    /** @return array{0: User, 1: Superblog, 2: Article} */
+    private function rewrittenRssArticle(): array
+    {
+        [$admin, $superblog] = $this->superblog();
+        $source = $superblog->rssSources()->create(['name' => 'News', 'url' => 'https://news.example/'.Str::uuid(), 'is_active' => true]);
+        $item = $source->rssItems()->create(['title' => 'Source title', 'url' => 'https://news.example/'.Str::uuid(), 'content' => 'Original facts.']);
+        $article = $superblog->articles()->create([
+            'rss_item_id' => $item->getKey(),
+            'title' => 'Source title',
+            'slug' => 'source-'.Str::uuid(),
+            'content' => '<p>Original facts.</p>',
+            'source_type' => 'rss',
+            'status' => 'draft',
+            'is_selected_for_publication' => false,
+        ]);
+        app(ArticleRewriteDispatcher::class)->queue($article);
+        $article->refresh();
+
+        $this->mock(ArticleRewriteProvider::class)->shouldReceive('rewrite')->andReturn([
+            'title' => 'A rewritten title',
+            'introduction' => 'A faithful introduction.',
+            'sections' => [['heading' => 'A section', 'paragraphs' => ['Details.'], 'bullet_items' => [], 'numbered_items' => [], 'subsections' => []]],
+        ]);
+        (new RewriteRssArticle((int) $article->getKey(), (string) $article->ai_job_token, app(ArticleWorkingFingerprint::class)->for($article)))
+            ->handle(app(ArticleRewriteService::class), app(ArticleContentDocument::class), app(ArticleWorkingFingerprint::class));
+
+        return [$admin, $superblog, $article->fresh()];
+    }
+
+    private function imageJobFor(Article $article): GenerateArticleImage
+    {
+        $job = null;
+        Queue::assertPushed(GenerateArticleImage::class, function (GenerateArticleImage $pushed) use ($article, &$job): bool {
+            if ($pushed->articleId === (int) $article->getKey()) {
+                $job = $pushed;
+            }
+
+            return true;
+        });
+
+        return $job;
+    }
+
+    private function runImageJob(Article $article): void
+    {
+        $this->imageJobFor($article)->handle(app(ArticleImageService::class), app(ArticleContentDocument::class), app(ArticleWorkingFingerprint::class));
+    }
+
+    /** @return array{0: User, 1: Superblog} */
+    private function superblog(): array
+    {
+        $admin = $this->user(true);
+        $template = Template::create(['name' => 'Image template '.Str::uuid(), 'slug' => 'img-'.Str::uuid(), 'layout' => 'layouts.public', 'is_active' => true]);
+        $slug = 'img-'.Str::lower(Str::random(8));
+        $superblog = $admin->superblogs()->create(['template_id' => $template->id, 'name' => 'Image Superblog', 'slug' => $slug, 'domain' => $slug.'.test']);
+
+        return [$admin, $superblog];
+    }
+
+    private function user(bool $admin = false): User
+    {
+        $user = User::factory()->create();
+        $user->forceFill(['approval_status' => 'approved', 'is_super_admin' => $admin])->save();
+
+        return $user;
+    }
+
+    private function png(): string
+    {
+        $image = imagecreatetruecolor(30, 20);
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+}

@@ -133,6 +133,11 @@ class RewriteRssArticle implements ShouldQueue
                 'is_selected_for_publication' => true,
                 'status' => 'draft',
             ])->save();
+
+            // The text is ready on its own; an illustration follows in a separate job when there is no image yet.
+            if (! $article->image()->exists()) {
+                GenerateArticleImage::queueFor($article, $fingerprints);
+            }
         });
     }
 

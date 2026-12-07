@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ArticleController;
+use App\Http\Controllers\Admin\ArticleImageController;
 use App\Http\Controllers\Admin\BacklinkRemovalController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RssSourceController;
@@ -125,6 +126,8 @@ Route::domain(PublicSite::centralHost())->group(function () {
                     Route::get('/', [ArticleController::class, 'superblogIndex'])->name('index');
                     Route::get('create', [ArticleController::class, 'create'])->name('create');
                     Route::post('/', [ArticleController::class, 'store'])->name('store');
+                    Route::post('generate-image', [ArticleImageController::class, 'generate'])
+                        ->middleware('throttle:6,1')->name('generate-image');
                     Route::put('selection', [ArticleController::class, 'updateSelection'])->name('selection.update');
                     Route::post('publication', [ArticleController::class, 'publishSelected'])->name('publish-selected');
                     Route::get('ai-status', [ArticleController::class, 'rewriteStatuses'])->name('ai-status');

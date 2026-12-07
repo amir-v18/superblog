@@ -2,12 +2,15 @@
 
 namespace App\Providers;
 
+use App\Contracts\ArticleImageProvider;
 use App\Contracts\ArticleRewriteProvider;
 use App\Models\Superblog;
 use App\Models\User;
 use App\Models\Warning;
 use App\Services\AnthropicArticleRewriteProvider;
+use App\Services\GeminiArticleImageProvider;
 use App\Services\GeminiArticleRewriteProvider;
+use App\Services\OpenAiArticleImageProvider;
 use App\Services\OpenAiArticleRewriteProvider;
 use App\Support\ArticleRewriteTimeoutConfiguration;
 use App\Support\PublicSite;
@@ -30,6 +33,14 @@ class AppServiceProvider extends ServiceProvider
                 'anthropic' => $app->make(AnthropicArticleRewriteProvider::class),
                 'gemini' => $app->make(GeminiArticleRewriteProvider::class),
                 default => throw new \InvalidArgumentException('The configured article rewrite provider is not supported.'),
+            };
+        });
+
+        $this->app->bind(ArticleImageProvider::class, function ($app): ArticleImageProvider {
+            return match (config('services.article_images.provider')) {
+                'openai' => $app->make(OpenAiArticleImageProvider::class),
+                'gemini' => $app->make(GeminiArticleImageProvider::class),
+                default => throw new \InvalidArgumentException('ARTICLE_IMAGE_PROVIDER must be openai or gemini.'),
             };
         });
     }

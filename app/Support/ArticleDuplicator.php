@@ -60,6 +60,7 @@ class ArticleDuplicator
                         'filename' => $sourceImage->filename,
                         'mime_type' => $sourceImage->mime_type,
                         'alt_text' => $sourceImage->alt_text,
+                        'ai_generated' => $sourceImage->ai_generated,
                     ]);
 
                     $this->pointImageBlockAt($copy, (int) $sourceImage->getKey(), (int) $image->getKey());

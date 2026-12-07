@@ -39,6 +39,7 @@ class ArticlePublicationSnapshot
                 'filename' => $article->image->filename,
                 'mime_type' => $article->image->mime_type,
                 'alt_text' => $article->image->alt_text,
+                'ai_generated' => (bool) $article->image->ai_generated,
             ] : null,
             'sources' => $rssItem ? [['name' => $rssItem->title, 'url' => $rssItem->url]] : [],
             'rss_author' => $rssItem?->author,

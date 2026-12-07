@@ -431,6 +431,10 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     const imageAltText = form.querySelector('[data-image-alt-text]');
     const imageDecorative = form.querySelector('[data-image-decorative]');
     const removeImageField = form.querySelector('[data-remove-image-field]');
+    const generateImageButton = form.querySelector('[data-generate-image]');
+    const generateImageStatus = form.querySelector('[data-generate-image-status]');
+    const aiGeneratedField = form.querySelector('[data-image-ai-generated-field]');
+    const aiImageBadge = form.querySelector('[data-ai-image-badge]');
     const saveState = form.querySelector('[data-save-state]');
     const validationSummary = document.querySelector('[data-article-validation-summary]');
     const legacyMode = form.dataset.editorMode === 'legacy';
@@ -1259,7 +1263,10 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
                 if (wrapper.dataset.blockType === 'image' && String(form.dataset.originalImageId || '') === String(wrapper.dataset.mediaId || '')) {
                     removeImageField.value = '1';
                 }
-                if (wrapper.dataset.blockType === 'image' && imageInput) imageInput.value = '';
+                if (wrapper.dataset.blockType === 'image' && imageInput) {
+                    imageInput.value = '';
+                    if (aiGeneratedField) aiGeneratedField.value = '0';
+                }
                 wrapper.remove();
             } else {
                 const index = blocks.indexOf(wrapper);
@@ -1336,8 +1343,21 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         });
     });
 
+    let fillingGeneratedImage = false;
+
+    const showGenerateImageStatus = (message, isError = false) => {
+        if (!generateImageStatus) return;
+        generateImageStatus.textContent = message;
+        generateImageStatus.hidden = message === '';
+        generateImageStatus.classList.toggle('text-studio-bad', isError);
+        generateImageStatus.classList.toggle('text-studio-muted', !isError);
+    };
+
     imageInput?.addEventListener('change', () => {
         const file = imageInput.files?.[0];
+        // A file the user picks is theirs; only a generated one carries the AI label.
+        if (aiGeneratedField) aiGeneratedField.value = fillingGeneratedImage && file ? '1' : '0';
+        if (aiImageBadge) aiImageBadge.hidden = !(fillingGeneratedImage && file);
         if (!file) return;
         removeImageField.value = '0';
         if (!legacyMode && !body.querySelector('[data-block-type="image"]')) {
@@ -1351,6 +1371,68 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         syncFields();
     });
 
+    generateImageButton?.addEventListener('click', async () => {
+        syncFields();
+        const titleText = (titleField?.value ?? title.textContent ?? '').trim();
+        if (titleText === '') {
+            showGenerateImageStatus('Skriv en rubrik innan du genererar en bild.', true);
+            return;
+        }
+        const introduction = (body.querySelector('[data-block-type="introduction"] [data-editor-text]')?.textContent
+            ?? body.textContent ?? '').trim().slice(0, 2000);
+
+        const generateImageLabel = generateImageButton.querySelector('[data-generate-image-label]');
+        const idleLabel = generateImageLabel?.textContent ?? '';
+        generateImageButton.disabled = true;
+        generateImageButton.setAttribute('aria-busy', 'true');
+        if (generateImageLabel) generateImageLabel.textContent = 'Skapar bild…';
+        showGenerateImageStatus('Skapar bild… Det kan ta upp till en minut.');
+
+        try {
+            const response = await fetch(generateImageButton.dataset.url, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')?.value ?? '',
+                },
+                body: JSON.stringify({ title: titleText, introduction }),
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.image) {
+                const message = response.status === 429
+                    ? 'För många bilder på kort tid. Vänta en minut och försök igen.'
+                    : result?.message ?? 'Bilden kunde inte skapas. Försök igen.';
+                showGenerateImageStatus(message, true);
+                return;
+            }
+
+            const bytes = Uint8Array.from(atob(result.image), (character) => character.charCodeAt(0));
+            const file = new File([bytes], result.filename, { type: result.mime_type });
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            imageInput.files = transfer.files;
+
+            if (imageAltText) imageAltText.value = result.alt_text;
+            if (imageDecorative) imageDecorative.checked = false;
+
+            fillingGeneratedImage = true;
+            try {
+                imageInput.dispatchEvent(new Event('change', { bubbles: true }));
+            } finally {
+                fillingGeneratedImage = false;
+            }
+            showGenerateImageStatus('Bilden är klar. Spara för att behålla den.');
+        } catch {
+            showGenerateImageStatus('Bilden kunde inte skapas. Kontrollera anslutningen och försök igen.', true);
+        } finally {
+            generateImageButton.disabled = false;
+            generateImageButton.removeAttribute('aria-busy');
+            if (generateImageLabel) generateImageLabel.textContent = idleLabel;
+        }
+    });
+
     removeImageButton?.addEventListener('click', () => {
         const imageBlock = body.querySelector('[data-block-type="image"]');
         const preview = form.querySelector('[data-legacy-image-preview]');
@@ -1358,6 +1440,8 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         if (preview) preview.remove();
         if (String(form.dataset.originalImageId || '') !== '') removeImageField.value = '1';
         if (imageInput) imageInput.value = '';
+        if (aiGeneratedField) aiGeneratedField.value = '0';
+        if (aiImageBadge) aiImageBadge.hidden = true;
         syncImageAltRequirement();
         syncRemoveImageButton();
         setDirty();

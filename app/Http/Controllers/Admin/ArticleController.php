@@ -671,6 +671,9 @@ class ArticleController extends Controller
             throw ValidationException::withMessages(['status' => 'Artikeln kan inte publiceras i sitt nuvarande läge.']);
         }
 
+        // The save just above may have added, replaced or removed the image and links; the relations loaded
+        // when the request began are stale, and the snapshot must match the saved body.
+        $article->load(['image', 'articleLinks']);
         $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
         $oldImagePath = $snapshots->publish($article);
     }
@@ -933,6 +936,8 @@ class ArticleController extends Controller
                 'filename' => mb_substr(basename((string) $file->getClientOriginalName()), 0, 255),
                 'mime_type' => $processedImage['mime_type'],
                 'alt_text' => $altText,
+                // Set by the editor's "Generera bild"; a file the user picks clears it.
+                'ai_generated' => (bool) ($input['image_ai_generated'] ?? false),
             ];
 
             try {
@@ -1015,6 +1020,7 @@ class ArticleController extends Controller
                 'filename' => mb_substr(basename((string) $file->getClientOriginalName()), 0, 255),
                 'mime_type' => $processedImage['mime_type'],
                 'alt_text' => (bool) ($input['image_decorative'] ?? false) ? '' : trim((string) ($input['image_alt_text'] ?? '')),
+                'ai_generated' => (bool) ($input['image_ai_generated'] ?? false),
             ];
             try {
                 $media ? $media->update($attributes) : $article->image()->create($attributes);

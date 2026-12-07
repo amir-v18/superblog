@@ -17,11 +17,17 @@ class Article extends Model
     {
         // Warnings tied to an article's state: a failed AI rewrite, and leftover customer text after backlink removal.
         static::updated(function (Article $article): void {
+            $warnings = app(WarningRecorder::class);
+
+            if ($article->wasChanged('ai_image_status')) {
+                $article->ai_image_status === 'failed'
+                    ? $warnings->aiImageFailed($article)
+                    : $warnings->aiImageRecovered($article);
+            }
+
             if (! $article->wasChanged(['ai_status', 'status'])) {
                 return;
             }
-
-            $warnings = app(WarningRecorder::class);
 
             // Republishing after the leftover text was handled closes the backlink warning.
             if ($article->wasChanged('status') && $article->status === 'published') {

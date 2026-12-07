@@ -76,6 +76,7 @@ class ArticlePage
         $image = $article->image ? [
             'src' => $imageUrl,
             'alt' => (string) $article->image->alt_text,
+            'ai_generated' => (bool) $article->image->ai_generated,
         ] : null;
 
         if ($article->content_format === ArticleContentFormat::BlocksV1) {
@@ -85,12 +86,12 @@ class ArticlePage
                 abort(404);
             }
 
-            foreach ($document['blocks'] as $block) {
-                if ($block['type'] === 'image'
-                    && (! $article->image || (int) $block['media_id'] !== (int) $article->image->getKey())) {
-                    abort(404);
-                }
-            }
+            // An image block whose image is not this article's is left out, not a reason to hide the whole page.
+            $document['blocks'] = array_values(array_filter(
+                $document['blocks'],
+                fn (array $block): bool => $block['type'] !== 'image'
+                    || ($article->image && (int) $block['media_id'] === (int) $article->image->getKey()),
+            ));
 
             $bodyHtml = $this->renderer->render($document, $article->image, $imageUrl, $article->articleLinks);
             $descriptionText = $this->renderer->introductionText($document);

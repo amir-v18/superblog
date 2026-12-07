@@ -25,6 +25,31 @@ class ArticleEditorMediaTest extends TestCase
 
     private const INTRODUCTION = 'Introduction. This opening paragraph is long enough to be published.';
 
+    public function test_adding_the_first_image_and_publishing_in_one_save_publishes_the_image(): void
+    {
+        Storage::fake('article_media');
+        [$admin, $superblog] = $this->makeSuperblog();
+        $superblog->update(['status' => 'published']);
+        $article = $this->makeArticle($superblog, 'No image yet', ['content' => '', 'content_format' => ArticleContentFormat::BlocksV1]);
+        (new ArticleContentDocument)->storeOn($article, $this->documentArray(self::INTRODUCTION));
+        $article->save();
+        $this->addCustomerLinks($article);
+
+        $this->actingAs($admin)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'No image yet',
+            'document' => $this->document(self::INTRODUCTION),
+            'links' => $this->customerLinks(),
+            'image' => UploadedFile::fake()->image('first.jpg', 1200, 800),
+            'image_alt_text' => 'The first image',
+            'publish_after_save' => '1',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $article->refresh();
+        $this->assertSame('published', $article->status);
+        $this->assertSame((int) $article->image->getKey(), $article->published_snapshot['image']['id']);
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article]))->assertOk()->assertSee('The first image');
+    }
+
     public function test_manual_article_can_upload_and_publicly_render_one_private_featured_image(): void
     {
         Storage::fake('article_media');

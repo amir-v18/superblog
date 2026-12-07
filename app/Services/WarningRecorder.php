@@ -36,6 +36,22 @@ class WarningRecorder
         $this->resolve(Warning::TYPE_AI_REWRITE_FAILED, articleId: $article->getKey());
     }
 
+    public function aiImageFailed(Article $article): void
+    {
+        if ($this->openQuery(Warning::TYPE_AI_SERVICE_UNAVAILABLE, null, null)->exists()) {
+            return;
+        }
+
+        $message = 'Artikeln publiceras utan bild om ingen läggs till. '.($article->ai_image_error ?: 'Bilden kunde inte genereras.');
+
+        $this->raise(Warning::TYPE_AI_IMAGE_FAILED, Warning::SEVERITY_WARNING, $article->superblog_id, $message, articleId: $article->getKey());
+    }
+
+    public function aiImageRecovered(Article $article): void
+    {
+        $this->resolve(Warning::TYPE_AI_IMAGE_FAILED, articleId: $article->getKey());
+    }
+
     /** @param list<string> $anchors link texts of the product/service links whose sentence could not be removed */
     public function backlinkCleanupFailed(Article $article, string $host, array $anchors, bool $wasPublished): void
     {

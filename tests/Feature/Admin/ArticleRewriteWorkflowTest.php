@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Contracts\ArticleRewriteProvider;
 use App\Enums\ArticleContentFormat;
 use App\Exceptions\ArticleRewriteException;
+use App\Jobs\GenerateArticleImage;
 use App\Jobs\RewriteRssArticle;
 use App\Models\Article;
 use App\Models\RssItem;
@@ -332,7 +333,9 @@ class ArticleRewriteWorkflowTest extends TestCase
             ->assertJsonPath('articles.0.selected', true);
 
         $this->assertTrue($article->fresh()->is_selected_for_publication);
-        Queue::assertCount(1);
+        Queue::assertPushedTimes(RewriteRssArticle::class, 1);
+        // The finished rewrite queues its illustration separately.
+        Queue::assertPushedTimes(GenerateArticleImage::class, 1);
     }
 
     public function test_unassigned_editor_cannot_poll_or_retry_ai_rewriting(): void

@@ -139,8 +139,13 @@ class ArticleContentHtmlRenderer
 
         if ($block['type'] === 'image' && $media && $imageUrl && (int) $block['media_id'] === (int) $media->getKey()) {
             $html = '<figure><img src="'.$this->escape($imageUrl).'" alt="'.$this->escape((string) $media->alt_text).'" class="h-auto max-w-full rounded-md">';
-            if ($block['caption'] !== '') {
-                $html .= '<figcaption>'.$this->escape((string) $block['caption']).'</figcaption>';
+            $caption = $this->escape((string) $block['caption']);
+            if ($media->ai_generated) {
+                // Readers must be able to tell an illustration from a news photo.
+                $caption .= ($caption !== '' ? ' ' : '').'<small data-ai-image-label>AI-genererad bild</small>';
+            }
+            if ($caption !== '') {
+                $html .= '<figcaption>'.$caption.'</figcaption>';
             }
 
             return $html.'</figure>';

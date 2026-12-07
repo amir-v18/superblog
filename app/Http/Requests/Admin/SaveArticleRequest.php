@@ -99,6 +99,7 @@ class SaveArticleRequest extends FormRequest
                 'max:255',
             ],
             'image_decorative' => ['sometimes', 'boolean'],
+            'image_ai_generated' => ['sometimes', 'boolean'],
             'remove_image' => ['sometimes', 'boolean'],
             'links' => ['sometimes', 'array:brand,product'],
             'links.brand' => ['sometimes', 'array:url,anchor_text'],

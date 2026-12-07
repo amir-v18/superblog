@@ -117,8 +117,13 @@
                          @if (isset($image['width'])) width="{{ $image['width'] }}" @endif
                          @if (isset($image['height'])) height="{{ $image['height'] }}" @endif
                          class="h-auto w-full rounded-md">
-                    @if (! empty($image['caption']))
-                        <figcaption class="mt-2 text-sm text-muted">{{ $image['caption'] }}</figcaption>
+                    @if (! empty($image['caption']) || ! empty($image['ai_generated']))
+                        <figcaption class="mt-2 text-sm text-muted">
+                            {{ $image['caption'] ?? '' }}
+                            @if (! empty($image['ai_generated']))
+                                <small data-ai-image-label>AI-genererad bild</small>
+                            @endif
+                        </figcaption>
                     @endif
                 </figure>
             @endif

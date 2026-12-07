@@ -172,7 +172,25 @@
             </div>
 
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="article-image-heading">
-                <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild</h2>                @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild
+                        <span data-ai-image-badge @if (! $image?->ai_generated) hidden @endif class="ml-2 rounded-full bg-studio-pill px-2 py-0.5 text-xs font-medium text-studio-muted">AI-genererad bild</span>
+                    </h2>
+                    <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="group inline-flex rounded-lg border border-studio-line bg-studio-contrast/5 px-3 py-2 text-sm font-medium hover:bg-studio-contrast/10 items-center gap-2 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">
+                        {{-- Shown while app.js marks the button aria-busy. --}}
+                        <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
+                        <span data-generate-image-label>Generera bild med AI</span>
+                    </button>
+                </div>
+                <input type="hidden" name="image_ai_generated" value="0" data-image-ai-generated-field>
+                <p data-generate-image-status aria-live="polite" class="mt-2 text-[13px] text-studio-muted" @if (! in_array($article->ai_image_status, ['queued', 'processing', 'failed'], true)) hidden @endif>
+                    @if (in_array($article->ai_image_status, ['queued', 'processing'], true))
+                        En AI-bild skapas automatiskt. Ladda om sidan om en stund innan du byter bild.
+                    @elseif ($article->ai_image_status === 'failed')
+                        {{ $article->ai_image_error ?: 'Den automatiska bilden kunde inte skapas.' }}
+                    @endif
+                </p>
+                @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-start">
                     <label class="block text-sm font-medium" for="article-image">Ladda upp eller byt bild
                         <input id="article-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" data-article-image-input class="mt-2 block h-11 w-full rounded-lg border border-studio-line bg-studio-bg p-1 text-sm text-studio-ink file:mr-3 file:rounded-md file:border-0 file:bg-studio-pill file:px-3 file:py-1 file:text-sm file:font-medium file:text-studio-ink">
