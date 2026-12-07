@@ -170,16 +170,25 @@
 
     {{-- Pages can replace the width and padding via @section('main-class'); the default keeps the old layout. --}}
     <main id="main" class="@yield('main-class', 'mx-auto w-full max-w-5xl px-6 py-12') lg:min-w-0">
+        {{-- lg:mr-44 keeps the messages clear of the light/dark buttons in the top-right corner (like the builder
+             header's lg:pr-44). The × is shown by app.js, so without JS there is no button that does nothing. --}}
+        @php($flashClose = '<button type="button" hidden data-flash-close aria-label="Stäng meddelandet" class="-my-1 -mr-1 shrink-0 rounded-md px-2 py-0.5 text-lg leading-none opacity-70 hover:bg-studio-contrast/10 hover:opacity-100 studio-focus-ring"><span aria-hidden="true">×</span></button>')
         @if (session('status'))
-            <div role="status" class="mb-6 rounded-lg border border-studio-ok/30 bg-studio-live p-4 text-studio-ok">
-                {{ session('status') }}
-                @if (session('status_link_url'))
-                    <a href="{{ session('status_link_url') }}" class="ml-1 font-semibold underline underline-offset-4 studio-focus-ring">{{ session('status_link_label') }} →</a>
-                @endif
+            <div role="status" data-flash class="mb-6 flex items-start gap-3 rounded-lg border border-studio-ok/30 bg-studio-live p-4 text-studio-ok lg:mr-44">
+                <div class="min-w-0 flex-1">
+                    {{ session('status') }}
+                    @if (session('status_link_url'))
+                        <a href="{{ session('status_link_url') }}" class="ml-1 font-semibold underline underline-offset-4 studio-focus-ring">{{ session('status_link_label') }} →</a>
+                    @endif
+                </div>
+                {!! $flashClose !!}
             </div>
         @endif
         @if (session('warning'))
-            <div role="alert" aria-live="assertive" class="mb-6 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-studio-warn-ink">{{ session('warning') }}</div>
+            <div role="alert" aria-live="assertive" data-flash class="mb-6 flex items-start gap-3 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-studio-warn-ink lg:mr-44">
+                <div class="min-w-0 flex-1">{{ session('warning') }}</div>
+                {!! $flashClose !!}
+            </div>
         @endif
         @yield('content')
     </main>

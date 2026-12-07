@@ -13,6 +13,7 @@ use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
 use App\Services\ArticleRewriteDispatcher;
+use App\Services\WarningRecorder;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleContentStructure;
@@ -253,7 +254,7 @@ class ArticleController extends Controller
                 } catch (ValidationException $exception) {
                     $reason = collect($exception->errors())->flatten()->filter()->implode(' ');
                     $skippedArticles[] = [
-                        'title' => $article->title,
+                        'article' => $article,
                         'reason' => $reason !== '' ? $reason : 'Artikeln behöver granskas innan den kan publiceras.',
                     ];
                 }
@@ -292,6 +293,11 @@ class ArticleController extends Controller
             $snapshots->deleteOldImageFile($articleId, $path);
         }
 
+        // What to fix goes to Varningar, one per article, so it stays visible after this page is left.
+        foreach ($skippedArticles as $skipped) {
+            app(WarningRecorder::class)->publicationBlocked($skipped['article'], $skipped['reason']);
+        }
+
         if ($published + $updated + $withdrawn === 0 && ! $sitePublished && $skippedArticles === []) {
             return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])
                 ->with('status', 'Allt är redan uppdaterat. Inga ändringar behövde publiceras.');
@@ -306,10 +312,10 @@ class ArticleController extends Controller
         $message = "Publiceringen är klar: {$publishedMessage}, {$updatedMessage} och {$withdrawnMessage}. {$superblogMessage}";
 
         if ($skippedArticles !== []) {
-            $details = collect($skippedArticles)
-                ->map(fn (array $item): string => '• '.$item['title'].': '.$item['reason'])
-                ->implode("\n");
-            $message .= " Följande artiklar kunde inte publiceras:\n{$details}";
+            $count = count($skippedArticles);
+            $message .= $count === 1
+                ? ' 1 artikel kunde inte publiceras. Se Varningar.'
+                : " {$count} artiklar kunde inte publiceras. Se Varningar.";
         }
 
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])

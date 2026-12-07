@@ -52,6 +52,16 @@ class WarningRecorder
         $this->resolve(Warning::TYPE_AI_IMAGE_FAILED, articleId: $article->getKey());
     }
 
+    public function publicationBlocked(Article $article, string $reason): void
+    {
+        $this->raise(Warning::TYPE_PUBLICATION_BLOCKED, Warning::SEVERITY_WARNING, $article->superblog_id, $reason, articleId: $article->getKey());
+    }
+
+    public function publicationBlockedResolved(Article $article): void
+    {
+        $this->resolve(Warning::TYPE_PUBLICATION_BLOCKED, articleId: $article->getKey());
+    }
+
     /** @param list<string> $anchors link texts of the product/service links whose sentence could not be removed */
     public function backlinkCleanupFailed(Article $article, string $host, array $anchors, bool $wasPublished): void
     {

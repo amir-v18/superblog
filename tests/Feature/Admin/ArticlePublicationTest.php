@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Models\Template;
 use App\Models\User;
+use App\Models\Warning;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Database\Events\QueryExecuted;
@@ -95,9 +96,8 @@ class ArticlePublicationTest extends TestCase
             ->assertSessionHasErrors(['content' => 'Artikel ”Invalid structure”: Lägg till en H2-huvudrubrik innan du använder en H3-underrubrik.']);
 
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('warning')
-            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, 'Invalid structure')
-                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel kunde inte publiceras. Se Varningar.'));
+        $this->assertPublicationWarning($article, 'Lägg till en H2-huvudrubrik');
 
         $superblog->update(['status' => 'published']);
         $this->put(route('admin.superblogs.articles.selection.update', $superblog), [
@@ -125,8 +125,8 @@ class ArticlePublicationTest extends TestCase
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
             ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel publicerades')
                 && str_contains($message, '1 artikel drogs tillbaka')
-                && str_contains($message, 'Invalid selected')
-                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
+                && str_contains($message, '1 artikel kunde inte publiceras. Se Varningar.'));
+        $this->assertPublicationWarning($invalid, 'Lägg till en H2-huvudrubrik');
 
         $this->assertSame('published', $valid->fresh()->status);
         $this->assertNotNull($valid->fresh()->published_at);
@@ -162,15 +162,21 @@ class ArticlePublicationTest extends TestCase
 
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
             ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel publicerades')
-                && str_contains($message, 'Short introduction')
-                && str_contains($message, 'Live article')
-                && str_contains($message, 'Inledningen måste vara minst 50 tecken'));
+                && str_contains($message, '2 artiklar kunde inte publiceras. Se Varningar.'));
+        $this->assertPublicationWarning($short, 'Inledningen måste vara minst 50 tecken');
+        $this->assertPublicationWarning($live, 'Inledningen måste vara minst 50 tecken');
 
         $this->assertSame('published', $valid->fresh()->status);
         $this->assertSame('draft', $short->fresh()->status);
         $this->assertNull($short->fresh()->published_snapshot);
         $this->assertSame('published', $live->fresh()->status);
         $this->assertEquals($liveSnapshot, $live->fresh()->published_snapshot);
+
+        // Each warning closes itself once there is nothing left to fix: deselected, or published after the fix.
+        $short->update(['is_selected_for_publication' => false]);
+        $live->update(['content' => '<p>'.str_repeat('y', 60).'</p><h2>Main section</h2><p>Body text.</p>'.$this->customerProductLinkHtml()]);
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog));
+        $this->assertSame(0, Warning::query()->open()->where('type', Warning::TYPE_PUBLICATION_BLOCKED)->count());
     }
 
     public function test_structured_document_can_be_published_and_rendered_publicly(): void
@@ -628,5 +634,12 @@ class ArticlePublicationTest extends TestCase
         $user->save();
 
         return $user;
+    }
+
+    private function assertPublicationWarning(Article $article, string $reason): void
+    {
+        $warning = Warning::query()->open()->where('type', Warning::TYPE_PUBLICATION_BLOCKED)->where('article_id', $article->getKey())->first();
+        $this->assertNotNull($warning, "A Varningar entry for “{$article->title}”.");
+        $this->assertStringContainsString($reason, $warning->message);
     }
 }

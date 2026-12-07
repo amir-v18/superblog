@@ -25,6 +25,12 @@ class Article extends Model
                     : $warnings->aiImageRecovered($article);
             }
 
+            // Published, or no longer waiting to be: a skipped publication no longer needs fixing.
+            if (($article->status === 'published' && $article->wasChanged(['status', 'published_snapshot']))
+                || ($article->wasChanged('is_selected_for_publication') && ! $article->is_selected_for_publication)) {
+                $warnings->publicationBlockedResolved($article);
+            }
+
             if (! $article->wasChanged(['ai_status', 'status'])) {
                 return;
             }

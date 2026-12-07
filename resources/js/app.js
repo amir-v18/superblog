@@ -1789,3 +1789,11 @@ if (sidebarToggle && sidebarMenu) {
         setSidebarOpen(sidebarToggle.getAttribute('aria-expanded') !== 'true');
     });
 }
+
+// × on status and warning messages in the admin.
+document.querySelectorAll('[data-flash]').forEach((flash) => {
+    const close = flash.querySelector('[data-flash-close]');
+    if (!close) return;
+    close.hidden = false;
+    close.addEventListener('click', () => flash.remove());
+});

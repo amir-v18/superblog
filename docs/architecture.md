@@ -195,7 +195,7 @@ Implementation (`warnings` table, `App\Models\Warning`, `App\Services\WarningRec
 * Resolution is automatic when the problem is gone; admins can also mark a warning `Åtgärdad` (`resolved_by`, `resolved_at`). Editors cannot close warnings; they use `Meddela admin` (`reported_by`, `reported_at`), which places the warning first in the admin list. Reporting is in-app only, with no email.
 * The sidebar entry `Varningar` (`/admin/varningar`) is shown to admins and editors. Its badge counts open warnings the user can see (admins: all; editors: assigned magazines plus service-wide warnings): red when any open warning is an error, otherwise orange. Each warning links to where it is fixed: the Flöden tab (admins) or the feed's items (editors), or the article editor.
 
-Status: implemented for RSS fetch failures, failed AI rewrites, a blocked AI service, and backlink cleanup that leaves anchor text behind. Failed automatic AI images raise `ai_image_failed` warnings through the same recorder.
+Status: implemented for RSS fetch failures, failed AI rewrites, a blocked AI service, and backlink cleanup that leaves anchor text behind. Failed automatic AI images raise `ai_image_failed` warnings through the same recorder. When Publicera skips a selected article that fails a publication check, the reason is recorded as a `publication_blocked` warning for that article instead of being listed in the status message, which only says how many were skipped and points to Varningar (decided 7 December 2026). The warning closes when the article is published or deselected.
 
 ### Reader access and paywalls
 
