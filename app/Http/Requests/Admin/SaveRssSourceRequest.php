@@ -48,18 +48,6 @@ class SaveRssSourceRequest extends FormRequest
                 },
             ],
             'is_active' => ['required', 'boolean'],
-            // Optional so the builder's on/off switch can post without it; new sources default to 5.
-            'daily_limit' => ['sometimes', 'required', 'integer', 'min:1', 'max:500'],
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'daily_limit.required' => 'Ange en dagsgräns för automatisk hämtning.',
-            'daily_limit.integer' => 'Dagsgränsen måste vara ett heltal.',
-            'daily_limit.min' => 'Dagsgränsen måste vara minst 1.',
-            'daily_limit.max' => 'Dagsgränsen får vara högst 500.',
         ];
     }
 }

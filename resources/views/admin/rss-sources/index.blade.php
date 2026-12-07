@@ -33,7 +33,7 @@
                     <div class="min-w-0">
                         <h3 class="font-medium">{{ $rssSource->name }}</h3>
                         <p class="mt-1 break-all text-sm text-studio-muted">{{ $rssSource->url }}</p>
-                        <p class="mt-1 text-sm text-studio-muted">{{ $rssSource->is_active ? 'Aktivt' : 'Pausat' }} · {{ $rssSource->daily_limit }}/dygn</p>
+                        <p class="mt-1 text-sm text-studio-muted">{{ $rssSource->is_active ? 'Aktivt' : 'Pausat' }}</p>
                     </div>
                     <div class="flex gap-4 text-sm font-medium">
                         <a href="{{ route('admin.superblogs.rss-sources.items.index', [$superblog, $rssSource]) }}" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Hämtade poster</a>

@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
-/** Admin-only application settings. Today: the global interval for scheduled RSS fetching. */
+/** Admin-only application settings. Today: the interval and daily cap for scheduled RSS fetching. */
 class SettingsController extends Controller
 {
     /** Minutes => label. "Anpassat" allows any whole number of minutes in the same 15–1440 range. */
@@ -31,6 +31,7 @@ class SettingsController extends Controller
         return view('admin.settings.edit', [
             'interval' => $interval,
             'presets' => self::INTERVAL_PRESETS,
+            'dailyLimit' => AppSetting::rssDailyLimit(),
         ]);
     }
 
@@ -44,6 +45,7 @@ class SettingsController extends Controller
                 'exclude_unless:rss_interval,custom', 'required', 'integer',
                 'min:'.AppSetting::MIN_RSS_FETCH_INTERVAL, 'max:'.AppSetting::MAX_RSS_FETCH_INTERVAL,
             ],
+            'rss_daily_limit' => ['required', 'integer', 'min:1', 'max:'.AppSetting::MAX_RSS_DAILY_LIMIT],
         ], [
             'rss_interval.required' => 'Välj hur ofta flödena ska hämtas.',
             'rss_interval.in' => 'Välj ett av alternativen för hämtningsintervall.',
@@ -51,6 +53,10 @@ class SettingsController extends Controller
             'rss_interval_custom.integer' => 'Ange intervallet i hela minuter.',
             'rss_interval_custom.min' => 'Intervallet måste vara minst 15 minuter.',
             'rss_interval_custom.max' => 'Intervallet får vara högst 24 timmar (1 440 minuter).',
+            'rss_daily_limit.required' => 'Ange max antal nya artiklar per flöde och dygn.',
+            'rss_daily_limit.integer' => 'Ange antalet som ett heltal.',
+            'rss_daily_limit.min' => 'Antalet måste vara minst 1.',
+            'rss_daily_limit.max' => 'Antalet får vara högst 500.',
         ]);
 
         $minutes = match ($validated['rss_interval']) {
@@ -59,6 +65,7 @@ class SettingsController extends Controller
             default => (int) $validated['rss_interval'],
         };
         AppSetting::setRssFetchInterval($minutes);
+        AppSetting::setRssDailyLimit((int) $validated['rss_daily_limit']);
 
         return to_route('admin.settings.edit')->with('status', $minutes === null
             ? 'Inställningarna har sparats. Schemalagd hämtning är avstängd.'

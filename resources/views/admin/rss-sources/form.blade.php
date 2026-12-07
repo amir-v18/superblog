@@ -23,9 +23,6 @@
         @if ($rssSource->exists)
             @method('PUT')
         @endif
-        @if (request('fran') === 'byggaren' || old('fran') === 'byggaren')
-            <input type="hidden" name="fran" value="byggaren">
-        @endif
         <div>
             <label for="name" class="block text-sm font-medium">Flödets namn</label>
             <input id="name" name="name" value="{{ old('name', $rssSource->name) }}" required maxlength="255" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
@@ -33,11 +30,6 @@
         <div>
             <label for="url" class="block text-sm font-medium">Flödets adress</label>
             <input id="url" name="url" type="url" value="{{ old('url', $rssSource->url) }}" required maxlength="65535" placeholder="https://exempel.se/rss.xml" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-        </div>
-        <div>
-            <label for="daily_limit" class="block text-sm font-medium">Dagsgräns för automatisk hämtning</label>
-            <input id="daily_limit" name="daily_limit" type="number" inputmode="numeric" min="1" max="500" step="1" value="{{ old('daily_limit', $rssSource->daily_limit) }}" required aria-describedby="daily-limit-help" class="mt-2 w-28 rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-            <p id="daily-limit-help" class="mt-1 text-sm text-studio-muted">Max nya artiklar per dygn. Resten hoppas över.</p>
         </div>
         <div>
             <input type="hidden" name="is_active" value="0">

@@ -25,11 +25,13 @@
     <form method="POST" action="{{ route('admin.settings.update') }}" class="mt-6 max-w-2xl rounded-xl border border-studio-line bg-studio-panel p-6">
         @csrf
         @method('PUT')
-        <fieldset aria-describedby="rss-interval-help">
-            <legend class="text-lg font-semibold">Automatisk hämtning av RSS-flöden</legend>
-            <p id="rss-interval-help" class="mt-1 text-sm text-studio-muted">Varje ny artikel skrivs om av AI och kostar krediter.</p>
+        <h2 class="text-lg font-semibold">Automatisk hämtning av RSS-flöden</h2>
+        <p id="rss-help" class="mt-1 text-sm text-studio-muted">Varje ny artikel skrivs om av AI och kostar krediter.</p>
 
-            <div class="mt-4 space-y-2.5">
+        <fieldset aria-describedby="rss-help" class="mt-5">
+            <legend class="text-sm font-semibold">Hur ofta</legend>
+
+            <div class="mt-3 space-y-2.5">
                 <label class="flex items-center gap-3 text-sm">
                     <input type="radio" name="rss_interval" value="off" @checked($selected === 'off') class="{{ $radioClasses }}">
                     <span class="font-medium">Av</span>
@@ -54,6 +56,12 @@
                 </div>
             </div>
         </fieldset>
+
+        <div class="mt-6">
+            <label for="rss_daily_limit" class="block text-sm font-semibold">Max nya artiklar per flöde och dygn</label>
+            <input id="rss_daily_limit" name="rss_daily_limit" type="number" inputmode="numeric" min="1" max="{{ \App\Models\AppSetting::MAX_RSS_DAILY_LIMIT }}" step="1" required value="{{ old('rss_daily_limit', $dailyLimit) }}" aria-describedby="rss-daily-limit-help" class="mt-2 w-24 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
+            <p id="rss-daily-limit-help" class="mt-1 text-sm text-studio-muted">Nyaste först. Resten hoppas över.</p>
+        </div>
 
         <button type="submit" class="mt-5 rounded-lg bg-studio-brand px-4 py-2 font-medium text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara inställningar</button>
     </form>

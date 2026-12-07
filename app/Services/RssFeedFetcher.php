@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ArticleContentFormat;
+use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\RssItem;
 use App\Models\RssSource;
@@ -49,7 +50,7 @@ class RssFeedFetcher
     }
 
     /**
-     * Scheduled fetch: imports the newest new items up to what is left of the source's daily cap. Every other new
+     * Scheduled fetch: imports the newest new items up to what is left of today's cap for this source (one shared cap). Every other new
      * item is saved as skipped (snapshot only, no article, no AI) so later runs never import it as a backlog.
      * Existing items are never touched, so an article an editor deleted is not recreated.
      *
@@ -172,7 +173,7 @@ class RssFeedFetcher
             // Lock in the same order as article creation so concurrent fetches share slug allocation safely.
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($rssSource->superblog_id);
             $lockedSource = $lockedSuperblog->rssSources()->whereKey($rssSource->getKey())->lockForUpdate()->firstOrFail();
-            $limit = $scheduled ? max(0, $lockedSource->daily_limit - self::scheduledImportsToday($lockedSource)) : $quantity;
+            $limit = $scheduled ? max(0, AppSetting::rssDailyLimit() - self::scheduledImportsToday($lockedSource)) : $quantity;
             $imported = 0;
             $skipped = 0;
             $articlesQueued = 0;

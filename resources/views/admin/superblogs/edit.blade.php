@@ -157,11 +157,7 @@
                                             </a>
                                         </div>
                                         {{-- The count is stored RSS items, not published articles. --}}
-                                        <small class="text-[13px] text-studio-muted">
-                                            {{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : 'Pausad' }}
-                                            · {{ $rssSource->daily_limit }}/dygn
-                                            · <a href="{{ route('admin.superblogs.rss-sources.edit', [$superblog, $rssSource, 'fran' => 'byggaren']) }}" class="underline underline-offset-2 studio-focus-ring">Ändra</a>
-                                        </small>
+                                        <small class="text-[13px] text-studio-muted">{{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : 'Pausad' }}</small>
                                     </li>
                                 @endforeach
                             </ul>

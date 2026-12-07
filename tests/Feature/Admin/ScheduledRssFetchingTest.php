@@ -100,46 +100,27 @@ class ScheduledRssFetchingTest extends TestCase
         Queue::assertPushed(FetchRssSource::class, 2);
     }
 
-    public function test_only_admins_change_the_interval(): void
+    public function test_only_admins_change_the_interval_and_daily_cap(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $editor = $this->makeUser(approved: true);
 
         $this->actingAs($editor)->get(route('admin.settings.edit'))->assertForbidden();
-        $this->put(route('admin.settings.update'), ['rss_interval' => '60'])->assertForbidden();
+        $this->put(route('admin.settings.update'), ['rss_interval' => '60', 'rss_daily_limit' => '5'])->assertForbidden();
 
-        $this->actingAs($admin)->get(route('admin.settings.edit'))->assertOk()->assertSee('Automatisk hämtning av RSS-flöden');
-        $this->put(route('admin.settings.update'), ['rss_interval' => '60'])->assertRedirect(route('admin.settings.edit'));
+        $this->actingAs($admin)->get(route('admin.settings.edit'))->assertOk()->assertSee('Max nya artiklar per flöde och dygn');
+        $this->assertSame(5, AppSetting::rssDailyLimit(), 'Defaults to 5 before an admin saves.');
+        $this->put(route('admin.settings.update'), ['rss_interval' => '60', 'rss_daily_limit' => '12'])->assertRedirect(route('admin.settings.edit'));
         $this->assertSame(60, AppSetting::rssFetchInterval());
+        $this->assertSame(12, AppSetting::rssDailyLimit());
 
-        $this->put(route('admin.settings.update'), ['rss_interval' => 'custom', 'rss_interval_custom' => '10'])
-            ->assertSessionHasErrors('rss_interval_custom');
-        $this->put(route('admin.settings.update'), ['rss_interval' => 'custom', 'rss_interval_custom' => '90']);
+        $this->put(route('admin.settings.update'), ['rss_interval' => 'custom', 'rss_interval_custom' => '10', 'rss_daily_limit' => '0'])
+            ->assertSessionHasErrors(['rss_interval_custom', 'rss_daily_limit']);
+        $this->put(route('admin.settings.update'), ['rss_interval' => 'custom', 'rss_interval_custom' => '90', 'rss_daily_limit' => '12']);
         $this->assertSame(90, AppSetting::rssFetchInterval());
 
-        $this->put(route('admin.settings.update'), ['rss_interval' => 'off']);
+        $this->put(route('admin.settings.update'), ['rss_interval' => 'off', 'rss_daily_limit' => '12']);
         $this->assertNull(AppSetting::rssFetchInterval());
-    }
-
-    public function test_the_daily_cap_is_saved_and_the_on_off_switch_keeps_it(): void
-    {
-        $admin = $this->makeUser(approved: true, superAdmin: true);
-        $source = $this->source(owner: $admin);
-        $this->assertSame(5, $source->fresh()->daily_limit);
-
-        $this->actingAs($admin)->put(route('admin.superblogs.rss-sources.update', [$source->superblog_id, $source]), [
-            'name' => $source->name, 'url' => $source->url, 'is_active' => '1', 'daily_limit' => '12',
-        ])->assertSessionHasNoErrors();
-        $this->assertSame(12, $source->fresh()->daily_limit);
-
-        $this->put(route('admin.superblogs.rss-sources.update', [$source->superblog_id, $source]), [
-            'name' => $source->name, 'url' => $source->url, 'is_active' => '0',
-        ])->assertSessionHasNoErrors();
-        $this->assertSame(12, $source->fresh()->daily_limit);
-
-        $this->put(route('admin.superblogs.rss-sources.update', [$source->superblog_id, $source]), [
-            'name' => $source->name, 'url' => $source->url, 'is_active' => '1', 'daily_limit' => '0',
-        ])->assertSessionHasErrors('daily_limit');
     }
 
     /** @return array{imported: int, skipped: int} */
@@ -148,15 +129,19 @@ class ScheduledRssFetchingTest extends TestCase
         return app(RssFeedFetcher::class)->fetchScheduled($source, app(ArticleRewriteDispatcher::class));
     }
 
-    private function source(int $dailyLimit = 5, bool $active = true, ?Superblog $superblog = null, $owner = null): RssSource
+    /** The daily cap is one setting for all sources; $dailyLimit sets it for the test. */
+    private function source(?int $dailyLimit = null, bool $active = true, ?Superblog $superblog = null, $owner = null): RssSource
     {
+        if ($dailyLimit !== null) {
+            AppSetting::setRssDailyLimit($dailyLimit);
+        }
+
         $superblog ??= $this->makeSuperblog($owner ?? $this->makeUser(approved: true, superAdmin: true));
 
         return $superblog->rssSources()->create([
             'name' => 'Nyheter '.$superblog->rssSources()->count(),
             'url' => 'https://feeds.example.com/feed-'.$superblog->rssSources()->count().'.xml',
             'is_active' => $active,
-            'daily_limit' => $dailyLimit,
         ]);
     }
 
