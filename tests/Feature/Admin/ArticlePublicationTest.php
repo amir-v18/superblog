@@ -54,7 +54,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
             ->assertOk()
-            ->assertSee('Allt är uppdaterat. Det finns inga ändringar att publicera.')
+            ->assertSee('Inga ändringar att publicera.')
             ->assertSee('Publicera artiklar')
             ->assertDontSee('Avpublicera magasinet')
             ->assertDontSee('action="'.route('admin.superblogs.unpublish', $superblog).'"', false);

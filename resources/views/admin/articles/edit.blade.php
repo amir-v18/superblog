@@ -30,7 +30,7 @@
 
     @if ($documentError)
         <div class="mt-6 rounded-xl border border-studio-warn-line bg-studio-warn-bg p-5 text-sm text-studio-warn-ink" role="alert">
-            {{ $documentError }} Originalartikeln har sparats oförändrad. Kontakta en administratör innan du redigerar artikeltexten.
+            {{ $documentError }} Kontakta en administratör innan du redigerar texten.
         </div>
     @endif
 
@@ -166,7 +166,7 @@
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-studio-muted">
                     <span data-save-state role="status" aria-live="polite">Alla ändringar är sparade</span>
                     @if ($legacyFallback)
-                        <span class="text-[13px]">Den här äldre artikeln behåller sitt säkra HTML-format eftersom en konvertering skulle kunna ta bort innehåll.</span>
+                        <span class="text-[13px]">Äldre artikel i HTML-format.</span>
                     @endif
                 </div>
             </div>
@@ -199,7 +199,7 @@
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading" @if ($customerLinksRequired) data-customer-links-required @endif>
                 <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Kundlänkar</h2>
                 @if ($customerLinksRequired)
-                    <p class="mt-1 text-sm text-studio-muted">Båda länkarna krävs för att publicera en manuell artikel. Utkast kan sparas utan dem.</p>
+                    <p class="mt-1 text-sm text-studio-muted">Krävs för att publicera.</p>
                 @endif
                 <div class="mt-4 max-w-xl space-y-5">
                     <input type="hidden" name="links[product][url]" value="{{ $productUrl }}" data-editor-link-url="product">
@@ -209,7 +209,7 @@
                         <p data-product-link-current @if (! filled($productUrl)) hidden @endif class="mt-1 text-sm wrap-break-word">
                             ”<span data-product-link-text>{{ $productAnchor }}</span>” → <span data-product-link-url class="break-all text-studio-muted">{{ $productUrl }}</span>
                         </p>
-                        <p data-product-link-empty @if (filled($productUrl)) hidden @endif class="mt-1 text-sm text-studio-muted">Ingen ännu. Markera text i artikeln och välj ”Infoga produktlänk”.</p>
+                        <p data-product-link-empty @if (filled($productUrl)) hidden @endif class="mt-1 text-sm text-studio-muted">Markera text och välj ”Infoga produktlänk”.</p>
                     </div>
                     <div class="space-y-3">
                     <h3 class="text-sm font-medium">Varumärkeslänk <span class="font-normal text-studio-muted">(under Källor)</span></h3>

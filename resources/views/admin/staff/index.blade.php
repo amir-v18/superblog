@@ -13,7 +13,6 @@
 
     <a href="{{ route('admin.dashboard') }}" class="text-sm underline underline-offset-4 studio-focus-ring">Tillbaka till översikten</a>
     <h1 class="mt-4 text-3xl font-semibold tracking-tight">Personal</h1>
-    <p class="mt-2 text-studio-muted">Godkänn konton, ändra roller och tilldela magasin.</p>
 
     @if ($errors->any())
         <div role="alert" class="mt-6 rounded-lg border border-studio-bad/40 bg-studio-bad-bg p-4 text-studio-bad">
@@ -46,7 +45,7 @@
                                     <dialog id="demote-staff-{{ $member->id }}" aria-labelledby="demote-staff-{{ $member->id }}-heading" class="{{ $dialogClasses }} border-studio-bad/40">
                                         <div class="p-5">
                                             <h4 id="demote-staff-{{ $member->id }}-heading" class="text-lg font-semibold">Gör {{ $member->name }} till redaktör?</h4>
-                                            <p class="mt-2 text-sm text-studio-muted">Kontot förlorar administratörsbehörigheten och kommer bara åt de magasin det är tilldelat.</p>
+                                            <p class="mt-2 text-sm text-studio-muted">Kontot kommer bara åt sina tilldelade magasin.</p>
                                             <form method="POST" action="{{ route('admin.staff.update', $member) }}" class="mt-5 flex flex-wrap items-center justify-end gap-3">
                                                 @csrf
                                                 <input type="hidden" name="action" value="demote_admin">
@@ -71,7 +70,7 @@
                                         <dialog id="promote-staff-{{ $member->id }}" aria-labelledby="promote-staff-{{ $member->id }}-heading" class="{{ $dialogClasses }} border-studio-line">
                                             <div class="p-5">
                                                 <h4 id="promote-staff-{{ $member->id }}-heading" class="text-lg font-semibold">Gör {{ $member->name }} till administratör?</h4>
-                                                <p class="mt-2 text-sm text-studio-muted">Kontot får tillgång till alla magasin, personal, mallar och publicering av hela magasin.</p>
+                                                <p class="mt-2 text-sm text-studio-muted">Kontot får full admin-behörighet.</p>
                                                 <form method="POST" action="{{ route('admin.staff.update', $member) }}" class="mt-5 flex flex-wrap items-center justify-end gap-3">
                                                     @csrf
                                                     <input type="hidden" name="action" value="promote_admin">
@@ -90,7 +89,7 @@
                                         <dialog id="reject-staff-{{ $member->id }}" aria-labelledby="reject-staff-{{ $member->id }}-heading" class="{{ $dialogClasses }} border-studio-bad/40">
                                             <div class="p-5">
                                                 <h4 id="reject-staff-{{ $member->id }}-heading" class="text-lg font-semibold">Avvisa {{ $member->name }}?</h4>
-                                                <p class="mt-2 text-sm text-studio-muted">Kontot kan inte längre använda admin. Du kan godkänna det igen senare.</p>
+                                                <p class="mt-2 text-sm text-studio-muted">Kontot spärras från admin.</p>
                                                 <form method="POST" action="{{ route('admin.staff.update', $member) }}" class="mt-5 flex flex-wrap items-center justify-end gap-3">
                                                     @csrf
                                                     <input type="hidden" name="action" value="reject">
@@ -137,7 +136,7 @@
                             </summary>
                             <div class="border-t border-studio-line p-4">
                                 @if ($member->has_all_superblogs_access)
-                                    <p class="text-sm text-studio-warn-ink">Kontot har en äldre behörighet till alla magasin. När du sparar nedan ersätts den av de valda magasinen.</p>
+                                    <p class="text-sm text-studio-warn-ink">Äldre behörighet till alla magasin ersätts när du sparar.</p>
                                 @endif
 
                                 @if ($superblogs->isEmpty())

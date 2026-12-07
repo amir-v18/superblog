@@ -135,7 +135,7 @@ class StaffAssignmentTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.staff.index'))
             ->assertOk()
-            ->assertSee('Kontot har en äldre behörighet till alla magasin.')
+            ->assertSee('Äldre behörighet till alla magasin ersätts när du sparar.')
             ->assertSee('Spara magasin');
 
         $this->post(route('admin.staff.update', $allAccessStaff), [

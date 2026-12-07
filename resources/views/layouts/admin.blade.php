@@ -110,10 +110,11 @@
                 @php
                     $canManageStaff = Gate::allows('manage-staff');
                     $canManageTemplates = Gate::allows('viewAny', App\Models\Template::class);
+                    $canManageAppSettings = Gate::allows('manage-settings');
                 @endphp
-                @if ($canManageStaff || $canManageTemplates)
+                @if ($canManageStaff || $canManageTemplates || $canManageAppSettings)
                     <div class="mt-3">
-                        <x-admin.nav-group id="administration" label="Administration" icon="settings" :has-current="request()->routeIs('admin.staff.*', 'admin.templates.*')">
+                        <x-admin.nav-group id="administration" label="Administration" icon="settings" :has-current="request()->routeIs('admin.staff.*', 'admin.templates.*', 'admin.settings.*')">
                             @if ($canManageStaff)
                                 <a href="{{ route('admin.staff.index') }}" @if (request()->routeIs('admin.staff.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">
                                     <span class="flex-1">Personal</span>
@@ -124,6 +125,9 @@
                             @endif
                             @if ($canManageTemplates)
                                 <a href="{{ route('admin.templates.index') }}" @if (request()->routeIs('admin.templates.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">Mallar</a>
+                            @endif
+                            @if ($canManageAppSettings)
+                                <a href="{{ route('admin.settings.edit') }}" @if (request()->routeIs('admin.settings.*')) aria-current="page" @endif class="{{ $navItemClasses }} pl-9">Inställningar</a>
                             @endif
                         </x-admin.nav-group>
                     </div>

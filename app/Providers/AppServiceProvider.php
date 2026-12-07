@@ -47,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('access-admin', fn (User $user): bool => $user->canAccessAdmin());
         Gate::define('manage-staff', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
+        Gate::define('manage-settings', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
 
         // The sidebar lists the user's magazines on every admin page, so the layout fetches them itself.
         View::composer('layouts.admin', function ($view): void {

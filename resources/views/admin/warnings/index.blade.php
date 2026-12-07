@@ -12,9 +12,9 @@
     <h1 class="text-3xl font-semibold tracking-tight">Varningar</h1>
     <p class="mt-2 text-studio-muted">
         @if ($isAdmin)
-            Problem i alla magasin. Varningar försvinner av sig själva när problemet är löst, eller när du markerar dem som åtgärdade.
+            Försvinner när problemet är löst.
         @else
-            Problem i dina magasin. Varningar försvinner av sig själva när problemet är löst. Behöver en admin hjälpa till? Använd Meddela admin.
+            Försvinner när problemet är löst.
         @endif
     </p>
 

@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use SimpleXMLElement;
 use Throwable;
 
@@ -25,17 +26,62 @@ class RssFeedFetcher
 
     private const MAX_ITEMS = 500;
 
+    /** Daily caps count scheduled imports per Swedish calendar day. */
+    public const CAP_TIMEZONE = 'Europe/Stockholm';
+
     public function __construct(
         private readonly RssFeedDnsResolver $dnsResolver,
         private readonly ArticleHtmlSanitizer $htmlSanitizer,
         private readonly WarningRecorder $warnings,
     ) {}
 
-    /** Every fetch path goes through here, so a failing feed always shows up under Varningar and clears on success. */
+    /**
+     * Manual fetch ("Hämta nu"): imports up to $quantity new items in feed order. It is separate from the daily
+     * cap (decided 7 December 2026): it neither follows nor counts toward it.
+     */
     public function fetch(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity = 5): int
     {
+        if ($quantity < 1 || $quantity > self::MAX_ITEMS) {
+            throw new InvalidArgumentException('RSS fetch quantity must be between 1 and '.self::MAX_ITEMS.'.');
+        }
+
+        return $this->withWarnings($rssSource, fn (): array => $this->fetchFeed($rssSource, $rewriteDispatcher, $quantity))['imported'];
+    }
+
+    /**
+     * Scheduled fetch: imports the newest new items up to what is left of the source's daily cap. Every other new
+     * item is saved as skipped (snapshot only, no article, no AI) so later runs never import it as a backlog.
+     * Existing items are never touched, so an article an editor deleted is not recreated.
+     *
+     * @return array{imported: int, skipped: int}
+     */
+    public function fetchScheduled(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher): array
+    {
+        return $this->withWarnings($rssSource, fn (): array => $this->fetchFeed($rssSource, $rewriteDispatcher, null));
+    }
+
+    /** Scheduled imports (not skipped items) since midnight Swedish time. */
+    public static function scheduledImportsToday(RssSource $rssSource): int
+    {
+        $dayStart = CarbonImmutable::now(self::CAP_TIMEZONE)->startOfDay()->setTimezone(config('app.timezone'));
+
+        return $rssSource->rssItems()
+            ->where('fetched_via', 'scheduled')
+            ->whereNull('skipped_at')
+            ->where('created_at', '>=', $dayStart)
+            ->count();
+    }
+
+    /**
+     * Every fetch path goes through here, so a failing feed always shows up under Varningar and clears on success.
+     *
+     * @param  \Closure(): array{imported: int, skipped: int}  $fetch
+     * @return array{imported: int, skipped: int}
+     */
+    private function withWarnings(RssSource $rssSource, \Closure $fetch): array
+    {
         try {
-            $imported = $this->fetchFeed($rssSource, $rewriteDispatcher, $quantity);
+            $result = $fetch();
         } catch (RssFeedFetchException $exception) {
             $this->warnings->rssFetchFailed($rssSource, $exception->getMessage());
 
@@ -44,14 +90,15 @@ class RssFeedFetcher
 
         $this->warnings->rssFetchSucceeded($rssSource);
 
-        return $imported;
+        return $result;
     }
 
-    private function fetchFeed(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity): int
+    /**
+     * @param  ?int  $quantity  the manual limit, or null for a scheduled fetch that follows the daily cap
+     * @return array{imported: int, skipped: int}
+     */
+    private function fetchFeed(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, ?int $quantity): array
     {
-        if ($quantity < 1 || $quantity > self::MAX_ITEMS) {
-            throw new InvalidArgumentException('RSS fetch quantity must be between 1 and '.self::MAX_ITEMS.'.');
-        }
 
         $target = $this->safeTarget($rssSource->url);
         $bytes = 0;
@@ -114,16 +161,24 @@ class RssFeedFetcher
         }
 
         $items = $this->parse($body);
+        $scheduled = $quantity === null;
 
-        return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity): int {
+        if ($scheduled) {
+            // Newest first; items without a date go last, otherwise feed order is kept (usort is stable).
+            usort($items, fn (array $a, array $b): int => ($b['published_at']?->getTimestamp() ?? PHP_INT_MIN) <=> ($a['published_at']?->getTimestamp() ?? PHP_INT_MIN));
+        }
+
+        return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity, $scheduled): array {
             // Lock in the same order as article creation so concurrent fetches share slug allocation safely.
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($rssSource->superblog_id);
             $lockedSource = $lockedSuperblog->rssSources()->whereKey($rssSource->getKey())->lockForUpdate()->firstOrFail();
+            $limit = $scheduled ? max(0, $lockedSource->daily_limit - self::scheduledImportsToday($lockedSource)) : $quantity;
             $imported = 0;
+            $skipped = 0;
             $articlesQueued = 0;
 
             foreach ($items as $item) {
-                if ($articlesQueued >= $quantity) {
+                if (! $scheduled && $articlesQueued >= $quantity) {
                     break;
                 }
 
@@ -140,8 +195,13 @@ class RssFeedFetcher
                     }
                 })->first();
 
+                if ($rssItem && ($scheduled || $rssItem->skipped_at !== null)) {
+                    continue;
+                }
+
                 if (! $rssItem) {
-                    if ($imported >= $quantity) {
+                    $overCap = $imported >= $limit;
+                    if ($overCap && ! $scheduled) {
                         break;
                     }
 
@@ -155,7 +215,15 @@ class RssFeedFetcher
                         'content' => $item['content'],
                         'summary' => $item['summary'],
                         'content_hash' => hash('sha256', $item['content'] ?? $item['summary'] ?? ''),
+                        'fetched_via' => $scheduled ? 'scheduled' : 'manual',
+                        'skipped_at' => $overCap ? now() : null,
                     ]);
+
+                    if ($overCap) {
+                        $skipped++;
+
+                        continue;
+                    }
 
                     $imported++;
                 }
@@ -169,7 +237,7 @@ class RssFeedFetcher
 
             $lockedSource->forceFill(['last_fetched_at' => now()])->save();
 
-            return $imported;
+            return ['imported' => $imported, 'skipped' => $skipped];
         });
     }
 

@@ -8,7 +8,7 @@
     <p class="mt-2 text-studio-muted">{{ $rssSource->name }} · {{ $superblog->name }}</p>
     <div class="mt-6 rounded-xl border border-studio-bad/40 bg-studio-panel p-6">
         <p><strong>{{ $rssItem->title }}</strong></p>
-        <p class="mt-2">Den hämtade posten tas bort permanent. En artikel som skapats från den finns kvar.</p>
+        <p class="mt-2">Posten tas bort permanent. Artikeln finns kvar.</p>
         <form method="POST" action="{{ route('admin.superblogs.rss-sources.items.destroy', [$superblog, $rssSource, $rssItem]) }}" class="mt-6 flex items-center gap-4">
             @csrf
             @method('DELETE')

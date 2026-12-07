@@ -17,7 +17,7 @@
         <h2 id="create-superblog-heading" class="text-[22px] font-semibold tracking-tight">Nytt magasin</h2>
         @if ($templates->isEmpty())
             <p role="status" class="rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-sm text-studio-warn-ink">
-                Det finns ingen aktiv mall. En mall måste finnas innan du kan skapa ett magasin.
+                Ingen aktiv mall finns.
                 @can('viewAny', App\Models\Template::class)
                     <a href="{{ route('admin.templates.index') }}" class="font-medium underline underline-offset-4">Hantera mallar</a>
                 @endcan
@@ -51,7 +51,7 @@
                         <small class="text-[12.5px] text-studio-muted">Styr layouten för hela magasinet</small>
                     </span>
                 </legend>
-                <p class="-mt-3 mb-3 text-[12.5px] text-studio-muted">Observera: Mallen kan inte bytas efter att magasinet har skapats.</p>
+                <p class="-mt-3 mb-3 text-[12.5px] text-studio-muted">Mallen kan inte bytas senare.</p>
                 {{-- Each card is a label around a radio that only screen readers see, so the choice is sent as template_id
                      without JS. The radio gets the keyboard focus, so the card draws the focus indicator in its place,
                      with the same values as the other admin buttons. --}}

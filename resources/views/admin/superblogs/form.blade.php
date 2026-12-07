@@ -13,7 +13,7 @@
 
     @if ($templates->isEmpty())
         <p role="status" class="mt-6 rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-studio-warn-ink">
-            Det finns ingen aktiv mall. En mall måste finnas innan du kan skapa ett magasin.
+            Ingen aktiv mall finns.
             @can('viewAny', App\Models\Template::class)
                 <a href="{{ route('admin.templates.index') }}" class="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Hantera mallar</a>
             @endcan
@@ -29,7 +29,7 @@
         <div>
             <label for="domain" class="block text-sm font-medium">Webbadress <small class="font-normal text-studio-muted">(krävs för publicering)</small></label>
             <input id="domain" name="domain" value="{{ old('domain', $superblog->domain) }}" maxlength="253" placeholder="dagensbudbarare.se" aria-describedby="domain-help" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-            <p id="domain-help" class="mt-1 text-sm text-studio-muted">Bara adressen, utan https://, port eller sökväg. Adresser med å, ä eller ö skrivs i punycode (xn--…).</p>
+            <p id="domain-help" class="mt-1 text-sm text-studio-muted">Utan https://.</p>
         </div>
         <div>
             <label for="template_id" class="block text-sm font-medium">Mall <small class="font-normal text-studio-muted">(kan inte bytas senare)</small></label>

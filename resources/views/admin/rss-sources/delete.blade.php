@@ -15,7 +15,7 @@
     <h1 class="mt-4 text-3xl font-semibold tracking-tight">Ta bort {{ $rssSource->name }}?</h1>
     <p class="mt-2 text-studio-muted">{{ $superblog->name }}</p>
     <div class="mt-6 rounded-xl border border-studio-bad/40 bg-studio-panel p-6">
-        <p>Flödets sparade RSS-poster tas bort permanent. Artiklar som skapats från dem finns kvar.</p>
+        <p>RSS-posterna tas bort permanent. Artiklarna finns kvar.</p>
         <form method="POST" action="{{ route('admin.superblogs.rss-sources.destroy', [$superblog, $rssSource]) }}" class="mt-6 flex items-center gap-4">
             @csrf
             @method('DELETE')

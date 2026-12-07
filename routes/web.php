@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\BacklinkRemovalController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RssSourceController;
+use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\SuperblogController;
 use App\Http\Controllers\Admin\SuperblogPreviewController;
@@ -94,6 +95,8 @@ Route::domain(PublicSite::centralHost())->group(function () {
                 Route::post('{user}', [StaffController::class, 'update'])->name('update');
                 Route::delete('{user}', [StaffController::class, 'destroy'])->name('destroy');
             });
+            Route::get('installningar', [SettingsController::class, 'edit'])->middleware('can:manage-settings')->name('admin.settings.edit');
+            Route::put('installningar', [SettingsController::class, 'update'])->middleware('can:manage-settings')->name('admin.settings.update');
             // Templates are a fixed catalog: admins may rename or deactivate them, but cannot create or delete them.
             Route::resource('templates', TemplateController::class)->except(['show', 'create', 'store', 'destroy'])->names('admin.templates');
             Route::prefix('superblogs/{superblog}/rss-sources')

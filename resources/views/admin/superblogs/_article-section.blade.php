@@ -15,7 +15,7 @@
             @if ($group['key'] === 'manual')
                 Inga manuella artiklar ännu.
             @else
-                Inga RSS-artiklar ännu. De visas här när RSS-flöden har hämtats.
+                Inga RSS-artiklar ännu.
             @endif
         </p>
     @else

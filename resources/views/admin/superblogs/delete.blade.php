@@ -14,7 +14,7 @@
         </div>
     @endif
     <div class="mt-6 rounded-xl border border-studio-bad/40 bg-studio-panel p-6">
-        <p>Detta tar permanent bort magasinet, personalens tilldelningar, RSS-flöden och RSS-poster samt alla artiklar och deras länk- och medieposter. Åtgärden kan inte ångras. Mediefiler på lagringen tas inte bort.</p>
+        <p>Magasinet tas bort permanent med alla artiklar och flöden. Det kan inte ångras.</p>
         <form method="POST" action="{{ route('admin.superblogs.destroy', $superblog) }}" class="mt-6 flex items-center gap-4">
             @csrf
             @method('DELETE')

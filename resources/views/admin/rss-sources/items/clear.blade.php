@@ -7,7 +7,7 @@
     <h1 class="mt-4 text-3xl font-semibold tracking-tight">Rensa alla hämtade poster?</h1>
     <p class="mt-2 text-studio-muted">{{ $rssSource->name }} · {{ $superblog->name }}</p>
     <div class="mt-6 rounded-xl border border-studio-bad/40 bg-studio-panel p-6">
-        <p>Alla RSS-poster som sparats för flödet tas bort permanent. Artiklar som skapats från dem finns kvar, och flödet finns kvar.</p>
+        <p>Alla poster tas bort permanent. Artiklarna och flödet finns kvar.</p>
         <form method="POST" action="{{ route('admin.superblogs.rss-sources.items.clear.destroy', [$superblog, $rssSource]) }}" class="mt-6 flex items-center gap-4">
             @csrf
             @method('DELETE')

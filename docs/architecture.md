@@ -100,7 +100,15 @@ Status: the inline visual editor, structured `blocks_v1` creation/editing, separ
 
 ### RSS and AI processing
 
-The current RSS fetch action is manual and lets an editor choose how many new items to import for that request (default 5, allowed 1–500). Existing feed items are skipped and do not consume the requested quantity. Scheduled fetching, its configurable interval, and per-source daily caps remain planned. The intended interval has safe presets and a custom value constrained to 15 minutes through 24 hours. The intended daily cap resets on the Europe/Stockholm calendar day, selects newest eligible items first, and skips over-cap items rather than accumulating a backlog.
+The current RSS fetch action is manual and lets an editor choose how many new items to import for that request (default 5, allowed 1–500). Existing feed items are skipped and do not consume the requested quantity.
+
+Scheduled fetching (implemented 7 December 2026):
+
+* The global interval is an admin setting under Administration → Inställningar (`app_settings.rss_fetch_interval_minutes`): `Av` or presets from 15 minutes to 24 hours, or a custom 15–1440 minutes. It is off until an admin sets it, because every new item spends AI credits.
+* The scheduler runs `rss:fetch-due` every minute (`routes/console.php`, `withoutOverlapping`, `onOneServer`). It claims each active source whose last scheduled attempt (`rss_sources.last_scheduled_fetch_at`) is at least one interval old, then queues one `FetchRssSource` job per source. A failed feed waits for the next interval (one try) and raises the usual RSS warning. All active sources are fetched, also for magazines that are not published yet.
+* Each source has a daily cap (`rss_sources.daily_limit`, 1–500, default 5) for scheduled imports, counted per Europe/Stockholm calendar day. A scheduled fetch takes the newest new items first (by publication date; undated items last). New items over the remaining cap are saved as skipped (`rss_items.skipped_at`): the snapshot is kept, no article is created and nothing is sent to AI, and no later fetch imports them (decided 7 December 2026). The items list marks them `Överhoppad (dagsgräns)`, and an editor can still create an article from one by hand.
+* A scheduled fetch never touches existing items, so an article an editor deleted is not recreated. The manual `Hämta nu` keeps its own 1–500 quantity, neither follows nor counts toward the daily cap (decided 7 December 2026), and also never imports skipped items. `rss_items.fetched_via` records `manual` or `scheduled` (null for older items).
+* Production needs Laravel's scheduler cron (`php artisan schedule:run` every minute) as well as the queue worker. DDEV runs `php artisan schedule:work` as a second web daemon for local development.
 
 When a fetch discovers a new RSS item, it saves the immutable source snapshot and creates one unchecked RSS Article, then queues rewriting after the transaction commits. Re-fetching skips existing articles and never resets their selection or queues duplicate rewrites. The database queue is configured by default. DDEV supervises a local queue worker in the web container; production queue workers remain the responsibility of the deployment environment. Manual articles are never queued for AI.
 
@@ -110,7 +118,7 @@ The rewrite job timeout is 75 seconds. The selected provider's timeout must be p
 
 `ai_status` is `not_required`, `queued`, `processing`, `ready`, or `failed`. Only newly created RSS-derived articles enter the queue. Successful output is validated and stored as `blocks_v1`, then marked ready and checked. Failures leave the original RSS snapshot unchanged and the article unchecked; a safe error appears in Innehåll and an authorized editor can retry failed work. Jobs use a per-article token, row locks, and a content fingerprint so stale work cannot overwrite concurrent editor changes. Jobs never publish. Publication rejects RSS articles unless their status is `ready` or legacy-compatible `not_required`.
 
-Status: manual RSS fetching with a per-request item limit, new-item rewriting through OpenAI Responses, Anthropic Messages, or Gemini generateContent adapters, shared output normalization, retry state, and human-controlled publication are implemented. The Innehåll list shows `Publicerad` in preference to the AI-ready label for published articles. Provider tests use mocked HTTP responses; no live API call or credential was used in verification. Scheduling, quotas, image generation, and AI-driven publishing are not implemented. Feed fetch failures and failed rewrites are recorded as warnings (see Warnings).
+Status: manual RSS fetching with a per-request item limit, new-item rewriting through OpenAI Responses, Anthropic Messages, or Gemini generateContent adapters, shared output normalization, retry state, and human-controlled publication are implemented. The Innehåll list shows `Publicerad` in preference to the AI-ready label for published articles. Provider tests use mocked HTTP responses; no live API call or credential was used in verification. Scheduled fetching with per-source daily caps is implemented (see above). Image generation and AI-driven publishing are not implemented. Feed fetch failures and failed rewrites are recorded as warnings (see Warnings).
 
 ### SEO and publication dates
 
@@ -198,7 +206,7 @@ Target fields: ID, immutable internal template key, unique editable name, active
 
 ### RSS sources and items
 
-An RSS source belongs directly to one Superblog. A source has a name, URL, active state, last-fetched timestamp, daily processing limit, and timestamps. The global fetch interval is application-level, not per source.
+An RSS source belongs directly to one Superblog. A source has a name, URL, active state, last-fetched timestamp, last scheduled-fetch attempt, daily limit for scheduled imports, and timestamps. The global fetch interval is application-level, not per source.
 
 An RSS item belongs to one source and stores its original identifiers, title, URL, author, publication date, original content/summary, content hash, and timestamps. The first-seen snapshot is not overwritten by later fetches or AI processing.
 
@@ -250,7 +258,7 @@ Deleting an article preserves its RSS item and source. Deleting an RSS item or i
 ### Automated RSS content
 
 ```text
-Manual fetch action (scheduled fetching is future work)
+Manual fetch action, or scheduled fetch within the daily cap (over-cap items saved as skipped)
     ↓
 Fetch source and deduplicate items
     ↓
@@ -340,7 +348,7 @@ This snapshot is based on source inspection and verification on 26 November 2026
 * Excerpt has been removed. Public meta description is derived from the first paragraph.
 * `published_at` is preserved as the first-publication date across withdrawal and republication. `content_modified_at` is updated when a changed working version is applied to the public snapshot, not when the editor merely saves it; publication, republishing unchanged content, selection-only changes, slug-only edits, and whole-Superblog unpublishing do not change it. Public article pages show “Skapad” from `created_at` and show “Senast ändrad” whenever `content_modified_at` is later than `created_at`, including when both dates fall on the same calendar day; structured data includes a known actual modification timestamp. Existing dates were not backfilled: existing `published_at` values remain as stored, and `content_modified_at` starts null for existing rows because historical modification times cannot be reliably inferred.
 * The forward migration `2026_11_11_000001_preserve_articles_when_rss_items_are_deleted` changes `articles.rss_item_id` to `nullOnDelete()`. Deleting an RSS item or source detaches the article without removing its content, selection, status, publication date, or timeline record. The original migrations remain unchanged. SQLite and a disposable MySQL 8.4 database were used to verify the migration and preservation behavior.
-* RSS fetching is manual with a per-request limit of 1–500 new items (default 5). Database queue infrastructure and automatic text rewriting of newly fetched articles are implemented. DDEV starts and supervises the queue worker only for local development; production queue operation remains deployment-managed. Scheduled fetches, daily quotas, image generation, and AI-driven publishing are not implemented. Persistent warnings for RSS fetch failures and failed AI rewrites are implemented; backlink-cleanup warnings are not yet. AI must never publish articles; human publication is always required.
+* RSS fetching is manual with a per-request limit of 1–500 new items (default 5), or scheduled with an admin-set interval (off by default) and a per-source daily cap. Database queue infrastructure and automatic text rewriting of newly fetched articles are implemented. DDEV starts and supervises the queue worker only for local development; production queue operation remains deployment-managed. Image generation and AI-driven publishing are not implemented. Persistent warnings for RSS fetch failures and failed AI rewrites are implemented; backlink-cleanup warnings are not yet. AI must never publish articles; human publication is always required.
 * Paywall rendering currently exists, but reader authentication/subscriptions do not. The agreed public behavior is full article access until reader access is designed.
 
 These notes should be refreshed when major workflow milestones ship. The target architecture and confirmed decisions remain authoritative until changed through review.
@@ -348,8 +356,7 @@ These notes should be refreshed when major workflow milestones ship. The target 
 ## 12. Open decisions and implementation details
 
 * OpenAI is the current text rewrite provider. The code also supports Anthropic and Gemini, selectable with `ARTICLE_REWRITE_PROVIDER` without workflow changes. Image-generation provider selection remains open.
-* Deployment uses Laravel Forge on AWS, which the company already uses (decided 3 December 2026). The Forge setup for the queue worker, scheduler and the magazines' domains and certificates remains open. The central admin hostname is primarily `www.pressverket.se` and must remain configurable (see Section 2).
-* Define how items skipped because a feed reached its daily cap are recorded, so repeated scheduled runs do not accidentally create a backlog.
+* Deployment uses Laravel Forge on AWS, which the company already uses (decided 3 December 2026). The Forge setup for the queue worker, the scheduler cron (`schedule:run` every minute, needed for scheduled RSS fetching) and the magazines' domains and certificates remains open. The central admin hostname is primarily `www.pressverket.se` and must remain configurable (see Section 2).
 * Confirm the default template choice when the template registry/default is next changed; keep the default code-controlled.
 
 ## 13. Architectural boundaries

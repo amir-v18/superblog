@@ -15,7 +15,6 @@
     <div>
         <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
         <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
-        <p class="mt-2 text-studio-muted">Här ser du magasinen du har tillgång till, både de som är publicerade och de som byggs.</p>
     </div>
 
     <section class="mt-10" aria-labelledby="published-heading">
@@ -23,7 +22,7 @@
             Publicerade magasin <span class="font-normal text-studio-muted">({{ $published->total() }})</span>
         </h2>
         @if ($published->isEmpty())
-            <p class="mt-4 text-sm text-studio-muted">Inga publicerade magasin ännu. Publicera ett utkast så hamnar det här.</p>
+            <p class="mt-4 text-sm text-studio-muted">Inga publicerade magasin ännu.</p>
         @else
             <ul class="{{ $gridClasses }}">
                 @foreach ($published as $superblog)
@@ -41,7 +40,7 @@
             Under uppbyggnad <span class="font-normal text-studio-muted">({{ $drafts->total() }})</span>
         </h2>
         @if ($drafts->isEmpty())
-            <p class="mt-4 text-sm text-studio-muted">Inga magasin under uppbyggnad. Starta ett med “+ Nytt magasin” i menyn till vänster.</p>
+            <p class="mt-4 text-sm text-studio-muted">Inga magasin under uppbyggnad.</p>
         @else
             <ul class="{{ $gridClasses }}">
                 @foreach ($drafts as $superblog)
@@ -57,7 +56,6 @@
         <div>
             <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
             <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
-            <p class="mt-2 text-studio-muted">Här ser du alla magasin som du är tilldelad, oavsett om de är publicerade eller under uppbyggnad.</p>
         </div>
 
         <section class="mt-10" aria-labelledby="assigned-superblogs-heading">

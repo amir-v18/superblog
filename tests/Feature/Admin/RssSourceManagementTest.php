@@ -101,8 +101,8 @@ class RssSourceManagementTest extends TestCase
 
         $this->get(route('admin.superblogs.rss-sources.delete', [$superblog, $created]))
             ->assertOk()
-            ->assertSee('sparade RSS-poster tas bort permanent')
-            ->assertSee('Artiklar som skapats från dem finns kvar.');
+            ->assertSee('RSS-posterna tas bort permanent')
+            ->assertSee('Artiklarna finns kvar.');
 
         $this->delete(route('admin.superblogs.rss-sources.destroy', [$superblog, $created]))
             ->assertRedirect(route('admin.superblogs.rss-sources.index', $superblog))

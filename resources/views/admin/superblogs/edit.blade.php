@@ -83,7 +83,7 @@
                     </form>
                     {{-- One line and one button; the confirmation page names the magazine and asks again. --}}
                     <section aria-label="Ta bort magasinet" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-studio-bad/35 bg-studio-panel p-4">
-                        <p class="min-w-0 flex-1 basis-48 text-sm text-studio-muted">Tar bort magasinet med alla artiklar och flöden. Det går inte att ångra.</p>
+                        <p class="min-w-0 flex-1 basis-48 text-sm text-studio-muted">Går inte att ångra.</p>
                         <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="inline-flex shrink-0 rounded-lg border border-studio-bad/50 px-3.5 py-2 text-sm font-semibold text-studio-bad hover:bg-studio-bad/10 studio-focus-ring">Ta bort magasinet</a>
                     </section>
                 @elseif ($tab === 'floden')
@@ -157,7 +157,11 @@
                                             </a>
                                         </div>
                                         {{-- The count is stored RSS items, not published articles. --}}
-                                        <small class="text-[13px] text-studio-muted">{{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : 'Pausad' }}</small>
+                                        <small class="text-[13px] text-studio-muted">
+                                            {{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : 'Pausad' }}
+                                            · {{ $rssSource->daily_limit }}/dygn
+                                            · <a href="{{ route('admin.superblogs.rss-sources.edit', [$superblog, $rssSource, 'fran' => 'byggaren']) }}" class="underline underline-offset-2 studio-focus-ring">Ändra</a>
+                                        </small>
                                     </li>
                                 @endforeach
                             </ul>
@@ -218,11 +222,11 @@
                             @endif
 
                         @if (! $publicationSummary['has_pending'])
-                                <p role="status" class="mt-5 rounded-lg border border-studio-line bg-studio-panel p-4 text-sm text-studio-muted">Allt är uppdaterat. Det finns inga ändringar att publicera.</p>
+                                <p role="status" class="mt-5 rounded-lg border border-studio-line bg-studio-panel p-4 text-sm text-studio-muted">Inga ändringar att publicera.</p>
                             @else
                                 <div class="mt-5 space-y-3" aria-label="Väntande publiceringsändringar">
                                     @if ($publicationSummary['publish_superblog'])
-                                        <p class="rounded-lg border border-studio-line bg-studio-panel p-3 text-sm"><strong>Magasinet:</strong> publiceras och blir synlig på webben.</p>
+                                        <p class="rounded-lg border border-studio-line bg-studio-panel p-3 text-sm"><strong>Magasinet</strong> publiceras.</p>
                                     @endif
                                     @foreach ([['key' => 'to_publish', 'title' => 'Nya artiklar att publicera'], ['key' => 'to_update', 'title' => 'Publicerade artiklar med ändringar'], ['key' => 'to_withdraw', 'title' => 'Publicerade artiklar att dra tillbaka']] as $pendingGroup)
                                         @if ($publicationSummary[$pendingGroup['key']]->isNotEmpty())
@@ -239,7 +243,6 @@
                                     @if ($publicationSummary['blocked']->isNotEmpty())
                                         <aside role="alert" class="rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">
                                             <p class="font-semibold">Väntar på AI-omskrivning</p>
-                                            <p class="mt-1">Valda artiklar måste vara färdigbearbetade innan de kan publiceras.</p>
                                             <ul class="mt-2 list-inside list-disc">
                                                 @foreach ($publicationSummary['blocked'] as $blockedArticle)<li>{{ $blockedArticle->title }} · {{ $blockedArticle->ai_status === 'failed' ? 'misslyckades' : 'bearbetas' }}</li>@endforeach
                                             </ul>
@@ -265,7 +268,7 @@
                                 <dialog id="unpublish-superblog" aria-labelledby="unpublish-dialog-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-studio-bad/40 bg-studio-panel p-0 text-studio-ink shadow-xl backdrop:bg-black/60">
                                     <div class="p-5">
                                         <h4 id="unpublish-dialog-heading" class="text-lg font-semibold">Ta {{ $superblog->name }} offline?</h4>
-                                        <p class="mt-2 break-words text-sm text-studio-muted">{{ $superblog->domain ?: 'Magasinet' }} slutar visas för besökare direkt. Artiklarna behåller sin status och du kan publicera magasinet igen.</p>
+                                        <p class="mt-2 break-words text-sm text-studio-muted">{{ $superblog->domain ?: 'Magasinet' }} slutar visas direkt. Du kan publicera igen.</p>
                                         <form method="POST" action="{{ route('admin.superblogs.unpublish', $superblog) }}" class="mt-5 flex flex-wrap items-center justify-end gap-3">
                                             @csrf
                                             <button type="button" data-close-dialog class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>

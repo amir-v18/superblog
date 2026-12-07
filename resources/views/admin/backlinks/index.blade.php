@@ -11,8 +11,7 @@
 
     <h1 class="text-3xl font-semibold tracking-tight">Ta bort kundlänkar</h1>
     <p class="mt-2 max-w-2xl text-studio-muted">
-        När en kund slutar tas kundens länkar bort ur artiklarna, men artiklarna finns kvar. Länkar till exakt den domän du anger tas bort; www och underdomäner räknas som andra domäner.
-        För produkt- och tjänstelänkar tas hela meningen med länken bort. Går det inte att ta bort meningen automatiskt blir artikeln ett utkast och en varning skapas.
+        Tar bort länkar till domänen (med och utan www). Artiklarna finns kvar, men meningar med produktlänkar tas bort.
     </p>
 
     <form method="GET" action="{{ route('admin.backlinks.index') }}" class="mt-8 flex flex-wrap items-end gap-3">
@@ -32,7 +31,7 @@
         <section class="mt-8 rounded-xl border border-studio-line bg-studio-panel p-6" aria-labelledby="findings-heading">
             @if ($findings->isEmpty())
                 <h2 id="findings-heading" class="text-lg font-semibold">Inga länkar till {{ $host }}</h2>
-                <p class="mt-1 text-sm text-studio-muted">Inga artiklar i dina magasin länkar till exakt den domänen.</p>
+                <p class="mt-1 text-sm text-studio-muted">Inga artiklar länkar till domänen.</p>
             @else
                 <h2 id="findings-heading" class="text-lg font-semibold">{{ $findings->count() === 1 ? '1 artikel länkar' : $findings->count().' artiklar länkar' }} till {{ $host }}</h2>
                 <ul class="mt-4 divide-y divide-studio-line">
@@ -60,7 +59,7 @@
                     @method('DELETE')
                     <input type="hidden" name="doman" value="{{ $host }}">
                     <button type="submit" class="{{ $danger }}">Ta bort länkarna till {{ $host }}</button>
-                    <p class="text-sm text-studio-muted">Ändringen syns direkt på publicerade artiklar och kan inte ångras.</p>
+                    <p class="text-sm text-studio-muted">Syns direkt och kan inte ångras.</p>
                 </form>
             @endif
         </section>

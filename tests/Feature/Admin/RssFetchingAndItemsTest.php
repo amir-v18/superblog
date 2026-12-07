@@ -268,7 +268,7 @@ class RssFetchingAndItemsTest extends TestCase
 
         $this->get(route('admin.superblogs.rss-sources.items.delete', [$superblog, $source, $item]))
             ->assertOk()
-            ->assertSee('En artikel som skapats från den finns kvar.');
+            ->assertSee('Posten tas bort permanent. Artikeln finns kvar.');
 
         $this->delete(route('admin.superblogs.rss-sources.items.destroy', [$superblog, $source, $item]))
             ->assertRedirect(route('admin.superblogs.rss-sources.items.index', [$superblog, $source]))
@@ -313,8 +313,8 @@ class RssFetchingAndItemsTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.superblogs.rss-sources.items.clear', [$superblog, $source]))
             ->assertOk()
-            ->assertSee('Alla RSS-poster som sparats för flödet tas bort permanent')
-            ->assertSee('Artiklar som skapats från dem finns kvar');
+            ->assertSee('Alla poster tas bort permanent')
+            ->assertSee('Artiklarna och flödet finns kvar');
 
         $this->delete(route('admin.superblogs.rss-sources.items.clear.destroy', [$superblog, $source]))
             ->assertRedirect(route('admin.superblogs.rss-sources.items.index', [$superblog, $source]))

@@ -7,7 +7,7 @@
     <h1 class="mt-4 text-3xl font-semibold tracking-tight">Ta bort {{ $user->name }}?</h1>
     <p class="mt-2 text-studio-muted">{{ $user->email }}</p>
     <div class="mt-6 rounded-xl border border-studio-bad/40 bg-studio-panel p-6">
-        <p>Kontot tas bort permanent, tillsammans med dess magasintilldelningar och aktiva inloggningar. Det går inte att ångra.</p>
+        <p>Kontot tas bort permanent. Det går inte att ångra.</p>
         <form method="POST" action="{{ route('admin.staff.destroy', $user) }}" class="mt-6 flex items-center gap-4">
             @csrf
             @method('DELETE')

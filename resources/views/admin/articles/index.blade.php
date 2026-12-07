@@ -16,7 +16,7 @@
 
     <section class="mt-8 overflow-hidden rounded-xl border border-studio-line bg-studio-panel" aria-label="Artiklar">
         @if ($articles->isEmpty())
-            <p class="p-6 text-sm text-studio-muted">Inga artiklar än. Hämta ett RSS-flöde eller skriv en artikel i Innehåll.</p>
+            <p class="p-6 text-sm text-studio-muted">Inga artiklar än.</p>
         @else
             <div class="overflow-x-auto">
                 <table class="w-full min-w-170 text-left text-sm">
