@@ -18,8 +18,8 @@
         @if ($articles->isEmpty())
             <p class="p-6 text-sm text-studio-muted">Inga artiklar än.</p>
         @else
-            <div class="overflow-x-auto">
-                <table class="w-full min-w-170 text-left text-sm">
+            <div>
+                <table class="w-full text-left text-sm">
                     <thead class="border-b border-studio-line text-xs uppercase tracking-wide text-studio-muted">
                         <tr>
                             <th scope="col" class="px-5 py-3 font-medium">Rubrik</th>
@@ -40,7 +40,7 @@
                                 <td class="px-5 py-4 text-studio-muted">{{ $article->superblog->name }}</td>
                                 <td class="px-5 py-4">{{ $article->status === 'published' ? 'Publicerad' : 'Utkast' }}</td>
                                 <td class="px-5 py-4">{{ $article->source_type === 'rss' ? 'RSS' : 'Manuell' }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-studio-muted">{{ $article->updated_at?->locale('sv')->translatedFormat('j M Y H:i') ?? '—' }}</td>
+                                <td class="px-5 py-4 text-studio-muted">{{ $article->updated_at?->locale('sv')->translatedFormat('j M Y H:i') ?? '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

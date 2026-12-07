@@ -20,7 +20,7 @@
             $tabs = ['grund' => '1 Grund', 'utseende' => '2 Utseende', 'floden' => '3 Flöden'] + $tabs;
         }
         $tab = in_array(request()->query('flik'), array_keys($tabs), true) ? request()->query('flik') : ($canManageSettings ? 'grund' : 'innehall');
-        $tabClasses = 'block whitespace-nowrap border-b-2 border-transparent px-2 py-[13px] text-center text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-[current=page]:border-studio-brand aria-[current=page]:text-studio-brand-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-brand';
+        $tabClasses = 'block border-b-2 border-transparent px-2 py-[13px] text-center text-[13px] font-semibold text-studio-muted hover:text-studio-ink aria-[current=page]:border-studio-brand aria-[current=page]:text-studio-brand-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-studio-brand';
         // The layout's "Nytt magasin" modal posts name, domain and template_id too, and old input is shared by
         // every form on the page. After a failed modal submit, its errors and values belong to the modal only.
         $fromCreateModal = old('_form') === 'create-superblog';
