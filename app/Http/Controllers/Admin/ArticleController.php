@@ -188,7 +188,8 @@ class ArticleController extends Controller
             $notReady = $lockedSuperblog->articles()
                 ->whereIn('id', $selectedIds)
                 ->where('source_type', 'rss')
-                ->whereNotIn('ai_status', ['not_required', 'ready'])
+                ->where(fn ($query) => $query->whereNotIn('ai_status', ['not_required', 'ready'])
+                    ->orWhereIn('ai_image_status', Article::AI_IMAGE_PENDING))
                 ->exists();
             if ($notReady) {
                 throw ValidationException::withMessages(['selected_article_ids' => 'Artiklar som fortfarande bearbetas eller har misslyckats kan inte väljas för publicering.']);
@@ -395,16 +396,16 @@ class ArticleController extends Controller
         $articles = $superblog->articles()
             ->where('source_type', 'rss')
             ->whereIn('ai_status', ['queued', 'processing', 'ready', 'failed'])
-            ->get(['id', 'ai_status', 'ai_error', 'is_selected_for_publication']);
+            ->get(['id', 'source_type', 'ai_status', 'ai_image_status', 'ai_error', 'is_selected_for_publication']);
 
         return response()->json([
             'articles' => $articles->map(fn (Article $article): array => [
                 'id' => $article->getKey(),
-                'status' => $article->ai_status,
+                'status' => $article->aiPipelineStatus(),
                 'error' => $article->ai_error,
                 'selected' => $article->is_selected_for_publication,
             ])->values(),
-            'has_active' => $articles->contains(fn (Article $article): bool => in_array($article->ai_status, ['queued', 'processing'], true)),
+            'has_active' => $articles->contains(fn (Article $article): bool => in_array($article->aiPipelineStatus(), ['queued', 'processing', 'image'], true)),
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -714,6 +715,11 @@ class ArticleController extends Controller
     ): void {
         if ($article->source_type === 'rss' && ! in_array($article->ai_status, ['not_required', 'ready'], true)) {
             throw ValidationException::withMessages(['ai' => 'Artikeln kan inte publiceras innan AI-omskrivningen är klar.']);
+        }
+
+        // An image the editor added in this same save replaces the pending automatic one.
+        if ($article->aiPipelineStatus() === 'image' && ! $article->image()->exists()) {
+            throw ValidationException::withMessages(['ai' => 'AI-bilden skapas fortfarande. Vänta en stund och försök igen.']);
         }
 
         if ($article->content_format === ArticleContentFormat::BlocksV1) {

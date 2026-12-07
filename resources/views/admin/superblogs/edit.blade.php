@@ -240,7 +240,7 @@
                                         <aside role="alert" class="rounded-lg border border-studio-warn-line bg-studio-warn-bg p-3 text-sm text-studio-warn-ink">
                                             <p class="font-semibold">Väntar på AI-omskrivning</p>
                                             <ul class="mt-2 list-inside list-disc">
-                                                @foreach ($publicationSummary['blocked'] as $blockedArticle)<li>{{ $blockedArticle->title }} · {{ $blockedArticle->ai_status === 'failed' ? 'misslyckades' : 'bearbetas' }}</li>@endforeach
+                                                @foreach ($publicationSummary['blocked'] as $blockedArticle)<li>{{ $blockedArticle->title }} · {{ match ($blockedArticle->aiPipelineStatus()) { 'failed' => 'misslyckades', 'image' => 'bilden skapas', default => 'bearbetas' } }}</li>@endforeach
                                             </ul>
                                         </aside>
                                     @endif

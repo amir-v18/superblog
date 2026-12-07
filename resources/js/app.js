@@ -199,7 +199,7 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                 if (previousStatus !== article.status) {
                     const checkbox = container.closest('li')?.querySelector('input[name="selected_article_ids[]"]');
                     if (checkbox) {
-                        checkbox.disabled = ['queued', 'processing', 'failed'].includes(article.status);
+                        checkbox.disabled = ['queued', 'processing', 'image', 'failed'].includes(article.status);
                         checkbox.defaultChecked = Boolean(article.selected);
                         checkbox.checked = pendingSelection.has(checkbox.value) && !checkbox.disabled
                             ? pendingSelection.get(checkbox.value)

@@ -33,7 +33,8 @@
                     {{-- Checkbox, then title and status, then delete last: the title alone names the checkbox, and the
                          first tab stop in a row is the selection, not the permanent delete. --}}
                     <div class="flex items-start gap-3">
-                        @php($aiBlocked = $article->source_type === 'rss' && in_array($article->ai_status, ['queued', 'processing', 'failed'], true))
+                        @php($aiState = $article->aiPipelineStatus())
+                        @php($aiBlocked = $article->source_type === 'rss' && in_array($aiState, ['queued', 'processing', 'image', 'failed'], true))
                         <input form="{{ $selectionFormId }}" type="checkbox" name="selected_article_ids[]" value="{{ $article->id }}" @checked($article->is_selected_for_publication) @disabled($aiBlocked) aria-labelledby="article-title-{{ $article->id }}" class="mt-1 size-4 shrink-0 accent-studio-brand disabled:cursor-not-allowed disabled:opacity-50">
                         <div class="min-w-0 flex-1">
                             <a id="article-title-{{ $article->id }}" href="{{ route('admin.superblogs.articles.edit', [$superblog, $article]) }}" class="wrap-break-word font-medium underline decoration-studio-line underline-offset-4 hover:decoration-current">{{ $article->title }}</a>
@@ -41,23 +42,26 @@
                                 <span>{{ $article->source_type === 'rss' ? 'RSS' : 'Manuell' }}</span>
                                 @if ($article->status === 'published')
                                     <span class="inline-flex items-center gap-1.5 font-medium text-studio-ok"><span aria-hidden="true" class="text-sm">✓</span>Publicerad</span>
-                                @elseif (in_array($article->ai_status, ['queued', 'processing', 'ready', 'failed'], true))
+                                @elseif (in_array($aiState, ['queued', 'processing', 'image', 'ready', 'failed'], true))
                                     {{-- No live region per row: app.js announces status changes once, in the section's summary region. --}}
-                                    <div data-ai-status-container data-article-id="{{ $article->id }}" data-ai-status="{{ $article->ai_status }}" class="flex min-w-0 flex-wrap items-center gap-2">
-                                        <span data-ai-state="queued" @if ($article->ai_status !== 'queued') hidden @endif class="inline-flex items-center gap-1.5 text-studio-pending">
+                                    <div data-ai-status-container data-article-id="{{ $article->id }}" data-ai-status="{{ $aiState }}" class="flex min-w-0 flex-wrap items-center gap-2">
+                                        <span data-ai-state="queued" @if ($aiState !== 'queued') hidden @endif class="inline-flex items-center gap-1.5 text-studio-pending">
                                             <span aria-hidden="true" class="size-2 rounded-full bg-current animate-pulse"></span>AI väntar
                                         </span>
-                                        <span data-ai-state="processing" @if ($article->ai_status !== 'processing') hidden @endif class="inline-flex items-center gap-1.5 text-studio-brand-text">
+                                        <span data-ai-state="processing" @if ($aiState !== 'processing') hidden @endif class="inline-flex items-center gap-1.5 text-studio-brand-text">
                                             <span aria-hidden="true" class="inline-block size-3 animate-spin rounded-full border-2 border-current border-r-transparent"></span>AI skriver om artikeln…
                                         </span>
-                                        <span data-ai-state="ready" @if ($article->ai_status !== 'ready') hidden @endif class="inline-flex items-center gap-1.5 font-medium text-studio-ok">
+                                        <span data-ai-state="image" @if ($aiState !== 'image') hidden @endif class="inline-flex items-center gap-1.5 text-studio-brand-text">
+                                            <span aria-hidden="true" class="inline-block size-3 animate-spin rounded-full border-2 border-current border-r-transparent"></span>AI skapar bild…
+                                        </span>
+                                        <span data-ai-state="ready" @if ($aiState !== 'ready') hidden @endif class="inline-flex items-center gap-1.5 font-medium text-studio-ok">
                                             <span aria-hidden="true" class="text-sm">✓</span>AI redo för granskning
                                         </span>
-                                        <span data-ai-state="failed" @if ($article->ai_status !== 'failed') hidden @endif class="inline-flex items-center gap-1.5 font-medium text-studio-bad">
+                                        <span data-ai-state="failed" @if ($aiState !== 'failed') hidden @endif class="inline-flex items-center gap-1.5 font-medium text-studio-bad">
                                             <span aria-hidden="true" class="text-sm">!</span>AI-omskrivningen misslyckades
                                         </span>
-                                        <p data-ai-error @if ($article->ai_status !== 'failed') hidden @endif class="basis-full text-studio-bad">{{ $article->ai_error ?: 'Försök igen eller kontakta en admin.' }}</p>
-                                        <form data-ai-retry-form method="POST" action="{{ route('admin.superblogs.articles.retry-ai', [$superblog, $article]) }}" @if ($article->ai_status !== 'failed') hidden @endif>
+                                        <p data-ai-error @if ($aiState !== 'failed') hidden @endif class="basis-full text-studio-bad">{{ $article->ai_error ?: 'Försök igen eller kontakta en admin.' }}</p>
+                                        <form data-ai-retry-form method="POST" action="{{ route('admin.superblogs.articles.retry-ai', [$superblog, $article]) }}" @if ($aiState !== 'failed') hidden @endif>
                                             @csrf
                                             <button type="submit" class="rounded-md border border-studio-line px-2.5 py-1 text-[13px] font-semibold text-studio-ink hover:border-studio-line-bright studio-focus-ring">Försök igen</button>
                                         </form>

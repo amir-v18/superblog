@@ -72,6 +72,41 @@ class ArticleImageGenerationTest extends TestCase
             && str_contains($request['prompt'], 'A rewritten title'));
     }
 
+    public function test_a_rewritten_article_waits_for_its_image_before_it_can_be_published(): void
+    {
+        [$admin, $superblog, $article] = $this->rewrittenRssArticle();
+        $this->actingAs($admin);
+
+        $this->getJson(route('admin.superblogs.articles.ai-status', $superblog))
+            ->assertJsonPath('articles.0.status', 'image')
+            ->assertJsonPath('has_active', true);
+        $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))->assertSee('AI skapar bild…');
+        $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertSessionHasErrors('ai');
+        $this->assertSame('draft', $article->fresh()->status);
+
+        $this->runImageJob($article);
+
+        $this->getJson(route('admin.superblogs.articles.ai-status', $superblog))
+            ->assertJsonPath('articles.0.status', 'ready')
+            ->assertJsonPath('has_active', false);
+        $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertSessionHasNoErrors();
+        $article->refresh();
+        $this->assertSame('published', $article->status);
+        $this->assertTrue($article->published_snapshot['image']['ai_generated']);
+    }
+
+    public function test_a_failed_image_or_an_own_image_does_not_hold_publishing(): void
+    {
+        [$admin, $superblog, $article] = $this->rewrittenRssArticle();
+        $article->forceFill(['ai_image_status' => 'failed', 'ai_image_error' => 'Nope.'])->save();
+        $this->actingAs($admin)->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertSessionHasNoErrors();
+        $this->assertSame('published', $article->fresh()->status);
+
+        [, $superblog, $pending] = $this->rewrittenRssArticle();
+        $pending->image()->create(['path' => 'articles/own.jpg', 'filename' => 'own.jpg', 'mime_type' => 'image/jpeg', 'alt_text' => 'Own photo']);
+        $this->assertNull($pending->fresh()->ai_image_status, 'An own image replaces the pending automatic one.');
+    }
+
     public function test_the_job_never_replaces_an_image_or_overwrites_an_edit_made_after_queueing(): void
     {
         [, , $article] = $this->rewrittenRssArticle();
@@ -194,7 +229,7 @@ class ArticleImageGenerationTest extends TestCase
 
         $this->mock(ArticleRewriteProvider::class)->shouldReceive('rewrite')->andReturn([
             'title' => 'A rewritten title',
-            'introduction' => 'A faithful introduction.',
+            'introduction' => 'A faithful introduction that is long enough to be published as a teaser.',
             'sections' => [['heading' => 'A section', 'paragraphs' => ['Details.'], 'bullet_items' => [], 'numbered_items' => [], 'subsections' => []]],
         ]);
         (new RewriteRssArticle((int) $article->getKey(), (string) $article->ai_job_token, app(ArticleWorkingFingerprint::class)->for($article)))

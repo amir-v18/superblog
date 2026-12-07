@@ -48,6 +48,26 @@ class Article extends Model
         });
     }
 
+    public const AI_IMAGE_PENDING = ['queued', 'processing'];
+
+    /**
+     * The AI state shown in Innehåll and used for publishing: a finished rewrite waits as 'image' while its
+     * automatic illustration is still being made, so it cannot be published without it. A failed image does not wait.
+     */
+    public function aiPipelineStatus(): string
+    {
+        if ($this->ai_status === 'ready' && in_array($this->ai_image_status, self::AI_IMAGE_PENDING, true)) {
+            return 'image';
+        }
+
+        return (string) $this->ai_status;
+    }
+
+    public function isAiReadyForPublication(): bool
+    {
+        return $this->source_type !== 'rss' || in_array($this->aiPipelineStatus(), ['not_required', 'ready'], true);
+    }
+
     protected function casts(): array
     {
         return [

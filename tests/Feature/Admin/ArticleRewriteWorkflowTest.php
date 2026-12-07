@@ -325,6 +325,13 @@ class ArticleRewriteWorkflowTest extends TestCase
         $this->mock(ArticleRewriteProvider::class)->shouldReceive('rewrite')->once()->andReturn($this->rewrite());
         $this->runRewrite($article->fresh());
 
+        // The rewrite is done, but polling continues while the automatic image is being made.
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('has_active', true)
+            ->assertJsonPath('articles.0.status', 'image');
+        $article->fresh()->forceFill(['ai_image_status' => null])->save();
+
         $this->getJson($url)
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')

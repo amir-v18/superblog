@@ -71,7 +71,8 @@ class SuperblogController extends Controller
         if ($tab === 'innehall') {
             $hasActiveAiRewrites = $superblog->articles()
                 ->where('source_type', 'rss')
-                ->whereIn('ai_status', ['queued', 'processing'])
+                ->where(fn ($query) => $query->whereIn('ai_status', ['queued', 'processing'])
+                    ->orWhereIn('ai_image_status', Article::AI_IMAGE_PENDING))
                 ->exists();
             $manualArticles = $superblog->articles()
                 ->where('source_type', 'manual')
