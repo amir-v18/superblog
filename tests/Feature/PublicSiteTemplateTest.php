@@ -177,7 +177,7 @@ class PublicSiteTemplateTest extends TestCase
     {
         $superblog = $this->makeSuperblog($this->makeUser(approved: true, superAdmin: true));
         $superblog->template->forceFill(['seed_key' => $templateKey])->save();
-        $superblog->update(['status' => 'published']);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se']);
 
         return $superblog;
     }

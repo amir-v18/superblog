@@ -66,15 +66,15 @@ class CreateSuperblogModalTest extends TestCase
             ->assertSee('id="create-domain" name="domain" value="ogiltig"', false)
             ->assertSee('id="domain" name="domain" value=""', false)
             // The error sits under the modal's domain field and is announced with it.
-            ->assertSee('aria-describedby="create-domain-error create-domain-help"', false)
+            ->assertSee('aria-describedby="create-domain-error"', false)
             ->assertSee('aria-invalid="true"', false)
-            ->assertSee('<p id="create-domain-error" class="mt-2 text-[13px] font-semibold text-studio-bad">The domain field format is invalid.</p>', false);
+            ->assertSee('<p id="create-domain-error" class="mt-2 text-[13px] font-semibold text-studio-bad">Ange en giltig webbadress utan https://, till exempel exempel.se.</p>', false);
 
         $content = $response->getContent();
         $this->assertSame(1, substr_count($content, 'value="Nytt magasin från modalen"'));
         $this->assertSame(1, substr_count($content, 'value="Dagens Budbärare"'));
         // Shown exactly once: under the modal's field, with no error list in the modal or above the builder form.
-        $this->assertSame(1, substr_count($content, 'The domain field format is invalid.'));
+        $this->assertSame(1, substr_count($content, 'Ange en giltig webbadress utan https://, till exempel exempel.se.'));
         $this->assertSame(0, substr_count($content, 'Rätta följande:'));
         $this->assertSame(1, substr_count($content, 'aria-invalid="true"'));
         $this->assertDatabaseCount('superblogs', 1);
@@ -92,8 +92,7 @@ class CreateSuperblogModalTest extends TestCase
         $modal = $this->modal($admin);
         $form = $this->modalForm($admin);
 
-        $this->assertStringContainsString('Välj en aktiv mall när du skapar magasinet.', $modal);
-        $this->assertStringContainsString('Observera: Mallen kan inte bytas efter att Superbloggen har skapats.', $form);
+        $this->assertStringContainsString('Mallen kan inte bytas senare.', $form);
         $this->assertStringNotContainsString('mallen kan bytas senare', $modal);
 
         // One radio per active template, inside the form, so the choice is sent with it. Inactive ones are left out.
@@ -221,7 +220,7 @@ class CreateSuperblogModalTest extends TestCase
             ->assertSee('aria-invalid="true" aria-describedby="create-name-error"', false)
             ->getContent();
 
-        $this->assertMatchesRegularExpression('#<p id="create-name-error" class="[^"]*">The slug has already been taken\.</p>#', $content);
+        $this->assertMatchesRegularExpression('#<p id="create-name-error" class="[^"]*">Det finns redan ett magasin med det namnet\.</p>#', $content);
         $this->assertDatabaseCount('superblogs', 1);
     }
 

@@ -10,12 +10,15 @@ use App\Models\User;
 use App\Support\ArticleContentDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Concerns\CreatesCustomerLinks;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class ManualArticleCreationTest extends TestCase
 {
-    use CreatesPublishedArticleSnapshots, RefreshDatabase;
+    use CreatesCustomerLinks, CreatesPublishedArticleSnapshots, RefreshDatabase;
+
+    private const INTRODUCTION = 'Introduction text. It is long enough to pass the publication check.';
 
     public function test_authorized_user_can_open_the_write_article_step_and_editor(): void
     {
@@ -51,9 +54,10 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('data-block-type="paragraph"', false)
             ->assertSee('article-editor-required-mark', false)
             ->assertSee('data-required-marker="title"', false)
-            ->assertSee('data-required-marker="slug"', false)
+            ->assertDontSee('name="slug"', false)
             ->assertSee('data-image-alt-required-marker', false)
-            ->assertSee('data-required-marker="brand-url" hidden', false)
+            ->assertDontSee('data-required-marker="brand-url" hidden', false)
+            ->assertSee('data-customer-links-required', false)
             ->assertSee('data-article-add-block="h2"', false)
             ->assertSee('data-article-add-block="h3"', false)
             ->assertSee('data-article-add-block="bullet"', false)
@@ -72,7 +76,7 @@ class ManualArticleCreationTest extends TestCase
             ->assertDontSee('type="button" data-remove-image', false)
             ->assertSee('Spara utkast')
             ->assertSee('Källor')
-            ->assertSee('Varumärkeslänk')
+            ->assertSee('Kundlänkar')
             ->assertDontSee('Product or service backlink')
             ->assertSee('Spara och publicera')
             ->assertDontSee('Article editor')
@@ -106,7 +110,7 @@ class ManualArticleCreationTest extends TestCase
         $response = $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
             'title' => 'A manual story',
             'slug' => 'A Manual Story',
-            'document' => $this->document('The article body.'),
+            'document' => $this->document('The article body. It is long enough to pass the publication check.'),
             // These fields are deliberately forged: the server owns publication and source state.
             'superblog_id' => $otherSuperblog->id,
             'rss_item_id' => 99,
@@ -128,7 +132,7 @@ class ManualArticleCreationTest extends TestCase
         $this->assertTrue($article->is_selected_for_publication);
         $this->assertNull($article->published_at);
         $this->assertSame(ArticleContentFormat::BlocksV1, $article->content_format);
-        $this->assertSame('The article body.', $this->articleIntroduction($article));
+        $this->assertSame('The article body. It is long enough to pass the publication check.', $this->articleIntroduction($article));
 
         $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertOk()
@@ -143,7 +147,8 @@ class ManualArticleCreationTest extends TestCase
         $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
             'title' => 'A bylined story',
             'slug' => 'a-bylined-story',
-            'document' => $this->document('The article body.'),
+            'document' => $this->document('The article body. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
         ])->assertRedirect();
         $article = Article::query()->where('slug', 'a-bylined-story')->firstOrFail();
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
@@ -153,7 +158,7 @@ class ManualArticleCreationTest extends TestCase
             'title' => $article->title,
             'slug' => $article->slug,
             'author_name' => 'A different editor',
-            'document' => $this->document('The article body.'),
+            'document' => $this->document('The article body. It is long enough to pass the publication check.'),
         ])->assertRedirect();
 
         $article->refresh();
@@ -170,14 +175,15 @@ class ManualArticleCreationTest extends TestCase
         $response = $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
             'title' => 'Ready to publish',
             'slug' => 'ready-to-publish',
-            'document' => $this->document('Saved before publication.'),
+            'document' => $this->document('Saved before publication. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
             'publish_after_save' => '1',
         ]);
 
         $article = Article::query()->where('slug', 'ready-to-publish')->firstOrFail();
         $response->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertSessionHas('status', 'Artikeln har sparats och publicerats.');
-        $this->assertSame('Saved before publication.', $this->articleIntroduction($article));
+        $this->assertSame('Saved before publication. It is long enough to pass the publication check.', $this->articleIntroduction($article));
         $this->assertSame('published', $article->status);
         $this->assertTrue($article->is_selected_for_publication);
         $this->assertNotNull($article->published_at);
@@ -200,6 +206,7 @@ class ManualArticleCreationTest extends TestCase
                     ['runs' => []],
                 ]],
             ]),
+            'links' => $this->customerLinks(),
             'publish_after_save' => '1',
         ]);
 
@@ -211,7 +218,7 @@ class ManualArticleCreationTest extends TestCase
         $document = (new ArticleContentDocument)->readFrom($article);
         $lists = array_values(array_filter($document['blocks'], fn (array $block): bool => $block['type'] === 'list'));
 
-        $this->assertSame('Introduction text.', implode('', array_column($document['blocks'][0]['runs'], 'text')));
+        $this->assertSame(self::INTRODUCTION, implode('', array_column($document['blocks'][0]['runs'], 'text')));
         $this->assertCount(1, $lists);
         $this->assertCount(1, $lists[0]['items']);
         $this->assertSame('Keep this list item.', implode('', array_column($lists[0]['items'][0]['runs'], 'text')));
@@ -231,7 +238,7 @@ class ManualArticleCreationTest extends TestCase
 
         $this->from($editorUrl)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'Unsaved title progress',
-            'slug' => '',
+            'author_name' => str_repeat('a', 256),
             'document' => $this->documentWithBlocks([
                 ['type' => 'list', 'style' => 'bullet', 'items' => [
                     ['runs' => [['text' => 'Preserve this completed item.']]],
@@ -241,12 +248,12 @@ class ManualArticleCreationTest extends TestCase
                     ['runs' => []],
                 ]],
             ]),
-        ])->assertRedirect($editorUrl)->assertSessionHasErrors('slug');
+        ])->assertRedirect($editorUrl)->assertSessionHasErrors('author_name');
 
         $response = $this->get($editorUrl)->assertOk();
         $html = $response->getContent();
         $this->assertStringContainsString('value="Unsaved title progress"', $html);
-        $this->assertStringContainsString('>Unsaved title progress</h1>', $html);
+        $this->assertStringContainsString('>Unsaved title progress</div>', $html);
         $this->assertStringContainsString('Preserve this completed item.', $html);
         $this->assertSame(1, substr_count($html, 'data-list-item-id='));
         $this->assertSame('Original title', $article->fresh()->title);
@@ -259,13 +266,14 @@ class ManualArticleCreationTest extends TestCase
             'title' => 'Draft to update',
             'slug' => 'draft-to-update',
             'document' => $this->document('Original body.'),
+            'links' => $this->customerLinks(),
         ])->assertRedirect();
         $article = Article::query()->where('slug', 'draft-to-update')->firstOrFail();
 
         $response = $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'Updated before publishing',
             'slug' => 'updated-before-publishing',
-            'document' => $this->document('The saved new body.'),
+            'document' => $this->document('The saved new body. It is long enough to pass the publication check.'),
             'publish_after_save' => '1',
         ]);
 
@@ -273,7 +281,7 @@ class ManualArticleCreationTest extends TestCase
         $response->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertSessionHas('status', 'Artikeln har sparats och publicerats.');
         $this->assertSame('Updated before publishing', $article->title);
-        $this->assertSame('The saved new body.', $this->articleIntroduction($article));
+        $this->assertSame('The saved new body. It is long enough to pass the publication check.', $this->articleIntroduction($article));
         $this->assertSame('published', $article->status);
         $this->assertNotNull($article->published_at);
         $this->assertNull($article->content_modified_at);
@@ -285,7 +293,8 @@ class ManualArticleCreationTest extends TestCase
         $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
             'title' => 'Already live',
             'slug' => 'already-live',
-            'document' => $this->document('First version.'),
+            'document' => $this->document('First version. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
         ])->assertRedirect();
         $article = Article::query()->where('slug', 'already-live')->firstOrFail();
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
@@ -294,7 +303,7 @@ class ManualArticleCreationTest extends TestCase
         $response = $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'Already live, revised',
             'slug' => 'already-live',
-            'document' => $this->document('Updated version.'),
+            'document' => $this->document('Updated version. It is long enough to pass the publication check.'),
             'publish_after_save' => '1',
         ]);
 
@@ -302,7 +311,7 @@ class ManualArticleCreationTest extends TestCase
         $response->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertSessionHas('status', 'Artikeln har sparats och publicerats.');
         $this->assertSame('Already live, revised', $article->title);
-        $this->assertSame('Updated version.', $this->articleIntroduction($article));
+        $this->assertSame('Updated version. It is long enough to pass the publication check.', $this->articleIntroduction($article));
         $this->assertSame('published', $article->status);
         $this->assertTrue($publishedAt->equalTo($article->published_at));
         $this->assertNotNull($article->content_modified_at);
@@ -452,9 +461,10 @@ class ManualArticleCreationTest extends TestCase
                 ['type' => 'heading', 'level' => 2, 'runs' => [['text' => 'Main section']]],
                 ['type' => 'paragraph', 'runs' => [['text' => 'Section body.']]],
             ]),
+            'links' => $this->customerLinks(),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
-        $article = Article::query()->where('slug', 'generated-title')->firstOrFail();
+        $article = Article::query()->where('slug', 'the-generated-title')->firstOrFail();
         $this->assertSame(ArticleContentFormat::BlocksV1, $article->content_format);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
@@ -609,7 +619,8 @@ class ManualArticleCreationTest extends TestCase
         $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
             'title' => 'A public manual story',
             'slug' => 'a-public-manual-story',
-            'document' => $this->document('The manual body text.'),
+            'document' => $this->document('The manual body text. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $article = Article::query()->where('slug', 'a-public-manual-story')->firstOrFail();
@@ -621,7 +632,7 @@ class ManualArticleCreationTest extends TestCase
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
             ->assertSee('A public manual story')
-            ->assertSee('The manual body text.');
+            ->assertSee('The manual body text. It is long enough to pass the publication check.');
     }
 
     public function test_a_posted_excerpt_field_is_ignored_without_an_error(): void
@@ -634,7 +645,8 @@ class ManualArticleCreationTest extends TestCase
         $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
             'title' => 'An old form post',
             'slug' => 'an-old-form-post',
-            'document' => $this->document('The body text.'),
+            'document' => $this->document('The body text. It is long enough to pass the publication check.'),
+            'links' => $this->customerLinks(),
             'excerpt' => 'Old ingress text',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -647,7 +659,7 @@ class ManualArticleCreationTest extends TestCase
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
-            ->assertSee('The body text.')
+            ->assertSee('The body text. It is long enough to pass the publication check.')
             ->assertDontSee('Old ingress text');
     }
 
@@ -750,6 +762,36 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('Find me in Innehåll');
     }
 
+    public function test_the_article_url_always_follows_the_title(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        // Another article already has "demo-artikel" live, though its working slug has since changed.
+        $superblog->articles()->create([
+            'title' => 'Renamed', 'slug' => 'renamed',
+            'content' => 'Body', 'source_type' => 'manual', 'status' => 'published',
+        ])->forceFill(['published_slug' => 'demo-artikel'])->save();
+
+        foreach (['Demo artikel', 'Demo artikel'] as $title) {
+            $this->actingAs($staff)->post(route('admin.superblogs.articles.store', $superblog), [
+                'title' => $title,
+                // A posted slug is ignored: the URL is made from the title.
+                'slug' => 'v18',
+                'document' => $this->document('Introduction.'),
+            ])->assertSessionHasNoErrors();
+        }
+
+        $slugs = $superblog->articles()->where('title', 'Demo artikel')->orderBy('id')->pluck('slug')->all();
+        $this->assertSame(['demo-artikel-2', 'demo-artikel-3'], $slugs);
+
+        $first = $superblog->articles()->where('slug', 'demo-artikel-2')->firstOrFail();
+        $this->put(route('admin.superblogs.articles.update', [$superblog, $first]), [
+            'title' => 'Ny rubrik på artikeln',
+            'document' => $this->document('Introduction.'),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('ny-rubrik-pa-artikeln', $first->fresh()->slug);
+    }
+
     private function makeAssignedSuperblog(): array
     {
         $owner = $this->makeApprovedUser(superAdmin: true);
@@ -773,6 +815,7 @@ class ManualArticleCreationTest extends TestCase
             'template_id' => $template->id,
             'name' => $name,
             'slug' => str($name)->slug(),
+            'domain' => str($name)->slug().'.test',
         ]);
     }
 
@@ -798,7 +841,7 @@ class ManualArticleCreationTest extends TestCase
                 'id' => (string) Str::uuid(),
                 'type' => 'introduction',
                 'runs' => [['text' => $introduction]],
-            ]],
+            ], $this->customerProductLinkBlock()],
         ], JSON_THROW_ON_ERROR);
     }
 
@@ -812,8 +855,9 @@ class ManualArticleCreationTest extends TestCase
     private function documentWithBlocks(array $bodyBlocks, bool $includeIntroduction = true): string
     {
         $blocks = $includeIntroduction
-            ? [['type' => 'introduction', 'runs' => [['text' => 'Introduction text.']]], ...$bodyBlocks]
+            ? [['type' => 'introduction', 'runs' => [['text' => self::INTRODUCTION]]], ...$bodyBlocks]
             : $bodyBlocks;
+        $blocks[] = $this->customerProductLinkBlock();
 
         foreach ($blocks as &$block) {
             $block['id'] = (string) Str::uuid();

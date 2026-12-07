@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\ArticleRewriteProvider;
 use App\Exceptions\ArticleRewriteException;
+use App\Exceptions\ArticleRewriteServiceUnavailableException;
 use App\Support\ArticleRewriteContract;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -17,7 +18,7 @@ class GeminiArticleRewriteProvider implements ArticleRewriteProvider
         $providerConfig = config('services.article_rewriter.providers.gemini', []);
         $apiKey = $providerConfig['api_key'] ?? null;
         if (! is_string($apiKey) || trim($apiKey) === '') {
-            throw new ArticleRewriteException('AI rewriting is not configured.');
+            throw ArticleRewriteServiceUnavailableException::notConfigured();
         }
 
         $model = rawurlencode((string) ($providerConfig['model'] ?? 'gemini-3.8-flash'));
@@ -47,7 +48,8 @@ class GeminiArticleRewriteProvider implements ArticleRewriteProvider
         }
 
         if (! $response->successful()) {
-            throw new ArticleRewriteException('The AI provider could not complete the rewrite.');
+            throw ArticleRewriteServiceUnavailableException::fromResponse($response)
+                ?? new ArticleRewriteException('The AI provider could not complete the rewrite.');
         }
 
         $parts = $response->json('candidates.0.content.parts');

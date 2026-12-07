@@ -34,7 +34,7 @@ class PublicArticleTest extends TestCase
             ->assertSee('Database article title', false)
             ->assertDontSee('alert("not rendered")')
             ->assertDontSee('Publish now')
-            ->assertDontSee('Fetch now');
+            ->assertDontSee('Hämta nu');
     }
 
     public function test_ai_rewritten_article_byline_uses_saved_editor_name_instead_of_rss_author(): void
@@ -308,6 +308,30 @@ class PublicArticleTest extends TestCase
         $this->assertStringContainsString('Så fungerar den publika layouten', $previewHtml);
     }
 
+    public function test_a_long_title_is_shortened_only_for_social_cards_and_structured_data(): void
+    {
+        [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
+        $title = 'Regeringen presenterar en ny långsiktig plan för hur svenska kommuner ska bygga ut laddinfrastrukturen fram till år 2035 och framåt';
+        $article->update(['title' => $title]);
+        $this->snapshotPublishedArticle($article->fresh());
+
+        $html = $this->get(route('public.superblogs.articles.show', [$superblog, $article->fresh()]))->assertOk()->getContent();
+
+        // The page title and H1 keep the full title.
+        $this->assertStringContainsString('<title>'.$title.'</title>', $html);
+        $this->assertStringContainsString('>'.$title.'</h1>', $html);
+
+        // Social cards get at most 70 characters, cut at a word, plus "…"; the JSON-LD headline at most 110.
+        $this->assertMatchesRegularExpression('#<meta property="og:title" content="([^"]+)…">#u', $html);
+        preg_match('#<meta property="og:title" content="([^"]+)…">#u', $html, $og);
+        preg_match('#"headline":"([^"]+)…"#u', $html, $headline);
+        foreach ([[$og[1], 70], [$headline[1], 110]] as [$shortened, $limit]) {
+            $this->assertLessThanOrEqual($limit, mb_strlen($shortened));
+            $this->assertStringStartsWith($shortened.' ', $title);
+        }
+        $this->assertGreaterThan(mb_strlen($og[1]), mb_strlen($headline[1]));
+    }
+
     private function makeArticle(string $status, ?Carbon $publishedAt, string $blogSlug = 'public-blog'): array
     {
         $owner = User::factory()->create();
@@ -340,7 +364,7 @@ class PublicArticleTest extends TestCase
             'rss_item_id' => $item->getKey(),
             'title' => 'Database article title',
             'slug' => 'database-article',
-            'content' => '<p>Real paragraph one.</p><p>Real paragraph two &amp; more.</p><script>alert("not rendered")</script>',
+            'content' => '<p>Real paragraph one. It is long enough to be published as an introduction.</p><p>Real paragraph two &amp; more.</p><script>alert("not rendered")</script>',
             'source_type' => 'rss',
             'status' => $status,
             'is_selected_for_publication' => $status === 'published',

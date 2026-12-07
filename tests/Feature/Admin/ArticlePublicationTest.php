@@ -6,16 +6,18 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Models\Template;
 use App\Models\User;
+use App\Models\Warning;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\CreatesCustomerLinks;
 use Tests\TestCase;
 
 class ArticlePublicationTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreatesCustomerLinks, RefreshDatabase;
 
     public function test_authorized_user_can_open_publicera_and_see_the_pending_changes(): void
     {
@@ -36,8 +38,7 @@ class ArticlePublicationTest extends TestCase
             ->assertSee('href="'.route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']).'"', false)
             ->assertSee('>Publicera ändringar</button>', false)
             ->assertSee('action="'.route('admin.superblogs.articles.publish-selected', $superblog).'"', false)
-            ->assertSee('method="POST"', false)
-            ->assertSee('Superbloggens egen status ändras inte här.');
+            ->assertSee('method="POST"', false);
 
         $summary = $response->viewData('publicationSummary');
         $this->assertSame(2, $summary['selected']);
@@ -54,10 +55,9 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
             ->assertOk()
-            ->assertSee('Allt är uppdaterat. Det finns inga ändringar att publicera.')
+            ->assertSee('Inga ändringar att publicera.')
             ->assertSee('Publicera artiklar')
-            ->assertSee('Superbloggens egen status ändras inte här.')
-            ->assertDontSee('Avpublicera Superblog')
+            ->assertDontSee('Avpublicera magasinet')
             ->assertDontSee('action="'.route('admin.superblogs.unpublish', $superblog).'"', false);
 
         $this->post(route('admin.superblogs.unpublish', $superblog))->assertForbidden();
@@ -88,7 +88,7 @@ class ArticlePublicationTest extends TestCase
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
         $article = $this->makeArticle($superblog, 'Invalid structure', selected: true);
-        $article->update(['content' => '<p>Introduction.</p><h3>Orphan subsection</h3>']);
+        $article->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>'.$this->customerProductLinkHtml()]);
 
         $this->actingAs($staff)
             ->from(route('admin.superblogs.articles.edit', [$superblog, $article]))
@@ -96,9 +96,8 @@ class ArticlePublicationTest extends TestCase
             ->assertSessionHasErrors(['content' => 'Artikel ”Invalid structure”: Lägg till en H2-huvudrubrik innan du använder en H3-underrubrik.']);
 
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('warning')
-            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, 'Invalid structure')
-                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel kunde inte publiceras. Se Varningar.'));
+        $this->assertPublicationWarning($article, 'Lägg till en H2-huvudrubrik');
 
         $superblog->update(['status' => 'published']);
         $this->put(route('admin.superblogs.articles.selection.update', $superblog), [
@@ -118,7 +117,7 @@ class ArticlePublicationTest extends TestCase
         [$admin, $superblog] = $this->makeAdminSuperblog();
         $valid = $this->makeArticle($superblog, 'Valid selected', selected: true);
         $invalid = $this->makeArticle($superblog, 'Invalid selected', selected: true);
-        $invalid->update(['content' => '<p>Introduction.</p><h3>Orphan subsection</h3>']);
+        $invalid->update(['content' => '<p>Introduction. This opening paragraph is long enough to be published.</p><h3>Orphan subsection</h3>'.$this->customerProductLinkHtml()]);
         $withdrawn = $this->makeArticle($superblog, 'Valid withdrawal', status: 'published', publishedAt: now()->subDay());
 
         $this->actingAs($admin)
@@ -126,8 +125,8 @@ class ArticlePublicationTest extends TestCase
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
             ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel publicerades')
                 && str_contains($message, '1 artikel drogs tillbaka')
-                && str_contains($message, 'Invalid selected')
-                && str_contains($message, 'Lägg till en H2-huvudrubrik'));
+                && str_contains($message, '1 artikel kunde inte publiceras. Se Varningar.'));
+        $this->assertPublicationWarning($invalid, 'Lägg till en H2-huvudrubrik');
 
         $this->assertSame('published', $valid->fresh()->status);
         $this->assertNotNull($valid->fresh()->published_at);
@@ -143,6 +142,43 @@ class ArticlePublicationTest extends TestCase
             ->assertSee('role="alert"', false);
     }
 
+    public function test_publication_requires_an_introduction_of_at_least_fifty_characters(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $shortIntroduction = '<p>'.str_repeat('x', 49).'</p><h2>Main section</h2><p>Body text.</p>'.$this->customerProductLinkHtml();
+        $short = $this->makeArticle($superblog, 'Short introduction', selected: true);
+        $short->update(['content' => $shortIntroduction]);
+        $valid = $this->makeArticle($superblog, 'Long introduction', selected: true);
+        $live = $this->makeArticle($superblog, 'Live article', status: 'published', selected: true, publishedAt: now()->subDay());
+        $liveSnapshot = $live->published_snapshot;
+        $live->update(['content' => $shortIntroduction]);
+
+        $this->actingAs($staff)
+            ->from(route('admin.superblogs.articles.edit', [$superblog, $short]))
+            ->post(route('admin.superblogs.articles.publish', [$superblog, $short]))
+            ->assertSessionHasErrors('introduction');
+        $this->assertSame('draft', $short->fresh()->status);
+        $this->assertNull($short->fresh()->published_at);
+
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
+            ->assertSessionHas('warning', fn (string $message): bool => str_contains($message, '1 artikel publicerades')
+                && str_contains($message, '2 artiklar kunde inte publiceras. Se Varningar.'));
+        $this->assertPublicationWarning($short, 'Inledningen måste vara minst 50 tecken');
+        $this->assertPublicationWarning($live, 'Inledningen måste vara minst 50 tecken');
+
+        $this->assertSame('published', $valid->fresh()->status);
+        $this->assertSame('draft', $short->fresh()->status);
+        $this->assertNull($short->fresh()->published_snapshot);
+        $this->assertSame('published', $live->fresh()->status);
+        $this->assertEquals($liveSnapshot, $live->fresh()->published_snapshot);
+
+        // Each warning closes itself once there is nothing left to fix: deselected, or published after the fix.
+        $short->update(['is_selected_for_publication' => false]);
+        $live->update(['content' => '<p>'.str_repeat('y', 60).'</p><h2>Main section</h2><p>Body text.</p>'.$this->customerProductLinkHtml()]);
+        $this->post(route('admin.superblogs.articles.publish-selected', $superblog));
+        $this->assertSame(0, Warning::query()->open()->where('type', Warning::TYPE_PUBLICATION_BLOCKED)->count());
+    }
+
     public function test_structured_document_can_be_published_and_rendered_publicly(): void
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
@@ -152,8 +188,8 @@ class ArticlePublicationTest extends TestCase
             'blocks' => [[
                 'id' => '1a912ca0-1111-4111-8111-111111111111',
                 'type' => 'introduction',
-                'runs' => [['text' => 'A structured introduction.']],
-            ]],
+                'runs' => [['text' => 'A structured introduction. It is long enough to be published publicly.']],
+            ], $this->customerProductLinkBlock()],
         ]);
         $article->save();
 
@@ -184,7 +220,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => 'New working title',
             'slug' => 'new-working-title',
-            'content' => '<p>New working body.</p>',
+            'content' => '<p>New working body. It is long enough to be published as an introduction.</p>'.$this->customerProductLinkHtml(),
         ])->assertRedirect();
 
         $article->refresh();
@@ -233,11 +269,11 @@ class ArticlePublicationTest extends TestCase
     public function test_publication_is_blocked_when_other_required_grund_fields_are_invalid(): void
     {
         [$staff, $superblog] = $this->makeAdminSuperblog();
-        $superblog->update(['name' => '', 'slug' => 'invalid slug', 'domain' => 'teknikbyn.se']);
+        $superblog->update(['name' => '', 'domain' => 'teknikbyn.se']);
 
         $this->actingAs($staff)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHasErrors(['name', 'slug']);
+            ->assertSessionHasErrors(['name']);
 
         $this->assertSame('draft', $superblog->fresh()->status);
     }
@@ -277,7 +313,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.unpublish', $superblog))
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
-            ->assertSessionHas('status', 'Superblocket är avpublicerat. Artiklar och publiceringsdatum är oförändrade.');
+            ->assertSessionHas('status', 'Magasinet är avpublicerat. Artiklar och publiceringsdatum är oförändrade.');
 
         $this->assertSame('draft', $superblog->fresh()->status);
         $this->assertSame('published', $article->fresh()->status);
@@ -286,7 +322,7 @@ class ArticlePublicationTest extends TestCase
 
         $this->get(route('admin.superblogs.published'))
             ->assertOk()
-            ->assertSee('Inga publicerade Superblogs ännu.');
+            ->assertSee('Inga publicerade magasin ännu.');
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertNotFound();
 
@@ -295,7 +331,7 @@ class ArticlePublicationTest extends TestCase
         $this->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
             ->assertSee('Still published article')
-            ->assertSee(route('public.superblogs.articles.show', [$superblog, $article]), false);
+            ->assertSee(route('admin.superblogs.preview.article', [$superblog, $article]), false);
     }
 
     public function test_unassigned_user_cannot_unpublish_a_superblog(): void
@@ -338,7 +374,7 @@ class ArticlePublicationTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
             ->assertRedirect(route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera']))
-            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Magasinets status ändrades inte.');
 
         $this->assertSame('published', $selectedDraft->fresh()->status);
         $this->assertNotNull($selectedDraft->fresh()->published_at);
@@ -445,7 +481,7 @@ class ArticlePublicationTest extends TestCase
         $this->assertCount(1, $summary['to_withdraw']);
 
         $this->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Superbloggens status ändrades inte.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 1 artikel drogs tillbaka. Magasinets status ändrades inte.');
 
         $this->assertSame('published', $selectedDraft->fresh()->status);
         $this->assertSame('draft', $unselectedDraft->fresh()->status);
@@ -521,7 +557,7 @@ class ArticlePublicationTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.superblogs.articles.publish-selected', $superblog))
-            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 0 artiklar drogs tillbaka. Superblocket publicerades.');
+            ->assertSessionHas('status', 'Publiceringen är klar: 1 artikel publicerades, 0 artiklar uppdaterades och 0 artiklar drogs tillbaka. Magasinet publicerades.');
 
         $this->assertSame('published', $article->fresh()->status);
         $this->assertSame('published', $superblog->fresh()->status);
@@ -572,12 +608,13 @@ class ArticlePublicationTest extends TestCase
         $article = $superblog->articles()->create([
             'title' => $title,
             'slug' => str($title)->slug(),
-            'content' => 'Article content',
+            'content' => '<p>Article content that is long enough to be published as an introduction.</p>'.$this->customerProductLinkHtml(),
             'source_type' => 'manual',
             'status' => $status,
             'is_selected_for_publication' => $selected,
             'published_at' => $publishedAt,
         ]);
+        $this->addCustomerLinks($article);
 
         if ($status === 'published' && $publishedAt !== null) {
             $article->forceFill([
@@ -597,5 +634,12 @@ class ArticlePublicationTest extends TestCase
         $user->save();
 
         return $user;
+    }
+
+    private function assertPublicationWarning(Article $article, string $reason): void
+    {
+        $warning = Warning::query()->open()->where('type', Warning::TYPE_PUBLICATION_BLOCKED)->where('article_id', $article->getKey())->first();
+        $this->assertNotNull($warning, "A Varningar entry for “{$article->title}”.");
+        $this->assertStringContainsString($reason, $warning->message);
     }
 }

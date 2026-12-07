@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Contracts\ArticleRewriteProvider;
 use App\Enums\ArticleContentFormat;
 use App\Exceptions\ArticleRewriteException;
+use App\Jobs\GenerateArticleImage;
 use App\Jobs\RewriteRssArticle;
 use App\Models\Article;
 use App\Models\RssItem;
@@ -232,13 +233,44 @@ class ArticleRewriteWorkflowTest extends TestCase
             ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->assertOk()
             ->assertSee('AI väntar')
-            ->assertSee('AI skriver om artikeln...')
+            ->assertSee('AI skriver om artikeln…')
             ->assertSee('AI redo för granskning')
             ->assertSee('AI-omskrivningen misslyckades')
             ->assertSee('Källtexten kunde inte skrivas om.')
             ->assertSee('Försök igen')
-            ->assertSee('role="progressbar"', false)
+            ->assertDontSee('role="progressbar"', false)
             ->assertSee('data-ai-status-active="true"', false);
+    }
+
+    public function test_innehall_lists_the_article_being_rewritten_first_then_the_most_recently_finished(): void
+    {
+        [$superblog, $firstItem] = $this->makeRssArticle();
+        $articles = [
+            // title => [ai_status, minutes since the article last changed]
+            'Rewriting now' => ['processing', 30],
+            'Waiting for AI' => ['queued', 20],
+            'Finished earlier' => ['ready', 10],
+            'Just finished' => ['ready', 1],
+        ];
+
+        foreach (array_keys($articles) as $index => $title) {
+            [$status, $minutesAgo] = $articles[$title];
+            $item = $index === 0 ? $firstItem : $firstItem->rssSource->rssItems()->create([
+                'title' => $title,
+                'url' => 'https://news.example/'.Str::slug($title),
+                'content' => 'Source facts.',
+            ]);
+            $this->makeArticle($superblog, $item)->forceFill([
+                'title' => $title,
+                'ai_status' => $status,
+                'updated_at' => now()->subMinutes($minutesAgo),
+            ])->save();
+        }
+
+        $this->actingAs($superblog->user)
+            ->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
+            ->assertOk()
+            ->assertSeeInOrder(['Rewriting now', 'Just finished', 'Finished earlier', 'Waiting for AI']);
     }
 
     public function test_published_article_status_takes_priority_over_ai_review_status(): void
@@ -293,6 +325,13 @@ class ArticleRewriteWorkflowTest extends TestCase
         $this->mock(ArticleRewriteProvider::class)->shouldReceive('rewrite')->once()->andReturn($this->rewrite());
         $this->runRewrite($article->fresh());
 
+        // The rewrite is done, but polling continues while the automatic image is being made.
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('has_active', true)
+            ->assertJsonPath('articles.0.status', 'image');
+        $article->fresh()->forceFill(['ai_image_status' => null])->save();
+
         $this->getJson($url)
             ->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
@@ -301,7 +340,9 @@ class ArticleRewriteWorkflowTest extends TestCase
             ->assertJsonPath('articles.0.selected', true);
 
         $this->assertTrue($article->fresh()->is_selected_for_publication);
-        Queue::assertCount(1);
+        Queue::assertPushedTimes(RewriteRssArticle::class, 1);
+        // The finished rewrite queues its illustration separately.
+        Queue::assertPushedTimes(GenerateArticleImage::class, 1);
     }
 
     public function test_unassigned_editor_cannot_poll_or_retry_ai_rewriting(): void

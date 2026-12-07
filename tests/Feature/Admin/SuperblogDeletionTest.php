@@ -14,7 +14,7 @@ class SuperblogDeletionTest extends TestCase
     public function test_authorized_user_can_confirm_and_delete_a_superblog_and_its_dependent_records(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $superblog = $this->makeSuperblog($admin);
+        $superblog = tap($this->makeSuperblog($admin))->update(['domain' => 'dagensbudbarare.se']);
         $assignedStaff = $this->makeUser(approved: true);
         $superblog->staff()->attach($assignedStaff);
         $source = $superblog->rssSources()->create([
@@ -78,7 +78,7 @@ class SuperblogDeletionTest extends TestCase
 
         $this->delete(route('admin.superblogs.destroy', $superblog))
             ->assertRedirect(route('admin.dashboard'))
-            ->assertSessionHas('status', 'Superblog deleted.');
+            ->assertSessionHas('status', 'Magasinet har tagits bort.');
 
         $this->assertDatabaseMissing('superblogs', ['id' => $superblog->id]);
         $this->assertDatabaseMissing('superblog_user', ['superblog_id' => $superblog->id]);

@@ -182,9 +182,118 @@ class SuperblogPreviewTest extends TestCase
             ->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
             ->assertSee('Published home preview article')
-            ->assertSee(route('public.superblogs.articles.show', [$superblog, $published]), false)
+            ->assertSee(route('admin.superblogs.preview.article', [$superblog, $published]), false)
             ->assertDontSee('Draft must stay hidden')
             ->assertDontSee('Här visas din första artikel');
+    }
+
+    public function test_preview_links_each_article_to_its_editor_but_the_public_site_does_not(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $superblog = $this->makeSuperblog($admin);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se']);
+        $articles = collect(range(1, 4))->map(fn (int $number) => $this->snapshotPublishedArticle($superblog->articles()->create([
+            'title' => "Editable preview article {$number}",
+            'slug' => "editable-preview-article-{$number}",
+            'content' => 'Live article content.',
+            'source_type' => 'manual',
+            'status' => 'published',
+            'is_selected_for_publication' => true,
+            'published_at' => now()->subMinutes($number),
+        ])));
+
+        foreach (['template-modern', 'template-classic'] as $seedKey) {
+            $superblog->template->forceFill(['seed_key' => $seedKey])->save();
+
+            $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();
+            foreach ($articles as $article) {
+                $preview->assertSee('href="'.route('admin.superblogs.articles.edit', [$superblog, $article]).'" target="_top"', false);
+            }
+
+            $this->get(route('public.superblogs.show', $superblog))
+                ->assertOk()
+                ->assertSee('Editable preview article 1')
+                ->assertDontSee('data-preview-edit-link', false)
+                ->assertDontSee(route('admin.superblogs.articles.edit', [$superblog, $articles->first()]), false);
+        }
+    }
+
+    public function test_preview_article_page_shows_the_live_version_of_a_published_superblog(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $superblog = $this->makeSuperblog($admin);
+        $superblog->update(['status' => 'published', 'domain' => 'dagensbudbarare.se']);
+        $article = $this->snapshotPublishedArticle($superblog->articles()->create([
+            'title' => 'Live preview title',
+            'slug' => 'live-preview-title',
+            'content' => '<p>Live preview body.</p>',
+            'source_type' => 'manual',
+            'status' => 'published',
+            'is_selected_for_publication' => true,
+            'published_at' => now(),
+        ]));
+        // A saved but unpublished edit must stay out of the preview of a live Superblog.
+        $article->update(['title' => 'Unpublished working title']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.superblogs.preview.article', [$superblog, $article]))
+            ->assertOk()
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertSee('<meta name="robots" content="noindex, nofollow">', false)
+            ->assertSee('Live preview title')
+            ->assertDontSee('Unpublished working title')
+            ->assertSee('href="'.route('admin.superblogs.preview', $superblog).'"', false)
+            ->assertSee('href="'.route('admin.superblogs.articles.edit', [$superblog, $article]).'" target="_top"', false);
+
+        // The public page links home to the public homepage and has no preview-only parts.
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article->published_slug]))
+            ->assertOk()
+            ->assertSee('href="'.route('public.superblogs.show', $superblog).'"', false)
+            ->assertSee('Dagens Budbärare')
+            ->assertDontSee('data-preview-edit-link', false)
+            ->assertDontSee('<meta name="robots"', false)
+            ->assertDontSee(route('admin.superblogs.preview', $superblog), false);
+    }
+
+    public function test_preview_article_page_of_an_offline_superblog_shows_only_selected_working_articles(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $superblog = tap($this->makeSuperblog($admin))->update(['domain' => 'dagensbudbarare.se']);
+        $selected = $superblog->articles()->create([
+            'title' => 'Selected working draft',
+            'slug' => 'selected-working-draft',
+            'content' => '<p>Draft body.</p>',
+            'source_type' => 'manual',
+            'status' => 'draft',
+            'is_selected_for_publication' => true,
+        ]);
+        $unselected = $superblog->articles()->create([
+            'title' => 'Unselected draft',
+            'slug' => 'unselected-draft',
+            'content' => '<p>Hidden body.</p>',
+            'source_type' => 'manual',
+            'status' => 'draft',
+            'is_selected_for_publication' => false,
+        ]);
+        $otherSuperblog = $admin->superblogs()->create([
+            'template_id' => $superblog->template_id,
+            'name' => 'Annan blogg',
+            'slug' => 'annan-blogg',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.superblogs.preview.article', [$superblog, $selected]))
+            ->assertOk()
+            ->assertSee('Selected working draft')
+            ->assertSee('Draft body.');
+
+        $this->get(route('admin.superblogs.preview.article', [$superblog, $unselected]))->assertNotFound();
+        $this->get(route('admin.superblogs.preview.article', [$otherSuperblog, $selected]))->assertNotFound();
+        $this->get(route('public.superblogs.articles.show', [$superblog, $selected->slug]))->assertNotFound();
+
+        $this->actingAs($this->makeUser(approved: true))
+            ->get(route('admin.superblogs.preview.article', [$superblog, $selected]))
+            ->assertForbidden();
     }
 
     public function test_offline_preview_shows_checked_articles_after_saving_selection(): void
@@ -227,15 +336,15 @@ class SuperblogPreviewTest extends TestCase
         $this->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
             ->assertSee('Offline preview article')
-            ->assertSee(route('public.superblogs.articles.show', [$superblog, $article]), false)
+            ->assertSee(route('admin.superblogs.preview.article', [$superblog, $article]), false)
             ->assertDontSee($unselectedArticle->title)
-            ->assertDontSee(route('public.superblogs.articles.show', [$superblog, $unselectedArticle]), false);
+            ->assertDontSee(route('admin.superblogs.preview.article', [$superblog, $unselectedArticle]), false);
     }
 
     public function test_offline_preview_uses_the_private_admin_image_route_for_selected_drafts(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $superblog = $this->makeSuperblog($admin);
+        $superblog = tap($this->makeSuperblog($admin))->update(['domain' => 'dagensbudbarare.se']);
         $article = $superblog->articles()->create([
             'title' => 'Offline story with image',
             'slug' => 'offline-story-with-image',
@@ -380,7 +489,7 @@ class SuperblogPreviewTest extends TestCase
         $this->assertNotFalse($newerPosition);
         $this->assertNotFalse($olderPosition);
         $this->assertLessThan($olderPosition, $newerPosition);
-        $this->assertStringContainsString(route('public.superblogs.articles.show', [$superblog, $newerManual]), $sidebar);
+        $this->assertStringContainsString(route('admin.superblogs.preview.article', [$superblog, $newerManual]), $sidebar);
 
         foreach ([$rssArticle, $unselectedManual, $undatedManual, $draftManual] as $excludedArticle) {
             $this->assertStringNotContainsString($excludedArticle->title, $sidebar);

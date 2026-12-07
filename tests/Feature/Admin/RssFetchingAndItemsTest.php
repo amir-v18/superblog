@@ -37,7 +37,9 @@ class RssFetchingAndItemsTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
             ->assertRedirect(route('admin.superblogs.rss-sources.index', $superblog))
-            ->assertSessionHas('status', 'Fetch completed. 1 new item imported.');
+            ->assertSessionHas('status', 'Hämtningen är klar. 1 ny artikel lades till i Innehåll.')
+            ->assertSessionHas('status_link_url', route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
+            ->assertSessionHas('status_link_label', 'Visa i Innehåll');
 
         $item = $source->rssItems()->firstOrFail();
         $this->assertSame('A story', $item->title);
@@ -59,7 +61,7 @@ class RssFetchingAndItemsTest extends TestCase
         $article->update(['is_selected_for_publication' => false]);
 
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
-            ->assertSessionHas('status', 'Fetch completed. 0 new items imported.');
+            ->assertSessionHas('status', 'Hämtningen är klar. 0 nya artiklar lades till i Innehåll.');
 
         $this->assertDatabaseCount('rss_items', 1);
         $this->assertDatabaseCount('articles', 1);
@@ -84,13 +86,13 @@ class RssFetchingAndItemsTest extends TestCase
             ->assertSee('max="500"', false);
 
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]), ['quantity' => 2])
-            ->assertSessionHas('status', 'Fetch completed. 2 new items imported.');
+            ->assertSessionHas('status', 'Hämtningen är klar. 2 nya artiklar lades till i Innehåll.');
         $this->assertDatabaseCount('rss_items', 2);
         $this->assertDatabaseCount('articles', 2);
         Queue::assertPushed(RewriteRssArticle::class, 2);
 
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]), ['quantity' => 2])
-            ->assertSessionHas('status', 'Fetch completed. 2 new items imported.');
+            ->assertSessionHas('status', 'Hämtningen är klar. 2 nya artiklar lades till i Innehåll.');
 
         $this->assertDatabaseCount('rss_items', 4);
         $this->assertDatabaseCount('articles', 4);
@@ -147,11 +149,11 @@ class RssFetchingAndItemsTest extends TestCase
         $this->actingAs($staff)
             ->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
             ->assertRedirect(route('admin.superblogs.rss-sources.index', $superblog))
-            ->assertSessionHas('error', 'This feed URL resolves to a private or reserved network address.');
+            ->assertSessionHas('error', 'Flödets adress pekar på ett privat eller reserverat nätverk. Använd en offentlig adress.');
 
         $metadataHost = $this->makeSource($superblog, 'http://metadata.google.internal/latest/meta-data/');
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $metadataHost]))
-            ->assertSessionHas('error', 'This feed URL is not allowed. Use a public HTTP or HTTPS feed URL.');
+            ->assertSessionHas('error', 'Flödets adress är inte tillåten. Använd en offentlig adress som börjar med http:// eller https://.');
 
         $this->mock(RssFeedDnsResolver::class)
             ->shouldReceive('resolve')
@@ -159,7 +161,7 @@ class RssFetchingAndItemsTest extends TestCase
             ->andReturn(['169.254.169.254']);
         $privateDns = $this->makeSource($superblog, 'https://private.example.com/feed.xml');
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $privateDns]))
-            ->assertSessionHas('error', 'This feed URL resolves to a private or reserved network address.');
+            ->assertSessionHas('error', 'Flödets adress pekar på ett privat eller reserverat nätverk. Använd en offentlig adress.');
 
         Http::assertNothingSent();
     }
@@ -175,12 +177,12 @@ class RssFetchingAndItemsTest extends TestCase
 
         $this->actingAs($staff)
             ->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
-            ->assertSessionHas('error', 'The feed contains malformed XML.');
+            ->assertSessionHas('error', 'Flödet innehåller felaktig XML. Kontrollera adressen eller kontakta den som publicerar flödet.');
 
         Http::fake(['*' => Http::failedConnection()]);
 
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
-            ->assertSessionHas('error', 'The feed could not be reached. Check its URL and try again.');
+            ->assertSessionHas('error', 'Flödet kunde inte hämtas: adressen svarade inte. Kontrollera adressen och försök igen.');
         $this->assertDatabaseCount('rss_items', 0);
     }
 
@@ -199,10 +201,10 @@ class RssFetchingAndItemsTest extends TestCase
 
         $this->actingAs($staff)
             ->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
-            ->assertSessionHas('error', 'The feed is larger than the allowed 2 MB limit.');
+            ->assertSessionHas('error', 'Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
 
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
-            ->assertSessionHas('error', 'The response is not a supported RSS or Atom feed.');
+            ->assertSessionHas('error', 'Adressen svarar inte med ett RSS- eller Atom-flöde. Kontrollera att du har angett flödets adress.');
         $this->assertDatabaseCount('rss_items', 0);
     }
 
@@ -266,11 +268,11 @@ class RssFetchingAndItemsTest extends TestCase
 
         $this->get(route('admin.superblogs.rss-sources.items.delete', [$superblog, $source, $item]))
             ->assertOk()
-            ->assertSee('Any article created from it will be kept.');
+            ->assertSee('Posten tas bort permanent. Artikeln finns kvar.');
 
         $this->delete(route('admin.superblogs.rss-sources.items.destroy', [$superblog, $source, $item]))
             ->assertRedirect(route('admin.superblogs.rss-sources.items.index', [$superblog, $source]))
-            ->assertSessionHas('status', 'RSS item deleted. Any article created from it was kept.');
+            ->assertSessionHas('status', 'RSS-posten har tagits bort. En artikel som skapats från den finns kvar.');
 
         $this->assertDatabaseMissing('rss_items', ['id' => $item->getKey()]);
         $this->assertArticleWasOnlyDetached($article, $originalAttributes);
@@ -311,12 +313,12 @@ class RssFetchingAndItemsTest extends TestCase
         $this->actingAs($staff)
             ->get(route('admin.superblogs.rss-sources.items.clear', [$superblog, $source]))
             ->assertOk()
-            ->assertSee('permanently deletes every RSS item')
-            ->assertSee('Any articles created from them will be kept.');
+            ->assertSee('Alla poster tas bort permanent')
+            ->assertSee('Artiklarna och flödet finns kvar');
 
         $this->delete(route('admin.superblogs.rss-sources.items.clear.destroy', [$superblog, $source]))
             ->assertRedirect(route('admin.superblogs.rss-sources.items.index', [$superblog, $source]))
-            ->assertSessionHas('status', 'Deleted 1 RSS item. Any associated articles were kept.');
+            ->assertSessionHas('status', '1 RSS-post togs bort. Artiklar som skapats från den finns kvar.');
 
         $this->assertDatabaseMissing('rss_items', ['id' => $item->getKey()]);
         $this->assertDatabaseHas('rss_items', ['id' => $otherItem->getKey()]);

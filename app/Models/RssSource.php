@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['superblog_id', 'name', 'url', 'is_active', 'last_fetched_at'])]
+#[Fillable(['superblog_id', 'name', 'url', 'is_active', 'last_fetched_at', 'last_scheduled_fetch_at'])]
 class RssSource extends Model
 {
     protected function casts(): array
@@ -15,6 +15,7 @@ class RssSource extends Model
         return [
             'is_active' => 'boolean',
             'last_fetched_at' => 'datetime',
+            'last_scheduled_fetch_at' => 'datetime',
         ];
     }
 

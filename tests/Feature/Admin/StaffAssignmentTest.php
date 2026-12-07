@@ -24,15 +24,15 @@ class StaffAssignmentTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.staff.index'))
             ->assertOk()
-            ->assertSee('Superblog assignments')
+            ->assertSee('Magasin: ')
             ->assertSee('Assignment First')
-            ->assertSee('Save assignments');
+            ->assertSee('Spara magasin');
 
         $this->post(route('admin.staff.update', $staff), [
             'action' => 'assign',
             'assignments' => [$second->id, $third->id],
         ])->assertRedirect(route('admin.staff.index'))
-            ->assertSessionHas('status', "Superblog assignments updated for {$staff->name}.");
+            ->assertSessionHas('status', "Magasinen för {$staff->name} har sparats.");
 
         $this->assertDatabaseMissing('superblog_user', [
             'user_id' => $staff->id,
@@ -99,7 +99,7 @@ class StaffAssignmentTest extends TestCase
 
         $this->get(route('admin.dashboard'))
             ->assertForbidden()
-            ->assertSee('Your account is awaiting approval');
+            ->assertSee('Kontot väntar på godkännande');
         $this->assertFalse($staff->fresh()->canAccessSuperblog($assigned));
 
         $this->actingAs($owner)
@@ -135,8 +135,8 @@ class StaffAssignmentTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.staff.index'))
             ->assertOk()
-            ->assertSee('This account has a legacy all-Superblog flag.')
-            ->assertSee('Save assignments');
+            ->assertSee('Äldre behörighet till alla magasin ersätts när du sparar.')
+            ->assertSee('Spara magasin');
 
         $this->post(route('admin.staff.update', $allAccessStaff), [
             'action' => 'assign',

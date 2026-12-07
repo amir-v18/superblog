@@ -7,7 +7,7 @@
     $builderUrl = route('admin.superblogs.edit', $canManageSettings ? $superblog : [$superblog, 'flik' => 'innehall']);
     // settings is already loaded with the row; Theme::nameFor() returns null for a missing or unknown theme.
     $themeName = \App\Support\Theme::nameFor($superblog);
-    // withMax returns a raw string, not a cast date. Swedish only here, since the app locale is English.
+    // withMax returns a raw string, not a cast date.
     $lastFetchedAt = $superblog->rss_sources_max_last_fetched_at;
     $lastFetched = $lastFetchedAt
         ? ucfirst(\Illuminate\Support\Carbon::parse($lastFetchedAt)->locale('sv')->diffForHumans())
@@ -32,9 +32,9 @@
                 <x-admin.status-pill :live="$isLive" class="shrink-0" />
             </div>
             {{-- Live cards show where they are published, drafts show which template they are built on. --}}
-            <p class="break-all text-xs text-studio-muted">{{ $isLive ? ($superblog->domain ?: $superblog->slug) : $superblog->template?->name }}</p>
+            <p class="break-all text-[13px] text-studio-muted">{{ $isLive ? $superblog->domain : $superblog->template?->name }}</p>
 
-            <div class="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-studio-muted">
+            <div class="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-studio-muted">
                 <span><b class="text-studio-ink">{{ $superblog->rss_sources_count }}</b> flöden</span>
                 <span><b class="text-studio-ink">{{ $superblog->published_articles_count }}</b> publicerade</span>
                 <span>Senast hämtat: {{ $lastFetched }}</span>
@@ -47,14 +47,12 @@
     @endif
 
     <div class="mt-2 flex gap-4 text-sm">
-        {{-- RSS source changes are admin-only; assigned editors get a read-only path to source items. --}}
+        {{-- RSS source changes are admin-only; assigned editors get a read-only path to source items.
+             Deleting a magazine lives in the builder's Grund tab, not on every card. --}}
         @if ($canManageSettings)
             <a href="{{ route('admin.superblogs.rss-sources.index', $superblog) }}" class="underline underline-offset-4 studio-focus-ring" aria-label="RSS-flöden för {{ $superblog->name }}">RSS-flöden</a>
         @elseif (auth()->user()->can('manageArticles', $superblog))
             <a href="{{ route('admin.superblogs.rss-sources.index', $superblog) }}" class="underline underline-offset-4 studio-focus-ring" aria-label="RSS-innehåll för {{ $superblog->name }}">RSS-innehåll</a>
         @endif
-        @can('delete', $superblog)
-            <a href="{{ route('admin.superblogs.delete', $superblog) }}" class="text-studio-bad underline underline-offset-4 studio-focus-ring" aria-label="Ta bort {{ $superblog->name }}">Ta bort</a>
-        @endcan
     </div>
 </div>

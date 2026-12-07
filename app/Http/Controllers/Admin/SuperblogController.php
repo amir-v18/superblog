@@ -39,7 +39,7 @@ class SuperblogController extends Controller
                 $theme = Theme::forTemplate(Template::find($request->validated('template_id'))) ?? Theme::DEFAULT;
 
                 $superblog = $request->user()->superblogs()->create([
-                    ...$request->validated(),
+                    ...$request->superblogAttributes(),
                     'settings' => ['theme' => ['name' => $theme]],
                 ]);
                 // Ownership alone does not grant access: the policy uses staff assignments.
@@ -51,7 +51,7 @@ class SuperblogController extends Controller
             $this->duplicateError();
         }
 
-        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Superblog created.');
+        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Magasinet har skapats.');
     }
 
     public function edit(Request $request, Superblog $superblog, SuperblogPublishingReadiness $publishingReadiness, ArticlePublicationPlan $publicationPlan): View|RedirectResponse
@@ -71,7 +71,8 @@ class SuperblogController extends Controller
         if ($tab === 'innehall') {
             $hasActiveAiRewrites = $superblog->articles()
                 ->where('source_type', 'rss')
-                ->whereIn('ai_status', ['queued', 'processing'])
+                ->where(fn ($query) => $query->whereIn('ai_status', ['queued', 'processing'])
+                    ->orWhereIn('ai_image_status', Article::AI_IMAGE_PENDING))
                 ->exists();
             $manualArticles = $superblog->articles()
                 ->where('source_type', 'manual')
@@ -79,8 +80,11 @@ class SuperblogController extends Controller
                 ->orderByDesc('id')
                 ->paginate(5, ['*'], 'manual_page')
                 ->withQueryString();
+            // The article the AI is rewriting right now comes first. A finished rewrite saves the article, so it
+            // lands just below and moves one step down each time the next one finishes.
             $rssArticles = $superblog->articles()
                 ->where('source_type', 'rss')
+                ->orderByRaw("CASE WHEN ai_status = 'processing' THEN 0 ELSE 1 END")
                 ->orderByDesc('updated_at')
                 ->orderByDesc('id')
                 ->paginate(5, ['*'], 'rss_page')
@@ -137,12 +141,12 @@ class SuperblogController extends Controller
     public function update(SaveSuperblogRequest $request, Superblog $superblog): RedirectResponse
     {
         try {
-            $superblog->update($request->validated());
+            $superblog->update($request->superblogAttributes());
         } catch (UniqueConstraintViolationException $exception) {
             $this->duplicateError();
         }
 
-        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Superblog updated.');
+        return to_route('admin.superblogs.edit', $superblog)->with('status', 'Magasinet har sparats.');
     }
 
     public function unpublish(Superblog $superblog): RedirectResponse
@@ -162,8 +166,8 @@ class SuperblogController extends Controller
         });
 
         $message = $wasPublished
-            ? 'Superblocket är avpublicerat. Artiklar och publiceringsdatum är oförändrade.'
-            : 'Superblocket var redan avpublicerat.';
+            ? 'Magasinet är avpublicerat. Artiklar och publiceringsdatum är oförändrade.'
+            : 'Magasinet var redan avpublicerat.';
 
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])->with('status', $message);
     }
@@ -190,7 +194,7 @@ class SuperblogController extends Controller
 
             if ($rssItemsAreUsedElsewhere) {
                 throw ValidationException::withMessages([
-                    'superblog' => 'This Superblog has RSS items linked to articles in another Superblog. Repair those links before deleting it.',
+                    'superblog' => 'Magasinet har RSS-poster som är kopplade till artiklar i ett annat magasin. Rätta kopplingarna innan du tar bort det.',
                 ]);
             }
 
@@ -200,13 +204,13 @@ class SuperblogController extends Controller
             $lockedSuperblog->delete();
         });
 
-        return to_route('admin.dashboard')->with('status', 'Superblog deleted.');
+        return to_route('admin.dashboard')->with('status', 'Magasinet har tagits bort.');
     }
 
     private function duplicateError(): never
     {
         // Unique database constraints also protect against concurrent form submissions.
-        throw ValidationException::withMessages(['slug' => 'The slug or domain is already in use. Please choose another.']);
+        throw ValidationException::withMessages(['name' => 'Namnet eller webbadressen används redan av ett annat magasin. Välj ett annat.']);
     }
 
     private function availableTemplates()

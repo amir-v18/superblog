@@ -4,10 +4,9 @@ namespace App\Http\Requests\Admin;
 
 use App\Models\Article;
 use App\Models\Superblog;
+use App\Support\CustomerUrl;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 class SaveArticleRequest extends FormRequest
 {
@@ -29,13 +28,21 @@ class SaveArticleRequest extends FormRequest
             && in_array($article->status, ['draft', 'published'], true);
     }
 
+    /** "vaning18.se" and "www.vaning18.se" are accepted in the customer link fields and saved with https://. */
     protected function prepareForValidation(): void
     {
-        $slug = $this->input('slug');
-
-        if (is_string($slug)) {
-            $this->merge(['slug' => Str::slug($slug)]);
+        $links = $this->input('links');
+        if (! is_array($links)) {
+            return;
         }
+
+        foreach (['brand', 'product'] as $key) {
+            if (is_array($links[$key] ?? null) && is_string($links[$key]['url'] ?? null)) {
+                $links[$key]['url'] = CustomerUrl::withScheme($links[$key]['url']);
+            }
+        }
+
+        $this->merge(['links' => $links]);
     }
 
     public function rules(): array
@@ -43,12 +50,6 @@ class SaveArticleRequest extends FormRequest
         $superblog = $this->route('superblog');
         $article = $this->route('article');
         $requiresDocument = $article === null || $article->content_format->value === 'blocks_v1';
-        $uniqueSlug = Rule::unique('articles', 'slug')->where('superblog_id', $superblog->getKey());
-
-        if ($article instanceof Article) {
-            $uniqueSlug->ignore($article);
-        }
-
         $hasImage = $this->hasFile('image')
             || ($article instanceof Article && $article->image()->exists() && ! $this->boolean('remove_image'));
         $requiresAltText = $hasImage && ! $this->boolean('image_decorative');
@@ -56,13 +57,6 @@ class SaveArticleRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'author_name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'slug' => [
-                'required',
-                'string',
-                'max:255',
-                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
-                $uniqueSlug,
-            ],
             'document' => [
                 $requiresDocument ? 'required' : 'sometimes',
                 'string',
@@ -105,6 +99,7 @@ class SaveArticleRequest extends FormRequest
                 'max:255',
             ],
             'image_decorative' => ['sometimes', 'boolean'],
+            'image_ai_generated' => ['sometimes', 'boolean'],
             'remove_image' => ['sometimes', 'boolean'],
             'links' => ['sometimes', 'array:brand,product'],
             'links.brand' => ['sometimes', 'array:url,anchor_text'],
@@ -128,7 +123,7 @@ class SaveArticleRequest extends FormRequest
             'slug.string' => 'URL-sluggen måste vara text.',
             'slug.max' => 'URL-sluggen får innehålla högst 255 tecken.',
             'slug.regex' => 'Använd små bokstäver, siffror och bindestreck i URL-sluggen.',
-            'slug.unique' => 'Den här sluggen används redan av en annan artikel i Superbloggen.',
+            'slug.unique' => 'Den här sluggen används redan av en annan artikel i magasinet.',
             'document.required' => 'Skriv artikelns innehåll innan du sparar.',
             'document.string' => 'Artikelns innehåll har ett ogiltigt format.',
             'document.max' => 'Artikelns innehåll får vara högst 2 MB.',
@@ -166,7 +161,6 @@ class SaveArticleRequest extends FormRequest
         return [
             'title' => 'artikeltitel',
             'author_name' => 'författarnamn',
-            'slug' => 'URL-slug',
             'document' => 'artikelinnehåll',
             'content' => 'artikelinnehåll',
             'image' => 'artikelbild',

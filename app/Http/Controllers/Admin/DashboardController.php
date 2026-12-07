@@ -43,6 +43,27 @@ class DashboardController extends Controller
                 ->where('status', 'published')
                 ->paginate(20)
                 ->withQueryString(),
+            'pageTitle' => 'Publicerade',
+            'heading' => 'Publicerade Superblogs',
+            'intro' => 'Publicerade magasin som du har tillgång till.',
+            'emptyText' => 'Inga publicerade magasin ännu.',
+        ]);
+    }
+
+    /** Same list as "Publicerade", for everything not published yet (the dashboard's "Under uppbyggnad" rule). */
+    public function drafts(Request $request): View
+    {
+        Gate::authorize('viewAny', Superblog::class);
+
+        return view('admin.superblogs.published', [
+            'superblogs' => $this->superblogs($request)
+                ->where('status', '!=', 'published')
+                ->paginate(20)
+                ->withQueryString(),
+            'pageTitle' => 'Under uppbyggnad',
+            'heading' => 'Superblogs under uppbyggnad',
+            'intro' => 'Magasin som inte är publicerade än.',
+            'emptyText' => 'Inga Superblogs under uppbyggnad.',
         ]);
     }
 

@@ -12,7 +12,6 @@
     $featuredArticle = $articles->first();
     $middleArticles = $articles->slice(1, 2)->values();
     $latestArticles = $articles->slice(3, 6)->values();
-    $remainingArticles = $articles->slice(9)->values();
     $latestPlaceholderCount = max(0, 6 - $latestArticles->count());
 @endphp
 <!DOCTYPE html>
@@ -35,10 +34,13 @@
 
     {{-- Section labels above the cards are left out, since there are no sections yet. --}}
     <main class="flex-1 pb-6">
+        @if ($articlePages->onFirstPage())
         <section aria-label="Förstasidan" class="pt-[26px] pb-2.5 {{ $sidePadding }}">
             <div class="grid grid-cols-[2fr_1fr_.9fr] gap-6 max-[760px]:grid-cols-1">
-                <article class="relative min-h-[470px] overflow-hidden rounded-md border-[1.5px] border-dashed border-ink/30 max-[760px]:min-h-[340px]">
-                    <div class="absolute inset-0 {{ $featuredArticle?->image ? '' : $stripes }}">
+                {{-- isolate + -z-10 put the image behind the text box without positioning the box, so the title link's
+                     ::after covers the whole card and not only the box. --}}
+                <article class="group/card relative isolate flex min-h-[470px] items-end overflow-hidden rounded-md border-[1.5px] border-dashed border-ink/30 p-5 max-[760px]:min-h-[340px]">
+                    <div class="absolute inset-0 -z-10 {{ $featuredArticle?->image ? '' : $stripes }}">
                         @if ($featuredArticle?->image)
                             <x-article-image :article="$featuredArticle" :superblog="$superblog" :is-preview="$isPreview" class="size-full object-cover" />
                         @else
@@ -46,15 +48,16 @@
                         @endif
                     </div>
                     @if ($featuredArticle)
-                        <div class="absolute right-5 bottom-5 left-5 flex flex-col gap-2 rounded-md bg-paper/92 p-4">
+                        <div class="flex w-full flex-col gap-2 rounded-md bg-paper/92 p-4">
                             <p class="{{ $eyebrow }}">Senaste artikeln</p>
                             <h2 class="line-clamp-3 font-display text-3xl leading-tight font-semibold tracking-tight">
-                                <a href="{{ route('public.superblogs.articles.show', [$superblog, $featuredArticle->published_slug ?: $featuredArticle->slug]) }}" target="_blank" rel="noopener" class="hover:underline">{{ $featuredArticle->title }}</a>
+                                <a href="{{ \App\Support\ArticlePage::url($superblog, $featuredArticle, $isPreview) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:underline">{{ $featuredArticle->title }}</a>
                             </h2>
                             <x-article-date-lines :article="$featuredArticle" class="text-xs text-ink/60" />
+                            <x-preview-edit-link :article="$featuredArticle" :superblog="$superblog" :is-preview="$isPreview" />
                         </div>
                     @else
-                        <div class="absolute right-5 bottom-5 left-5 flex flex-col gap-2 rounded-md bg-paper/92 p-4">
+                        <div class="flex w-full flex-col gap-2 rounded-md bg-paper/92 p-4">
                             <div class="my-2.5 h-[26px] rounded-[3px] bg-ink/14"></div>
                             <div class="my-2.5 h-[26px] w-[60%] rounded-[3px] bg-ink/14"></div>
                             <span class="text-[11px] opacity-72">Här visas din första artikel</span>
@@ -71,9 +74,10 @@
                 <aside aria-labelledby="latest-sidebar-heading" class="border-l border-ink/15 pl-5 max-[760px]:border-l-0 max-[760px]:pl-0">
                     <h2 id="latest-sidebar-heading" class="mb-1 border-b-3 border-primary pb-2 {{ $eyebrow }}">Mest lästa artiklar just nu</h2>
                     @forelse ($manualArticles as $article)
-                        <div class="border-b border-ink/12 py-3">
-                            <a href="{{ route('public.superblogs.articles.show', [$superblog, $article->published_slug ?: $article->slug]) }}" target="_blank" rel="noopener" class="block font-medium hover:underline">{{ $article->title }}</a>
+                        <div class="group/card relative border-b border-ink/12 py-3">
+                            <a href="{{ \App\Support\ArticlePage::url($superblog, $article, $isPreview) }}" class="block font-medium after:absolute after:inset-0 after:z-1 group-hover/card:underline">{{ $article->title }}</a>
                             <x-article-date-lines :article="$article" class="mt-1 text-[11px] text-ink/60" />
+                            <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview" class="mt-1.5" />
                         </div>
                     @empty
                         @if ($articles->isEmpty())
@@ -105,14 +109,25 @@
                     <x-placeholder-card :stripes="$stripes" :stripe-label="$stripeLabel" />
                 @endfor
             </div>
-            @if ($remainingArticles->isNotEmpty())
-                <div class="mt-8 grid grid-cols-3 gap-x-6 gap-y-[26px] max-[760px]:grid-cols-1" aria-label="Fler artiklar">
-                    @foreach ($remainingArticles as $article)
+        </section>
+        @else
+            {{-- Later pages: the older articles as a plain grid, newest first. The magazine name stays the page's H1. --}}
+            <section aria-labelledby="older-heading" class="pt-[26px] pb-2.5 {{ $sidePadding }}">
+                <p class="{{ $eyebrow }}">Sida {{ $articlePages->currentPage() }}</p>
+                <h2 id="older-heading" class="mt-1.5 mb-[18px] font-display text-[30px] leading-[1.1] font-semibold tracking-[-.02em]">Äldre artiklar</h2>
+                <div class="grid grid-cols-3 gap-x-6 gap-y-[26px] max-[760px]:grid-cols-1">
+                    @foreach ($articles as $article)
                         <x-placeholder-card :stripes="$stripes" :stripe-label="$stripeLabel" :article="$article" :superblog="$superblog" :is-preview="$isPreview" />
                     @endforeach
                 </div>
-            @endif
-        </section>
+            </section>
+        @endif
+
+        @if ($articlePages->hasPages())
+            <div class="pt-6 {{ $sidePadding }}">
+                @include('templates.partials.pagination', ['paginator' => $articlePages])
+            </div>
+        @endif
     </main>
 
     <footer class="grid gap-2 border-t border-ink/15 pt-7 pb-[34px] text-[13px] {{ $sidePadding }}">

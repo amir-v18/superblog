@@ -1,4 +1,4 @@
-<nav aria-label="Superblog" class="mt-8 border-b border-studio-line">
+<nav aria-label="Magasin" class="mt-8 border-b border-studio-line">
     <ul class="flex flex-wrap gap-6">
         <li>
             <a href="{{ route('admin.superblogs.show', $superblog) }}" @if ($activeTab === 'overview') aria-current="page" @endif class="inline-block border-b-2 border-transparent px-1 pb-3 text-sm font-medium text-studio-muted hover:text-studio-ink aria-[current=page]:border-studio-brand aria-[current=page]:text-studio-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Översikt</a>

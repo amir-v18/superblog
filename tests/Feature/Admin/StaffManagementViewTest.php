@@ -22,10 +22,10 @@ class StaffManagementViewTest extends TestCase
             ->assertOk()
             ->assertSee(route('admin.staff.update', $duplicateAdminRow), false)
             ->assertSee(route('admin.staff.update', $staff), false)
-            ->assertSee('Demote to editor')
-            ->assertSee('Approve')
-            ->assertSee('Reject')
-            ->assertDontSee('Demote Current Admin to editor?', false);
+            ->assertSee('Gör till redaktör')
+            ->assertSee('Godkänn')
+            ->assertSee('Avvisa')
+            ->assertDontSee('Gör Current Admin till redaktör?', false);
     }
 
     private function makeUser(string $email, bool $superAdmin, string $approvalStatus, ?string $googleSubject = null): User

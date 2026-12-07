@@ -11,28 +11,18 @@
     @endphp
 
     @if ($isAdmin)
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-            <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
-            <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
-            <p class="mt-2 text-studio-muted">Här ser du magasinen du har tillgång till, både de som är publicerade och de som byggs.</p>
-        </div>
-        <div class="flex items-center gap-4 text-sm font-medium">
-            @can('manage-staff')
-                <a href="{{ route('admin.staff.index') }}" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Personal</a>
-            @endcan
-            @can('viewAny', App\Models\Template::class)
-                <a href="{{ route('admin.templates.index') }}" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Mallar</a>
-            @endcan
-        </div>
+    {{-- Personal and Mallar live in the sidebar's Administration group. --}}
+    <div>
+        <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
+        <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
     </div>
 
     <section class="mt-10" aria-labelledby="published-heading">
         <h2 id="published-heading" class="text-lg font-semibold">
-            Publicerade sajter <span class="font-normal text-studio-muted">({{ $published->total() }})</span>
+            Publicerade magasin <span class="font-normal text-studio-muted">({{ $published->total() }})</span>
         </h2>
         @if ($published->isEmpty())
-            <p class="mt-4 text-sm text-studio-muted">Inga publicerade sajter ännu. Publicera ett utkast så hamnar det här.</p>
+            <p class="mt-4 text-sm text-studio-muted">Inga publicerade magasin ännu.</p>
         @else
             <ul class="{{ $gridClasses }}">
                 @foreach ($published as $superblog)
@@ -50,7 +40,7 @@
             Under uppbyggnad <span class="font-normal text-studio-muted">({{ $drafts->total() }})</span>
         </h2>
         @if ($drafts->isEmpty())
-            <p class="mt-4 text-sm text-studio-muted">Inga magasin under uppbyggnad. Starta ett med “+ Nytt magasin” i menyn till vänster.</p>
+            <p class="mt-4 text-sm text-studio-muted">Inga magasin under uppbyggnad.</p>
         @else
             <ul class="{{ $gridClasses }}">
                 @foreach ($drafts as $superblog)
@@ -65,14 +55,13 @@
     @else
         <div>
             <p class="text-xs font-semibold uppercase tracking-widest text-studio-muted">Översikt</p>
-            <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina Superblogs</h1>
-            <p class="mt-2 text-studio-muted">Här ser du alla Superblogs som du är tilldelad, oavsett om de är publicerade eller under uppbyggnad.</p>
+            <h1 class="mt-1 text-[34px] font-semibold tracking-tight">Dina magasin</h1>
         </div>
 
         <section class="mt-10" aria-labelledby="assigned-superblogs-heading">
-            <h2 id="assigned-superblogs-heading" class="text-lg font-semibold">Tilldelade Superblogs <span class="font-normal text-studio-muted">({{ $superblogs->total() }})</span></h2>
+            <h2 id="assigned-superblogs-heading" class="text-lg font-semibold">Tilldelade magasin <span class="font-normal text-studio-muted">({{ $superblogs->total() }})</span></h2>
             @if ($superblogs->isEmpty())
-                <p class="mt-4 text-sm text-studio-muted">Du har inga tilldelade Superblogs ännu.</p>
+                <p class="mt-4 text-sm text-studio-muted">Du har inga tilldelade magasin ännu.</p>
             @else
                 <ul class="{{ $gridClasses }}">
                     @foreach ($superblogs as $superblog)

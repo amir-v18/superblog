@@ -2,8 +2,10 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\ArticleRewriteServiceUnavailableException;
 use App\Models\Article;
 use App\Services\ArticleRewriteService;
+use App\Services\WarningRecorder;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleWorkingFingerprint;
 use Illuminate\Bus\Queueable;
@@ -88,6 +90,7 @@ class RewriteRssArticle implements ShouldQueue
         try {
             $source = $claimed->rssItem->content ?: $claimed->rssItem->summary ?: '';
             $rewrite = $rewriter->rewrite($claimed->rssItem->title, $source);
+            app(WarningRecorder::class)->aiServiceRecovered();
         } catch (Throwable $exception) {
             // Retry transient provider failures without exposing provider responses or source text to users/logs.
             Article::query()->whereKey($this->articleId)->where('ai_job_token', $this->jobToken)->update([
@@ -130,27 +133,46 @@ class RewriteRssArticle implements ShouldQueue
                 'is_selected_for_publication' => true,
                 'status' => 'draft',
             ])->save();
+
+            // The text is ready on its own; an illustration follows in a separate job when there is no image yet.
+            if (! $article->image()->exists()) {
+                GenerateArticleImage::queueFor($article, $fingerprints);
+            }
         });
     }
 
     public function failed(?Throwable $exception): void
     {
+        if ($exception instanceof ArticleRewriteServiceUnavailableException) {
+            // Raised before the article fails so it is covered by this one service-wide warning.
+            app(WarningRecorder::class)->aiServiceUnavailable($exception->warningMessage);
+            $this->markFailed('AI-tjänsten var inte tillgänglig (kvot eller API-nyckel). Försök igen när en admin har åtgärdat det.');
+
+            return;
+        }
+
         $this->markFailed('AI-omskrivningen kunde inte slutföras. Försök igen eller kontakta en admin.');
     }
 
     private function markFailed(string $message): void
     {
-        Article::query()
-            ->whereKey($this->articleId)
-            ->where('ai_job_token', $this->jobToken)
-            ->where('status', '!=', 'published')
-            ->update([
+        // A model save (not a query update) so the Article observer records the warning.
+        DB::transaction(function () use ($message): void {
+            $article = Article::query()
+                ->whereKey($this->articleId)
+                ->where('ai_job_token', $this->jobToken)
+                ->where('status', '!=', 'published')
+                ->lockForUpdate()
+                ->first();
+
+            $article?->forceFill([
                 'ai_status' => 'failed',
                 'ai_error' => $message,
                 'ai_job_token' => null,
                 'ai_processing_started_at' => null,
                 'is_selected_for_publication' => false,
-            ]);
+            ])->save();
+        });
     }
 
     private function uniqueSlug(Article $article, string $title): string

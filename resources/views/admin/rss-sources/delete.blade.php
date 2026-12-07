@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Delete RSS source')
+@section('title', 'Ta bort flöde')
 
 @section('content')
     @php
@@ -11,19 +11,19 @@
             : route('admin.superblogs.rss-sources.index', $superblog);
     @endphp
 
-    <a href="{{ $backUrl }}" class="text-sm underline underline-offset-4 studio-focus-ring">Back to RSS sources</a>
-    <h1 class="mt-4 text-3xl font-semibold tracking-tight">Delete {{ $rssSource->name }}?</h1>
+    <a href="{{ $backUrl }}" class="text-sm underline underline-offset-4 studio-focus-ring">Tillbaka till flödena</a>
+    <h1 class="mt-4 text-3xl font-semibold tracking-tight">Ta bort {{ $rssSource->name }}?</h1>
     <p class="mt-2 text-studio-muted">{{ $superblog->name }}</p>
     <div class="mt-6 rounded-xl border border-studio-bad/40 bg-studio-panel p-6">
-        <p>Deleting this source permanently deletes its stored RSS items. Any articles created from them will be kept.</p>
+        <p>RSS-posterna tas bort permanent. Artiklarna finns kvar.</p>
         <form method="POST" action="{{ route('admin.superblogs.rss-sources.destroy', [$superblog, $rssSource]) }}" class="mt-6 flex items-center gap-4">
             @csrf
             @method('DELETE')
             @if ($fromBuilder)
                 <input type="hidden" name="fran" value="byggaren">
             @endif
-            <button type="submit" class="rounded-lg bg-studio-bad px-4 py-2 font-medium text-studio-on-bad hover:bg-studio-bad/85 studio-focus-ring">Yes, delete RSS source</button>
-            <a href="{{ $backUrl }}" class="text-sm underline underline-offset-4 studio-focus-ring">Cancel</a>
+            <button type="submit" class="rounded-lg bg-studio-bad px-4 py-2 font-medium text-studio-on-bad hover:bg-studio-bad/85 studio-focus-ring">Ja, ta bort flödet</button>
+            <a href="{{ $backUrl }}" class="text-sm underline underline-offset-4 studio-focus-ring">Avbryt</a>
         </form>
     </div>
 @endsection

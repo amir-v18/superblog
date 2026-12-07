@@ -24,12 +24,12 @@
                 <a href="{{ route('demo.news', ['theme' => $name]) }}"
                    @if ($name === $theme) aria-current="page" @endif
                    class="rounded-full border border-line px-4 py-1.5 aria-[current=page]:bg-primary aria-[current=page]:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                    {{ $name }}
+                    {{ \App\Support\Theme::label($name) }}
                 </a>
             @endforeach
         </nav>
 
-        <h1 class="mt-8 font-display text-4xl font-semibold tracking-tight">Så ser temat {{ $theme }} ut</h1>
+        <h1 class="mt-8 font-display text-4xl font-semibold tracking-tight">Så ser temat {{ \App\Support\Theme::label($theme) }} ut</h1>
         <p class="mt-4 text-lg text-muted">En ingress med låtsastext. Den visar brödtypsnittet i en dämpad färg.</p>
 
         <h2 class="mt-10 font-display text-2xl font-semibold">Färger</h2>

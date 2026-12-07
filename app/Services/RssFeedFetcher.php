@@ -3,17 +3,21 @@
 namespace App\Services;
 
 use App\Enums\ArticleContentFormat;
+use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
 use App\Support\ArticleHtmlSanitizer;
+use App\Support\ArticleSlug;
 use App\Support\RssFeedDnsResolver;
 use App\Support\RssFeedFetchException;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use SimpleXMLElement;
 use Throwable;
 
@@ -23,16 +27,79 @@ class RssFeedFetcher
 
     private const MAX_ITEMS = 500;
 
+    /** Daily caps count scheduled imports per Swedish calendar day. */
+    public const CAP_TIMEZONE = 'Europe/Stockholm';
+
     public function __construct(
         private readonly RssFeedDnsResolver $dnsResolver,
         private readonly ArticleHtmlSanitizer $htmlSanitizer,
+        private readonly WarningRecorder $warnings,
     ) {}
 
+    /**
+     * Manual fetch ("Hämta nu"): imports up to $quantity new items in feed order. It is separate from the daily
+     * cap (decided 7 December 2026): it neither follows nor counts toward it.
+     */
     public function fetch(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity = 5): int
     {
         if ($quantity < 1 || $quantity > self::MAX_ITEMS) {
             throw new InvalidArgumentException('RSS fetch quantity must be between 1 and '.self::MAX_ITEMS.'.');
         }
+
+        return $this->withWarnings($rssSource, fn (): array => $this->fetchFeed($rssSource, $rewriteDispatcher, $quantity))['imported'];
+    }
+
+    /**
+     * Scheduled fetch: imports the newest new items up to what is left of today's cap for this source (one shared cap). Every other new
+     * item is saved as skipped (snapshot only, no article, no AI) so later runs never import it as a backlog.
+     * Existing items are never touched, so an article an editor deleted is not recreated.
+     *
+     * @return array{imported: int, skipped: int}
+     */
+    public function fetchScheduled(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher): array
+    {
+        return $this->withWarnings($rssSource, fn (): array => $this->fetchFeed($rssSource, $rewriteDispatcher, null));
+    }
+
+    /** Scheduled imports (not skipped items) since midnight Swedish time. */
+    public static function scheduledImportsToday(RssSource $rssSource): int
+    {
+        $dayStart = CarbonImmutable::now(self::CAP_TIMEZONE)->startOfDay()->setTimezone(config('app.timezone'));
+
+        return $rssSource->rssItems()
+            ->where('fetched_via', 'scheduled')
+            ->whereNull('skipped_at')
+            ->where('created_at', '>=', $dayStart)
+            ->count();
+    }
+
+    /**
+     * Every fetch path goes through here, so a failing feed always shows up under Varningar and clears on success.
+     *
+     * @param  \Closure(): array{imported: int, skipped: int}  $fetch
+     * @return array{imported: int, skipped: int}
+     */
+    private function withWarnings(RssSource $rssSource, \Closure $fetch): array
+    {
+        try {
+            $result = $fetch();
+        } catch (RssFeedFetchException $exception) {
+            $this->warnings->rssFetchFailed($rssSource, $exception->getMessage());
+
+            throw $exception;
+        }
+
+        $this->warnings->rssFetchSucceeded($rssSource);
+
+        return $result;
+    }
+
+    /**
+     * @param  ?int  $quantity  the manual limit, or null for a scheduled fetch that follows the daily cap
+     * @return array{imported: int, skipped: int}
+     */
+    private function fetchFeed(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, ?int $quantity): array
+    {
 
         $target = $this->safeTarget($rssSource->url);
         $bytes = 0;
@@ -61,7 +128,7 @@ class RssFeedFetcher
                     $length = (int) $response->getHeaderLine('Content-Length');
 
                     if ($length > self::MAX_RESPONSE_BYTES) {
-                        throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+                        throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
                     }
                 },
             ])->get($rssSource->url);
@@ -71,37 +138,48 @@ class RssFeedFetcher
             }
 
             if ($sizeExceeded || $bytes > self::MAX_RESPONSE_BYTES) {
-                throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+                throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
             }
 
-            throw new RssFeedFetchException('The feed could not be reached. Check its URL and try again.');
+            // The raw cause goes to the log only; staff see a safe Swedish message.
+            Log::warning('RSS feed request failed.', ['rss_source_id' => $rssSource->getKey(), 'exception' => $exception]);
+
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: adressen svarade inte. Kontrollera adressen och försök igen.');
         }
 
         if (! $response->successful()) {
-            throw new RssFeedFetchException('The feed server returned an error response.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: servern svarade med ett fel. Försök igen senare eller kontrollera adressen.');
         }
 
         if ((int) $response->header('Content-Length') > self::MAX_RESPONSE_BYTES) {
-            throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
         }
 
         $body = $response->body();
 
         if (strlen($body) > self::MAX_RESPONSE_BYTES) {
-            throw new RssFeedFetchException('The feed is larger than the allowed 2 MB limit.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
         }
 
         $items = $this->parse($body);
+        $scheduled = $quantity === null;
 
-        return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity): int {
+        if ($scheduled) {
+            // Newest first; items without a date go last, otherwise feed order is kept (usort is stable).
+            usort($items, fn (array $a, array $b): int => ($b['published_at']?->getTimestamp() ?? PHP_INT_MIN) <=> ($a['published_at']?->getTimestamp() ?? PHP_INT_MIN));
+        }
+
+        return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity, $scheduled): array {
             // Lock in the same order as article creation so concurrent fetches share slug allocation safely.
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($rssSource->superblog_id);
             $lockedSource = $lockedSuperblog->rssSources()->whereKey($rssSource->getKey())->lockForUpdate()->firstOrFail();
+            $limit = $scheduled ? max(0, AppSetting::rssDailyLimit() - self::scheduledImportsToday($lockedSource)) : $quantity;
             $imported = 0;
+            $skipped = 0;
             $articlesQueued = 0;
 
             foreach ($items as $item) {
-                if ($articlesQueued >= $quantity) {
+                if (! $scheduled && $articlesQueued >= $quantity) {
                     break;
                 }
 
@@ -118,8 +196,13 @@ class RssFeedFetcher
                     }
                 })->first();
 
+                if ($rssItem && ($scheduled || $rssItem->skipped_at !== null)) {
+                    continue;
+                }
+
                 if (! $rssItem) {
-                    if ($imported >= $quantity) {
+                    $overCap = $imported >= $limit;
+                    if ($overCap && ! $scheduled) {
                         break;
                     }
 
@@ -133,7 +216,15 @@ class RssFeedFetcher
                         'content' => $item['content'],
                         'summary' => $item['summary'],
                         'content_hash' => hash('sha256', $item['content'] ?? $item['summary'] ?? ''),
+                        'fetched_via' => $scheduled ? 'scheduled' : 'manual',
+                        'skipped_at' => $overCap ? now() : null,
                     ]);
+
+                    if ($overCap) {
+                        $skipped++;
+
+                        continue;
+                    }
 
                     $imported++;
                 }
@@ -147,7 +238,7 @@ class RssFeedFetcher
 
             $lockedSource->forceFill(['last_fetched_at' => now()])->save();
 
-            return $imported;
+            return ['imported' => $imported, 'skipped' => $skipped];
         });
     }
 
@@ -157,15 +248,7 @@ class RssFeedFetcher
             return null;
         }
 
-        $baseSlug = Str::slug($rssItem->title) ?: 'rss-item-'.$rssItem->getKey();
-        $baseSlug = rtrim(mb_substr($baseSlug, 0, 240), '-') ?: 'rss-item-'.$rssItem->getKey();
-        $slug = $baseSlug;
-        $suffix = 2;
-
-        while ($superblog->articles()->where('slug', $slug)->exists()) {
-            $ending = '-'.$suffix++;
-            $slug = rtrim(mb_substr($baseSlug, 0, 255 - strlen($ending)), '-').$ending;
-        }
+        $slug = ArticleSlug::forTitle($superblog, $rssItem->title, fallback: 'rss-item-'.$rssItem->getKey());
 
         return $superblog->articles()->create([
             'rss_item_id' => $rssItem->getKey(),
@@ -194,7 +277,7 @@ class RssFeedFetcher
         $parts = parse_url($url);
 
         if (! is_array($parts)) {
-            throw new RssFeedFetchException('This feed URL is not valid.');
+            throw new RssFeedFetchException('Flödets adress är inte giltig. Ändra adressen och försök igen.');
         }
 
         $scheme = strtolower($parts['scheme'] ?? '');
@@ -212,19 +295,19 @@ class RssFeedFetcher
             || str_ends_with($host, '.localhost')
             || str_ends_with($host, '.local')
             || str_ends_with($host, '.internal')) {
-            throw new RssFeedFetchException('This feed URL is not allowed. Use a public HTTP or HTTPS feed URL.');
+            throw new RssFeedFetchException('Flödets adress är inte tillåten. Använd en offentlig adress som börjar med http:// eller https://.');
         }
 
         $isIp = filter_var($host, FILTER_VALIDATE_IP) !== false;
         $addresses = $isIp ? [$host] : $this->dnsResolver->resolve($host);
 
         if ($addresses === []) {
-            throw new RssFeedFetchException('The feed hostname could not be resolved.');
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: domänen hittades inte. Kontrollera stavningen i adressen.');
         }
 
         foreach ($addresses as $address) {
             if (! $this->isPublicAddress($address)) {
-                throw new RssFeedFetchException('This feed URL resolves to a private or reserved network address.');
+                throw new RssFeedFetchException('Flödets adress pekar på ett privat eller reserverat nätverk. Använd en offentlig adress.');
             }
         }
 
@@ -306,7 +389,7 @@ class RssFeedFetcher
     private function parse(string $body): array
     {
         if (trim($body) === '' || preg_match('/<!DOCTYPE/i', $body)) {
-            throw new RssFeedFetchException('The feed is empty or contains unsupported XML.');
+            throw new RssFeedFetchException('Flödet är tomt eller har ett format som inte stöds. Kontrollera att adressen pekar på ett RSS- eller Atom-flöde.');
         }
 
         $previous = libxml_use_internal_errors(true);
@@ -315,11 +398,11 @@ class RssFeedFetcher
             $xml = simplexml_load_string($body, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_COMPACT);
 
             if ($xml === false) {
-                throw new RssFeedFetchException('The feed contains malformed XML.');
+                throw new RssFeedFetchException('Flödet innehåller felaktig XML. Kontrollera adressen eller kontakta den som publicerar flödet.');
             }
 
             if (! in_array($xml->getName(), ['rss', 'feed', 'RDF'], true)) {
-                throw new RssFeedFetchException('The response is not a supported RSS or Atom feed.');
+                throw new RssFeedFetchException('Adressen svarar inte med ett RSS- eller Atom-flöde. Kontrollera att du har angett flödets adress.');
             }
 
             $entries = $xml->channel->item ?? $xml->entry ?? $xml->item ?? [];

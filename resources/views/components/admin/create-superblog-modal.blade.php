@@ -4,9 +4,8 @@
     $reopen = $errors->any() && old('_form') === 'create-superblog';
     // $defaultTemplate (an id or null) comes from the component class, which reads it from the template registry.
     $selectedTemplate = $reopen ? old('template_id', $defaultTemplate) : $defaultTemplate;
-    // One message per field, under the field. The slug is built from the name (also for the duplicate
-    // check), so its error belongs under Namn.
-    $nameError = $reopen ? ($errors->first('name') ?: $errors->first('slug')) : null;
+    // One message per field, under the field; the duplicate-name check reports under Namn too.
+    $nameError = $reopen ? $errors->first('name') : null;
     $templateError = $reopen ? $errors->first('template_id') : null;
     $domainError = $reopen ? $errors->first('domain') : null;
 @endphp
@@ -16,11 +15,9 @@
     {{-- Clicks on this inner wrapper never reach the dialog itself, which is how app.js detects clicks outside. --}}
     <div class="flex flex-col gap-4 p-6.5">
         <h2 id="create-superblog-heading" class="text-[22px] font-semibold tracking-tight">Nytt magasin</h2>
-        <p class="text-[13px] leading-normal text-studio-muted">Välj en aktiv mall när du skapar magasinet. Namn och webbadress kan justeras senare i byggaren.</p>
-
         @if ($templates->isEmpty())
             <p role="status" class="rounded-lg border border-studio-warn-line bg-studio-warn-bg p-4 text-sm text-studio-warn-ink">
-                Det finns ingen aktiv mall. En mall måste finnas innan du kan skapa ett magasin.
+                Ingen aktiv mall finns.
                 @can('viewAny', App\Models\Template::class)
                     <a href="{{ route('admin.templates.index') }}" class="font-medium underline underline-offset-4">Hantera mallar</a>
                 @endcan
@@ -51,10 +48,10 @@
                     <span class="flex items-center gap-2.5">
                         <span aria-hidden="true" class="grid size-6 shrink-0 place-items-center rounded-full bg-studio-brand text-xs font-bold text-studio-on-brand-step">2</span>
                         <span class="text-sm font-bold">Mall</span>
-                        <small class="text-[12.5px] text-studio-muted">Styr layouten på hela sajten</small>
+                        <small class="text-[12.5px] text-studio-muted">Styr layouten för hela magasinet</small>
                     </span>
                 </legend>
-                <p class="-mt-3 mb-3 text-[12.5px] text-studio-muted">Observera: Mallen kan inte bytas efter att Superbloggen har skapats.</p>
+                <p class="-mt-3 mb-3 text-[12.5px] text-studio-muted">Mallen kan inte bytas senare.</p>
                 {{-- Each card is a label around a radio that only screen readers see, so the choice is sent as template_id
                      without JS. The radio gets the keyboard focus, so the card draws the focus indicator in its place,
                      with the same values as the other admin buttons. --}}
@@ -76,12 +73,11 @@
             </fieldset>
 
             <div class="mt-1.5">
-                <x-admin.domain-input id="create-domain" :value="$reopen ? old('domain') : null" :error="$domainError" data-domain-target
-                                      help="Du kopplar domänen med DNS-inställningar i sista steget innan publicering. Har du ingen domän än kan du ändra adressen senare.">
+                <x-admin.domain-input id="create-domain" :value="$reopen ? old('domain') : null" :error="$domainError" data-domain-target>
                     <span class="flex items-center gap-2.5">
                         <span aria-hidden="true" class="grid size-6 shrink-0 place-items-center rounded-full bg-studio-brand text-xs font-bold text-studio-on-brand-step">3</span>
                         <span class="font-bold">Webbadress</span>
-                        <small class="text-[12.5px] font-normal text-studio-muted">Adressen där sajten publiceras (valfri)</small>
+                        <small class="text-[12.5px] font-normal text-studio-muted">(krävs för publicering)</small>
                     </span>
                 </x-admin.domain-input>
             </div>

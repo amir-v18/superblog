@@ -62,4 +62,22 @@ return [
         ],
     ],
 
+    // AI illustrations for articles. Same keys as the text rewrite; switch with ARTICLE_IMAGE_PROVIDER.
+    'article_images' => [
+        'provider' => env('ARTICLE_IMAGE_PROVIDER', 'openai'),
+        'providers' => [
+            'openai' => [
+                'api_key' => env('OPENAI_API_KEY'),
+                'model' => env('OPENAI_IMAGE_MODEL', 'gpt-image-2'),
+                'quality' => env('OPENAI_IMAGE_QUALITY', 'medium'),
+                'timeout' => (int) env('OPENAI_IMAGE_TIMEOUT', 55),
+            ],
+            'gemini' => [
+                'api_key' => env('GEMINI_API_KEY'),
+                'model' => env('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image'),
+                'timeout' => (int) env('GEMINI_IMAGE_TIMEOUT', 55),
+            ],
+        ],
+    ],
+
 ];

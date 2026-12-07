@@ -15,12 +15,42 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Concerns\CreatesCustomerLinks;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
 class ArticleEditorMediaTest extends TestCase
 {
-    use CreatesPublishedArticleSnapshots, RefreshDatabase;
+    use CreatesCustomerLinks, CreatesPublishedArticleSnapshots, RefreshDatabase;
+
+    private const INTRODUCTION = 'Introduction. This opening paragraph is long enough to be published.';
+
+    public function test_adding_the_first_image_and_publishing_in_one_save_publishes_the_image(): void
+    {
+        Storage::fake('article_media');
+        [$admin, $superblog] = $this->makeSuperblog();
+        $superblog->update(['status' => 'published']);
+        $article = $this->makeArticle($superblog, 'No image yet', ['content' => '', 'content_format' => ArticleContentFormat::BlocksV1]);
+        (new ArticleContentDocument)->storeOn($article, $this->documentArray(self::INTRODUCTION));
+        $article->save();
+        $this->addCustomerLinks($article);
+
+        $this->actingAs($admin)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'No image yet',
+            'document' => $this->document(self::INTRODUCTION),
+            'links' => $this->customerLinks(),
+            'image' => UploadedFile::fake()->image('first.jpg', 1200, 800),
+            'image_alt_text' => 'The first image',
+            'publish_after_save' => '1',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $article->refresh();
+        $this->assertSame('published', $article->status);
+        $this->assertSame((int) $article->image->getKey(), $article->published_snapshot['image']['id']);
+        $blocks = (new ArticleContentDocument)->readFrom($article)['blocks'];
+        $this->assertSame(['introduction', 'image'], [$blocks[0]['type'], $blocks[1]['type']], 'A new image goes under the introduction.');
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article]))->assertOk()->assertSee('The first image');
+    }
 
     public function test_manual_article_can_upload_and_publicly_render_one_private_featured_image(): void
     {
@@ -30,7 +60,8 @@ class ArticleEditorMediaTest extends TestCase
         $this->actingAs($admin)->post(route('admin.superblogs.articles.store', $superblog), [
             'title' => 'Image story',
             'slug' => 'image-story',
-            'document' => $this->document('A story with an image.'),
+            'document' => $this->document('A story with an image, long enough to pass the introduction check.'),
+            'links' => $this->customerLinks(),
             'image' => UploadedFile::fake()->image('field.jpg', 1200, 800),
             'image_alt_text' => 'A field at sunrise',
         ])->assertRedirect();
@@ -64,7 +95,8 @@ class ArticleEditorMediaTest extends TestCase
         $base = [
             'title' => 'Accessible image',
             'slug' => 'accessible-image',
-            'document' => $this->document('Introduction.'),
+            'document' => $this->document(self::INTRODUCTION),
+            'links' => $this->customerLinks(),
             'image' => UploadedFile::fake()->image('cover.png'),
         ];
 
@@ -73,7 +105,7 @@ class ArticleEditorMediaTest extends TestCase
             ->assertSessionHasErrors('image_alt_text');
         $this->get(route('admin.superblogs.articles.create', $superblog))
             ->assertOk()
-            ->assertSee('Introduction.');
+            ->assertSee(self::INTRODUCTION);
         $this->assertDatabaseCount('articles', 0);
 
         $this->post(route('admin.superblogs.articles.store', $superblog), [...$base, 'image_decorative' => '1'])
@@ -140,7 +172,7 @@ class ArticleEditorMediaTest extends TestCase
             ->post(route('admin.superblogs.articles.store', $superblog), [
                 'title' => 'Unsafe image',
                 'slug' => 'unsafe-image',
-                'document' => $this->document('Introduction.'),
+                'document' => $this->document(self::INTRODUCTION),
                 'image' => UploadedFile::fake()->create('unsafe.svg', 1, 'image/svg+xml'),
                 'image_alt_text' => 'An unsafe image',
             ])
@@ -164,7 +196,7 @@ class ArticleEditorMediaTest extends TestCase
                 ->post(route('admin.superblogs.articles.store', $superblog), [
                     'title' => 'Mismatched image',
                     'slug' => 'mismatched-image',
-                    'document' => $this->document('Introduction.'),
+                    'document' => $this->document(self::INTRODUCTION),
                     'image' => $upload,
                     'image_alt_text' => 'Image description',
                 ])
@@ -219,7 +251,7 @@ class ArticleEditorMediaTest extends TestCase
     public function test_structured_list_editor_has_swedish_placeholders_without_per_item_delete_buttons(): void
     {
         $renderer = new ArticleContentHtmlRenderer;
-        $html = $renderer->renderEditor($this->documentArray('Introduction.', [[
+        $html = $renderer->renderEditor($this->documentArray(self::INTRODUCTION, [[
             'id' => (string) Str::uuid(),
             'type' => 'list',
             'style' => 'numbered',
@@ -251,7 +283,7 @@ class ArticleEditorMediaTest extends TestCase
             'mime_type' => 'image/jpeg',
             'alt_text' => 'Old description',
         ]);
-        (new ArticleContentDocument)->storeOn($article, $this->documentArray('Introduction.', [
+        (new ArticleContentDocument)->storeOn($article, $this->documentArray(self::INTRODUCTION, [
             ['id' => (string) Str::uuid(), 'type' => 'image', 'media_id' => $media->getKey(), 'caption' => 'A caption'],
         ]));
         $article->content_format = ArticleContentFormat::BlocksV1;
@@ -265,7 +297,7 @@ class ArticleEditorMediaTest extends TestCase
             ->assertSee('data-block-remove aria-label="Ta bort block"', false)
             ->assertDontSee('type="button" data-remove-image', false);
 
-        $replaceDocument = $this->documentArray('Introduction.', [
+        $replaceDocument = $this->documentArray(self::INTRODUCTION, [
             ['id' => (string) Str::uuid(), 'type' => 'image', 'media_id' => $media->getKey(), 'caption' => 'Updated caption'],
         ]);
         $this->actingAs($admin)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
@@ -296,7 +328,7 @@ class ArticleEditorMediaTest extends TestCase
         $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => $article->title,
             'slug' => $article->slug,
-            'document' => $this->document('Introduction.'),
+            'document' => $this->document(self::INTRODUCTION),
             'remove_image' => '1',
         ])->assertRedirect();
 
@@ -315,6 +347,7 @@ class ArticleEditorMediaTest extends TestCase
             'is_selected_for_publication' => true,
             'published_at' => now(),
         ]);
+        $this->addCustomerLinks($article);
         $oldPath = 'articles/'.$article->getKey().'/live.jpg';
         Storage::disk('article_media')->put($oldPath, 'old image bytes');
         $media = $article->image()->create([
@@ -323,7 +356,7 @@ class ArticleEditorMediaTest extends TestCase
             'mime_type' => 'image/jpeg',
             'alt_text' => 'Published image',
         ]);
-        (new ArticleContentDocument)->storeOn($article, $this->documentArray('Introduction.', [[
+        (new ArticleContentDocument)->storeOn($article, $this->documentArray(self::INTRODUCTION, [[
             'id' => (string) Str::uuid(), 'type' => 'image', 'media_id' => $media->getKey(), 'caption' => '',
         ]]));
         $article->content_format = ArticleContentFormat::BlocksV1;
@@ -333,7 +366,7 @@ class ArticleEditorMediaTest extends TestCase
         $this->actingAs($admin)->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
             'title' => $article->title,
             'slug' => $article->slug,
-            'document' => json_encode($this->documentArray('Introduction.', [[
+            'document' => json_encode($this->documentArray(self::INTRODUCTION, [[
                 'id' => (string) Str::uuid(), 'type' => 'image', 'media_id' => $media->getKey(), 'caption' => '',
             ]]), JSON_THROW_ON_ERROR),
             'image' => UploadedFile::fake()->image('replacement.jpg'),
@@ -389,7 +422,7 @@ class ArticleEditorMediaTest extends TestCase
     {
         Storage::fake('article_media');
         [$admin, $superblog] = $this->makeSuperblog();
-        $article = $this->makeArticle($superblog, 'Private image');
+        $article = $this->addCustomerLinks($this->makeArticle($superblog, 'Private image'));
         $media = $article->image()->create([
             'path' => 'articles/'.$article->getKey().'/private.jpg',
             'filename' => 'private.jpg',
@@ -506,6 +539,7 @@ class ArticleEditorMediaTest extends TestCase
             'template_id' => $template->getKey(),
             'name' => $name,
             'slug' => Str::slug($name),
+            'domain' => Str::slug($name).'.test',
         ]);
     }
 
@@ -514,7 +548,7 @@ class ArticleEditorMediaTest extends TestCase
         $article = $superblog->articles()->create(array_merge([
             'title' => $title,
             'slug' => Str::slug($title),
-            'content' => 'Original legacy body.',
+            'content' => '<p>Original legacy body that is long enough to be published as an introduction.</p>'.$this->customerProductLinkHtml(),
             'source_type' => 'manual',
             'status' => 'draft',
             'is_selected_for_publication' => false,
@@ -546,7 +580,7 @@ class ArticleEditorMediaTest extends TestCase
                 'id' => (string) Str::uuid(),
                 'type' => 'introduction',
                 'runs' => [['text' => $introduction]],
-            ], ...$extraBlocks],
+            ], ...$extraBlocks, $this->customerProductLinkBlock()],
         ];
     }
 }

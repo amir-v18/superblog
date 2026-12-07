@@ -5,13 +5,14 @@
 
 @section('content')
     @if ($article->rssItem)
-        <a href="{{ route('admin.superblogs.rss-sources.items.index', [$superblog, $article->rssItem->rssSource]) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till hämtade RSS-artiklar</a>
+        <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @elseif ($isCreating)
-        <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'skriv-artikel']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Skriv artikel</a>
+        <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @else
         <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @endif
-    <h2 class="mt-4 text-3xl font-semibold tracking-tight">{{ $isCreating ? 'Ny manuell artikel' : ($article->status === 'draft' ? 'Redigera utkast' : 'Redigera artikel') }}</h2>
+    {{-- The page's only h1. The article title below looks like the public h1 but is an input, so it is a textbox here. --}}
+    <h1 class="mt-4 text-3xl font-semibold tracking-tight">{{ $isCreating ? 'Ny manuell artikel' : ($article->status === 'draft' ? 'Redigera utkast' : 'Redigera artikel') }}</h1>
     <p class="mt-2 text-studio-muted">{{ $superblog->name }}</p>
 
     @if ($errors->any())
@@ -29,7 +30,7 @@
 
     @if ($documentError)
         <div class="mt-6 rounded-xl border border-studio-warn-line bg-studio-warn-bg p-5 text-sm text-studio-warn-ink" role="alert">
-            {{ $documentError }} Originalartikeln har sparats oförändrad. Kontakta en administratör innan du redigerar artikeltexten.
+            {{ $documentError }} Kontakta en administratör innan du redigerar texten.
         </div>
     @endif
 
@@ -41,14 +42,18 @@
     </section>
 
     @if ($article->rssItem)
-        <section class="mt-6 rounded-xl border border-studio-line bg-studio-panel p-6" aria-labelledby="original-source-heading">
-            <h2 id="original-source-heading" class="text-lg font-semibold">Ursprungligt RSS-innehåll (skrivskyddat)</h2>
+        {{-- Closed by default so the editor sits near the top; open it to compare with the rewrite. --}}
+        <details class="group mt-6 rounded-xl border border-studio-line bg-studio-panel p-6" aria-labelledby="original-source-heading">
+            <summary class="flex cursor-pointer list-none items-center gap-2 studio-focus-ring [&::-webkit-details-marker]:hidden">
+                <span aria-hidden="true" class="text-studio-muted transition-transform group-open:rotate-90">›</span>
+                <h2 id="original-source-heading" class="text-lg font-semibold">Ursprungligt RSS-innehåll (skrivskyddat)</h2>
+            </summary>
             <p class="mt-3 font-medium">{{ $article->rssItem->title }}</p>
             @if (in_array(strtolower((string) parse_url($article->rssItem->url, PHP_URL_SCHEME)), ['http', 'https'], true))
                 <p class="mt-1 break-all text-sm"><a href="{{ $article->rssItem->url }}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->rssItem->url }}</a></p>
             @endif
             <div class="mt-4 whitespace-pre-wrap wrap-break-word text-sm text-studio-muted">{{ $article->rssItem->content ?: $article->rssItem->summary ?: 'Det finns ingen text i det ursprungliga flödet.' }}</div>
-        </section>
+        </details>
     @endif
 
     @if (in_array($article->status, ['draft', 'published'], true) && ! $documentError)
@@ -71,9 +76,14 @@
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-studio-line pb-4">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[.12em] text-studio-muted">Artikelredigerare</p>
-                        <p class="mt-1 text-sm text-studio-muted">Klicka i artikeln och skriv. Titeln är sidans enda huvudrubrik.</p>
                     </div>
-                    <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
+                        @unless ($isCreating)
+                            {{-- Submits the separate form below the editor: forms cannot be nested. Copies the saved version. --}}
+                            <button type="submit" form="duplicate-article" title="Skapar ett nytt utkast från den sparade versionen" class="rounded-lg border border-studio-line px-3 py-1.5 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Duplicera</button>
+                        @endunless
+                    </div>
                 </div>
 
                 <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2" role="toolbar" aria-label="Textformatering">
@@ -96,15 +106,28 @@
                     <button type="button" data-article-add-block="numbered" class="article-editor-tool">Numrerad lista</button>
                 </div>
 
-                <p data-article-link-notice class="mb-4 rounded-lg border border-studio-warn-line bg-studio-warn-bg px-3 py-2 text-sm text-studio-warn-ink" role="status" aria-live="polite" hidden></p>
-                <p class="mb-4 text-xs text-studio-muted">Använd rubriker för att strukturera artikeln. En underrubrik kan läggas till efter en huvudrubrik.</p>
+                {{-- Opened by "Infoga produktlänk" / "Infoga länk" for the selected text; the field has no name, so it is never submitted. --}}
+                <div data-link-popover role="group" aria-labelledby="link-popover-heading" hidden class="mb-4 rounded-lg border border-studio-line-bright bg-studio-panel p-4 shadow-lg">
+                    <p id="link-popover-heading" data-link-popover-heading class="text-sm font-semibold"></p>
+                    <p class="mt-1 text-sm text-studio-muted">Länktext: <q data-link-popover-text class="break-words text-studio-ink"></q></p>
+                    <label for="link-popover-url" class="mt-3 block text-sm font-medium">Webbadress</label>
+                    <input id="link-popover-url" data-link-popover-url type="text" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error link-popover-replaces"
+                           class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
+                    <p id="link-popover-replaces" data-link-popover-replaces hidden class="mt-2 break-words text-sm text-studio-warn-ink"></p>
+                    <p id="link-popover-error" data-link-popover-error hidden role="alert" class="mt-2 text-sm text-studio-bad"></p>
+                    <div class="mt-4 flex flex-wrap justify-end gap-3">
+                        <button type="button" data-link-popover-cancel class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>
+                        <button type="button" data-link-popover-apply class="rounded-lg bg-studio-brand px-3.5 py-2 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover studio-focus-ring">Infoga länk</button>
+                    </div>
+                </div>
 
+                <p data-article-link-notice class="mb-4 rounded-lg border border-studio-warn-line bg-studio-warn-bg px-3 py-2 text-sm text-studio-warn-ink" role="status" aria-live="polite" hidden></p>
                 <div class="mx-auto max-w-3xl rounded-lg bg-paper p-5 font-body text-ink shadow-sm sm:p-10" data-theme="{{ $articleTheme }}" data-article-editor-preview>
                     <article>
                         <header class="pb-6">
                             <p class="text-xs uppercase tracking-[.12em] text-muted">{{ $superblog->name }}</p>
                             <div class="mt-3 flex items-start gap-2">
-                                <h1 class="min-h-12 flex-1 font-display text-4xl font-semibold tracking-tight outline-none sm:text-5xl" data-editor-title data-placeholder="Artikeltitel" contenteditable="true" aria-required="true" spellcheck="true">{{ old('title', $article->title) }}</h1>
+                                <div role="textbox" aria-label="Artikeltitel" class="min-h-12 flex-1 font-display text-4xl font-semibold tracking-tight outline-none sm:text-5xl" data-editor-title data-placeholder="Artikeltitel" contenteditable="true" aria-required="true" spellcheck="true">{{ old('title', $article->title) }}</div>
                                 <span data-required-marker="title" class="mt-2 text-lg font-semibold text-studio-bad" aria-hidden="true">*</span>
                             </div>
                             <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink opacity-45">
@@ -121,7 +144,7 @@
                         @endif
 
                         @if ($legacyFallback)
-                            <p class="mb-2 text-xs text-studio-muted" data-article-content-label>Artikeltext <span class="font-semibold text-studio-bad" aria-hidden="true">*</span></p>
+                            <p class="mb-2 text-[13px] text-studio-muted" data-article-content-label>Artikeltext <span class="font-semibold text-studio-bad" aria-hidden="true">*</span></p>
                         @endif
                         <div class="article-body article-editor-body mt-8 space-y-4 leading-7" data-editor-body>
                             @if ($editorDocument)
@@ -143,14 +166,40 @@
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-studio-muted">
                     <span data-save-state role="status" aria-live="polite">Alla ändringar är sparade</span>
                     @if ($legacyFallback)
-                        <span class="text-xs">Den här äldre artikeln behåller sitt säkra HTML-format eftersom en konvertering skulle kunna ta bort innehåll.</span>
+                        <span class="text-[13px]">Äldre artikel i HTML-format.</span>
                     @endif
                 </div>
             </div>
 
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="article-image-heading">
-                <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild</h2>
-                <p class="mt-1 text-sm text-studio-muted">En valfri bild lagras privat och visas bara för behöriga användare eller via en publicerad artikel.</p>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild
+                        <span data-ai-image-badge @if (! $image?->ai_generated) hidden @endif class="ml-2 rounded-full bg-studio-pill px-2 py-0.5 text-xs font-medium text-studio-muted">AI-genererad bild</span>
+                    </h2>
+                    <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="group inline-flex rounded-lg border border-studio-line bg-studio-contrast/5 px-3 py-2 text-sm font-medium hover:bg-studio-contrast/10 items-center gap-2 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">
+                        {{-- Shown while app.js marks the button aria-busy. --}}
+                        <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
+                        <span data-generate-image-label>{{ $image ? 'Generera en ny bild' : 'Generera bild med AI' }}</span>
+                    </button>
+                </div>
+                <input type="hidden" name="image_ai_generated" value="0" data-image-ai-generated-field>
+                <p data-generate-image-status aria-live="polite" class="mt-2 text-[13px] text-studio-muted" @if (! in_array($article->ai_image_status, ['queued', 'processing', 'failed'], true)) hidden @endif>
+                    @if (in_array($article->ai_image_status, ['queued', 'processing'], true))
+                        En AI-bild skapas automatiskt. Ladda om sidan om en stund innan du byter bild.
+                    @elseif ($article->ai_image_status === 'failed')
+                        {{ $article->ai_image_error ?: 'Den automatiska bilden kunde inte skapas.' }}
+                    @endif
+                </p>
+                {{-- The current image, so a generated or uploaded one is visible here and not only up in the text. --}}
+                <figure data-image-thumbnail-wrap class="mt-4 w-full max-w-sm" @if (! $image) hidden @endif>
+                    <div class="relative aspect-3/2 overflow-hidden rounded-lg border border-studio-line bg-studio-bg">
+                        <img data-image-thumbnail src="{{ $image ? $imageUrl : '' }}" alt="" @if (! $image) hidden @endif class="absolute inset-0 size-full object-cover">
+                        <div data-image-thumbnail-loading hidden class="absolute inset-0 grid place-items-center bg-studio-bg/85 text-sm text-studio-muted">
+                            <span class="inline-flex items-center gap-2"><span aria-hidden="true" class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"></span>Skapar bild…</span>
+                        </div>
+                    </div>
+                    <figcaption class="mt-1.5 text-[13px] text-studio-muted">Visas under inledningen.</figcaption>
+                </figure>
                 @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-start">
                     <label class="block text-sm font-medium" for="article-image">Ladda upp eller byt bild
@@ -158,7 +207,7 @@
                     </label>
                     <label class="block text-sm font-medium" for="image-alt-text">Alternativtext <span data-image-alt-required-marker @if (! $image || $imageIsDecorative) hidden @endif class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="image-alt-text" name="image_alt_text" value="{{ old('image_alt_text', $image?->alt_text ?? '') }}" maxlength="255" data-image-alt-text class="mt-2 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
-                        <span class="mt-1 block text-xs font-normal text-studio-muted">Krävs om bilden inte markeras som dekorativ.</span>
+                        <span class="mt-1 block text-[13px] font-normal text-studio-muted">Krävs om bilden inte markeras som dekorativ.</span>
                     </label>
                 </div>
                 <label class="mt-3 flex items-center gap-2 text-sm text-studio-muted">
@@ -170,34 +219,50 @@
                 @endif
             </section>
 
-            <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading">
-                <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Varumärkeslänk</h2>
-                <p class="mt-1 text-sm text-studio-muted">Varumärkeslänken visas under ”Källor”. Produkt- och tjänstelänkar läggs direkt i markerad artikeltext med knappen Infoga länk.</p>
-                <div class="mt-4 max-w-xl space-y-3">
-                    <input type="hidden" name="links[product][url]" value="{{ old('links.product.url', $productLink->url ?? '') }}" data-editor-link-url="product">
-                    <input type="hidden" name="links[product][anchor_text]" value="{{ old('links.product.anchor_text', $productLink->anchor_text ?? '') }}" data-editor-link-anchor="product">
-                    <label class="block text-sm font-medium" for="brand-url">Varumärkets webbadress <span data-required-marker="brand-url" hidden class="font-semibold text-studio-bad" aria-hidden="true">*</span>
-                        <input id="brand-url" name="links[brand][url]" type="url" inputmode="url" maxlength="2048" value="{{ old('links.brand.url', $brandLink->url ?? '') }}" data-editor-link-url="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
+            {{-- Both customer links in one place: the product link is placed in the text with "Infoga produktlänk" and
+                 summarised here (app.js keeps the summary current); the brand link is edited here and shown under Källor. --}}
+            @php($productUrl = old('links.product.url', $productLink->url ?? ''))
+            @php($productAnchor = old('links.product.anchor_text', $productLink->anchor_text ?? ''))
+            {{-- Only for going live: a published article can be updated without them (see ensureCustomerLinksArePresent). --}}
+            @php($customerLinksRequired = $article->source_type !== 'rss' && $article->status !== 'published')
+            <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading" @if ($customerLinksRequired) data-customer-links-required @endif>
+                <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Kundlänkar</h2>
+                @if ($customerLinksRequired)
+                    <p class="mt-1 text-sm text-studio-muted">Krävs för att publicera.</p>
+                @endif
+                <div class="mt-4 max-w-xl space-y-5">
+                    <input type="hidden" name="links[product][url]" value="{{ $productUrl }}" data-editor-link-url="product">
+                    <input type="hidden" name="links[product][anchor_text]" value="{{ $productAnchor }}" data-editor-link-anchor="product">
+                    <div>
+                        <h3 class="text-sm font-medium">Produkt- eller tjänstelänk <span class="font-normal text-studio-muted">(i texten)</span> @if ($customerLinksRequired)<span class="font-semibold text-studio-bad" aria-hidden="true">*</span>@endif</h3>
+                        <p data-product-link-current @if (! filled($productUrl)) hidden @endif class="mt-1 text-sm wrap-break-word">
+                            ”<span data-product-link-text>{{ $productAnchor }}</span>” → <span data-product-link-url class="break-all text-studio-muted">{{ $productUrl }}</span>
+                        </p>
+                        <p data-product-link-empty @if (filled($productUrl)) hidden @endif class="mt-1 text-sm text-studio-muted">Markera text och välj ”Infoga produktlänk”.</p>
+                    </div>
+                    <div class="space-y-3">
+                    <h3 class="text-sm font-medium">Varumärkeslänk <span class="font-normal text-studio-muted">(under Källor)</span></h3>
+                    <label class="block text-sm font-medium" for="brand-url">Varumärkets webbadress <span data-required-marker="brand-url" @unless ($customerLinksRequired) hidden @endunless class="font-semibold text-studio-bad" aria-hidden="true">*</span>
+                        <input id="brand-url" name="links[brand][url]" type="text" inputmode="url" maxlength="2048" value="{{ old('links.brand.url', $brandLink->url ?? '') }}" data-editor-link-url="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     </label>
-                    <label class="block text-sm font-medium" for="brand-anchor">Varumärkets länktext <span data-required-marker="brand-anchor" hidden class="font-semibold text-studio-bad" aria-hidden="true">*</span>
+                    <label class="block text-sm font-medium" for="brand-anchor">Varumärkets länktext <span data-required-marker="brand-anchor" @unless ($customerLinksRequired) hidden @endunless class="font-semibold text-studio-bad" aria-hidden="true">*</span>
                         <input id="brand-anchor" name="links[brand][anchor_text]" maxlength="255" value="{{ old('links.brand.anchor_text', $brandLink->anchor_text ?? '') }}" data-editor-link-anchor="brand" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
                     </label>
+                    </div>
                 </div>
             </section>
 
-            <section class="rounded-xl border border-studio-line bg-studio-panel p-5">
-                <label for="slug" class="block text-sm font-medium">Artikelns URL-slug <span data-required-marker="slug" class="font-semibold text-studio-bad" aria-hidden="true">*</span></label>
-                <input id="slug" name="slug" value="{{ old('slug', $article->slug) }}" required maxlength="255" aria-describedby="slug-help" class="mt-2 w-full rounded-lg border border-studio-line bg-studio-bg p-3 focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
-                <p id="slug-help" class="mt-1 text-sm text-studio-muted">Använd små bokstäver och bindestreck. Sluggen måste vara unik inom den här Superbloggen.</p>
-            </section>
-
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">
-                @if ($article->status === 'draft')
-                    <button type="submit" data-save-article class="rounded-lg border border-studio-line px-5 py-3 text-sm font-semibold text-studio-ink hover:bg-studio-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara utkast</button>
-                @endif
+                {{-- A published article can also be saved privately: the live version stays until it is published. --}}
+                <button type="submit" data-save-article class="rounded-lg border border-studio-line px-5 py-3 text-sm font-semibold text-studio-ink hover:bg-studio-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->status === 'published' ? 'Spara ändringar' : 'Spara utkast' }}</button>
                 <button type="submit" name="publish_after_save" value="1" data-save-publish-article class="rounded-lg bg-studio-brand px-5 py-3 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara och publicera</button>
             </div>
         </form>
+        @unless ($isCreating)
+            <form id="duplicate-article" method="POST" action="{{ route('admin.superblogs.articles.duplicate', [$superblog, $article]) }}" hidden>
+                @csrf
+            </form>
+        @endunless
     @else
         <section class="mt-6 space-y-4 rounded-xl border border-studio-line bg-studio-panel p-6" aria-label="Artikelinnehåll (skrivskyddat)">
             <h2 class="text-xl font-semibold">{{ $article->title }}</h2>

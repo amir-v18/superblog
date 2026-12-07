@@ -6,8 +6,42 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
+/* No sideways scrolling anywhere: long words and URLs wrap, and nothing may push the page wider than the screen. */
+@layer base {
+    html,
+    body {
+        overflow-x: clip;
+    }
+
+    body {
+        overflow-wrap: break-word;
+    }
+
+    a,
+    code,
+    td,
+    th {
+        overflow-wrap: anywhere;
+    }
+
+    pre {
+        white-space: pre-wrap;
+    }
+
+    img,
+    svg,
+    video,
+    iframe,
+    table {
+        max-width: 100%;
+    }
+}
+
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    /* The admin's own font. DM Sans is bundled through @fontsource above; --font-sans stays for the public layout. */
+    --font-studio: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
     /* Admin studio colors. Fixed values: they never follow a magazine theme. */
@@ -52,9 +86,8 @@
     --color-studio-switch-off: #484a55;
     /* Hint text shown in the domain field until something is typed. */
     --color-studio-placeholder: #70727c;
-    /* Builder preview pane: its background, the three window dots and the soft halo beneath the page. */
+    /* Builder preview pane: its background and the soft halo beneath the page. */
     --color-studio-preview-bg: #121317;
-    --color-studio-preview-dots: #b5b3ab;
     --color-studio-preview-shadow: #17181c30;
     /* Soft halo beneath a magazine card on pointer-over. */
     --color-studio-card-shadow: #0006;
@@ -122,7 +155,6 @@
     --color-studio-switch-off: #80828c;
     --color-studio-placeholder: #696b75;
     --color-studio-preview-bg: #e8e6df;
-    --color-studio-preview-dots: #b5b3ab;
     --color-studio-card-shadow: #0000001a;
     --color-studio-soft-shadow: #17181c1c;
 
@@ -181,15 +213,6 @@
 
 .article-body a {
     @apply text-primary underline underline-offset-4;
-}
-
-@keyframes ai-status-indeterminate {
-    from { transform: translateX(-110%); }
-    to { transform: translateX(260%); }
-}
-
-.ai-status-indeterminate-bar {
-    animation: ai-status-indeterminate 1.35s ease-in-out infinite;
 }
 
 .article-editor-tool {

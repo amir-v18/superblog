@@ -43,6 +43,6 @@ class ArticlePublicationPlan
 
     private function isReady(Article $article): bool
     {
-        return $article->source_type !== 'rss' || in_array($article->ai_status, ['not_required', 'ready'], true);
+        return $article->isAiReadyForPublication();
     }
 }

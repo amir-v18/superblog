@@ -13,13 +13,17 @@ use App\Models\RssItem;
 use App\Models\RssSource;
 use App\Models\Superblog;
 use App\Services\ArticleRewriteDispatcher;
+use App\Services\WarningRecorder;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleContentHtmlRenderer;
 use App\Support\ArticleContentStructure;
+use App\Support\ArticleDuplicator;
 use App\Support\ArticleHtmlSanitizer;
 use App\Support\ArticleImageProcessor;
 use App\Support\ArticlePublicationPlan;
 use App\Support\ArticlePublicationSnapshot;
+use App\Support\ArticleSlug;
+use App\Support\CustomerUrl;
 use App\Support\LegacyArticleDocumentConverter;
 use App\Support\SuperblogPublishingReadiness;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -38,6 +42,9 @@ use Throwable;
 
 class ArticleController extends Controller
 {
+    /** Shortest introduction a published article may have; it is also the meta description. */
+    public const MIN_INTRODUCTION_LENGTH = 50;
+
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Superblog::class);
@@ -129,7 +136,7 @@ class ArticleController extends Controller
                     'rss_item_id' => null,
                     'title' => $validated['title'],
                     'author_name' => $authorName,
-                    'slug' => $validated['slug'],
+                    'slug' => ArticleSlug::forTitle($lockedSuperblog, $validated['title']),
                     'content' => '',
                     'content_format' => ArticleContentFormat::BlocksV1,
                     'source_type' => 'manual',
@@ -148,11 +155,12 @@ class ArticleController extends Controller
                 return $article;
             });
         } catch (UniqueConstraintViolationException $exception) {
+            // The slug is chosen from the title just before saving, so a clash means another save raced us.
             $this->deleteUnreferencedMediaFile($newPath);
-            if (! $superblog->articles()->where('slug', $validated['slug'])->exists()) {
+            if (! str_contains($exception->getMessage(), 'slug')) {
                 throw $exception;
             }
-            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i Superbloggen.']);
+            throw ValidationException::withMessages(['title' => 'En annan artikel sparades samtidigt med samma rubrik. Spara igen.']);
         } catch (Throwable $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
             throw $exception;
@@ -181,7 +189,8 @@ class ArticleController extends Controller
             $notReady = $lockedSuperblog->articles()
                 ->whereIn('id', $selectedIds)
                 ->where('source_type', 'rss')
-                ->whereNotIn('ai_status', ['not_required', 'ready'])
+                ->where(fn ($query) => $query->whereNotIn('ai_status', ['not_required', 'ready'])
+                    ->orWhereIn('ai_image_status', Article::AI_IMAGE_PENDING))
                 ->exists();
             if ($notReady) {
                 throw ValidationException::withMessages(['selected_article_ids' => 'Artiklar som fortfarande bearbetas eller har misslyckats kan inte väljas för publicering.']);
@@ -245,7 +254,7 @@ class ArticleController extends Controller
                 } catch (ValidationException $exception) {
                     $reason = collect($exception->errors())->flatten()->filter()->implode(' ');
                     $skippedArticles[] = [
-                        'title' => $article->title,
+                        'article' => $article,
                         'reason' => $reason !== '' ? $reason : 'Artikeln behöver granskas innan den kan publiceras.',
                     ];
                 }
@@ -284,6 +293,11 @@ class ArticleController extends Controller
             $snapshots->deleteOldImageFile($articleId, $path);
         }
 
+        // What to fix goes to Varningar, one per article, so it stays visible after this page is left.
+        foreach ($skippedArticles as $skipped) {
+            app(WarningRecorder::class)->publicationBlocked($skipped['article'], $skipped['reason']);
+        }
+
         if ($published + $updated + $withdrawn === 0 && ! $sitePublished && $skippedArticles === []) {
             return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])
                 ->with('status', 'Allt är redan uppdaterat. Inga ändringar behövde publiceras.');
@@ -293,15 +307,15 @@ class ArticleController extends Controller
         $updatedMessage = $updated === 1 ? '1 artikel uppdaterades' : "{$updated} artiklar uppdaterades";
         $withdrawnMessage = $withdrawn === 1 ? '1 artikel drogs tillbaka' : "{$withdrawn} artiklar drogs tillbaka";
         $superblogMessage = ! $canPublishSuperblog
-            ? 'Superbloggens status ändrades inte.'
-            : ($sitePublished ? 'Superblocket publicerades.' : 'Superbloggens status var redan publicerad.');
+            ? 'Magasinets status ändrades inte.'
+            : ($sitePublished ? 'Magasinet publicerades.' : 'Magasinet var redan publicerat.');
         $message = "Publiceringen är klar: {$publishedMessage}, {$updatedMessage} och {$withdrawnMessage}. {$superblogMessage}";
 
         if ($skippedArticles !== []) {
-            $details = collect($skippedArticles)
-                ->map(fn (array $item): string => '• '.$item['title'].': '.$item['reason'])
-                ->implode("\n");
-            $message .= " Följande artiklar kunde inte publiceras:\n{$details}";
+            $count = count($skippedArticles);
+            $message .= $count === 1
+                ? ' 1 artikel kunde inte publiceras. Se Varningar.'
+                : " {$count} artiklar kunde inte publiceras. Se Varningar.";
         }
 
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'publicera'])
@@ -337,7 +351,7 @@ class ArticleController extends Controller
                     'rss_item_id' => $lockedItem->getKey(),
                     'content_format' => ArticleContentFormat::LegacyHtml,
                     'title' => $lockedItem->title,
-                    'slug' => $this->uniqueSlug($lockedSuperblog, $lockedItem),
+                    'slug' => ArticleSlug::forTitle($lockedSuperblog, $lockedItem->title, fallback: 'rss-item-'.$lockedItem->getKey()),
                     'content' => $sourceContent,
                     'source_type' => 'rss',
                     'status' => 'draft',
@@ -388,16 +402,16 @@ class ArticleController extends Controller
         $articles = $superblog->articles()
             ->where('source_type', 'rss')
             ->whereIn('ai_status', ['queued', 'processing', 'ready', 'failed'])
-            ->get(['id', 'ai_status', 'ai_error', 'is_selected_for_publication']);
+            ->get(['id', 'source_type', 'ai_status', 'ai_image_status', 'ai_error', 'is_selected_for_publication']);
 
         return response()->json([
             'articles' => $articles->map(fn (Article $article): array => [
                 'id' => $article->getKey(),
-                'status' => $article->ai_status,
+                'status' => $article->aiPipelineStatus(),
                 'error' => $article->ai_error,
                 'selected' => $article->is_selected_for_publication,
             ])->values(),
-            'has_active' => $articles->contains(fn (Article $article): bool => in_array($article->ai_status, ['queued', 'processing'], true)),
+            'has_active' => $articles->contains(fn (Article $article): bool => in_array($article->aiPipelineStatus(), ['queued', 'processing', 'image'], true)),
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -609,7 +623,8 @@ class ArticleController extends Controller
                     }
                 }
 
-                $article->fill(['title' => $validated['title'], 'slug' => $validated['slug']]);
+                // The URL always follows the title; a changed URL goes live with the next publication.
+                $article->fill(['title' => $validated['title'], 'slug' => ArticleSlug::forTitle($superblog, $validated['title'], $article)]);
                 if (array_key_exists('author_name', $validated)) {
                     $article->author_name = $validated['author_name'];
                 }
@@ -624,10 +639,10 @@ class ArticleController extends Controller
             });
         } catch (UniqueConstraintViolationException $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
-            if (! $superblog->articles()->where('slug', $validated['slug'])->where('id', '<>', $article->getKey())->exists()) {
+            if (! str_contains($exception->getMessage(), 'slug')) {
                 throw $exception;
             }
-            throw ValidationException::withMessages(['slug' => 'Den här sluggen används redan av en annan artikel i Superbloggen.']);
+            throw ValidationException::withMessages(['title' => 'En annan artikel sparades samtidigt med samma rubrik. Spara igen.']);
         } catch (Throwable $exception) {
             $this->deleteUnreferencedMediaFile($newPath);
             throw $exception;
@@ -641,7 +656,9 @@ class ArticleController extends Controller
                 ->with('status', 'Artikeln har sparats och publicerats.');
         }
 
-        return to_route('admin.superblogs.articles.edit', [$superblog, $article])->with('status', 'Artikeln har sparats.');
+        return to_route('admin.superblogs.articles.edit', [$superblog, $article])->with('status', $article->status === 'published'
+            ? 'Ändringarna har sparats. Den publicerade versionen ändras först när du publicerar.'
+            : 'Artikeln har sparats.');
     }
 
     private function publishAfterSaveIfRequested(
@@ -661,6 +678,9 @@ class ArticleController extends Controller
             throw ValidationException::withMessages(['status' => 'Artikeln kan inte publiceras i sitt nuvarande läge.']);
         }
 
+        // The save just above may have added, replaced or removed the image and links; the relations loaded
+        // when the request began are stale, and the snapshot must match the saved body.
+        $article->load(['image', 'articleLinks']);
         $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
         $oldImagePath = $snapshots->publish($article);
     }
@@ -681,6 +701,18 @@ class ArticleController extends Controller
         }
     }
 
+    /** Copy the saved version into a new manual draft and open it in the editor. */
+    public function duplicate(Superblog $superblog, Article $article, ArticleDuplicator $duplicator): RedirectResponse
+    {
+        Gate::authorize('manageArticles', $superblog);
+        $article = $this->articleForSuperblog($superblog, $article);
+
+        $copy = $duplicator->duplicate($article);
+
+        return to_route('admin.superblogs.articles.edit', [$superblog, $copy])
+            ->with('status', 'Kopian har skapats som ett utkast. Ändra den och spara.');
+    }
+
     private function ensureArticleCanBePublished(
         Article $article,
         ArticleHtmlSanitizer $htmlSanitizer,
@@ -691,9 +723,16 @@ class ArticleController extends Controller
             throw ValidationException::withMessages(['ai' => 'Artikeln kan inte publiceras innan AI-omskrivningen är klar.']);
         }
 
+        // An image the editor added in this same save replaces the pending automatic one.
+        if ($article->aiPipelineStatus() === 'image' && ! $article->image()->exists()) {
+            throw ValidationException::withMessages(['ai' => 'AI-bilden skapas fortfarande. Vänta en stund och försök igen.']);
+        }
+
         if ($article->content_format === ArticleContentFormat::BlocksV1) {
             $document = $documents->readFrom($article);
             $this->validateImageReferences($article, $document ?? [], $documents);
+            $this->ensureIntroductionIsLongEnough(app(ArticleContentHtmlRenderer::class)->introductionText($document ?? []));
+            $this->ensureCustomerLinksArePresent($article, $this->documentHrefs($document ?? []));
 
             return;
         }
@@ -701,6 +740,76 @@ class ArticleController extends Controller
         $safeContent = $htmlSanitizer->sanitize($article->content);
         $this->ensureSanitizedContentHasText($safeContent, $htmlSanitizer);
         $this->ensureValidContentStructure($article, $safeContent, $contentStructure);
+        $this->ensureIntroductionIsLongEnough($htmlSanitizer->firstParagraphText($safeContent));
+        preg_match_all('/<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1/i', $safeContent, $matches);
+        $this->ensureCustomerLinksArePresent($article, array_map(fn (string $href): string => html_entity_decode($href, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $matches[2]));
+    }
+
+    /**
+     * Manual articles are customer content: they need a brand link (Källor) and a product/service link placed in
+     * the text before they go live (decided 4 December 2026). Checked on every path that takes an article live.
+     * An article that is already live may be updated without them, for example after a customer's links were
+     * removed: it stays published until someone withdraws it (decided 7 December 2026).
+     *
+     * @param  list<string>  $bodyHrefs
+     */
+    private function ensureCustomerLinksArePresent(Article $article, array $bodyHrefs): void
+    {
+        if ($article->source_type !== 'manual' || $article->status === 'published') {
+            return;
+        }
+
+        $links = $article->articleLinks()->get();
+        $filled = fn ($link): bool => $link && trim((string) $link->url) !== '' && trim((string) $link->anchor_text) !== '';
+        $errors = [];
+
+        $product = $links->first(fn ($link): bool => in_array($link->type, ['product', 'service'], true));
+        if (! $filled($product) || ! collect($bodyHrefs)->contains(fn ($href): bool => CustomerUrl::same((string) $href, (string) $product->url))) {
+            $errors['links.product.url'] = 'Lägg till en produkt- eller tjänstelänk i texten innan artikeln publiceras: markera text och välj ”Infoga produktlänk”.';
+        }
+
+        if (! $filled($links->firstWhere('type', 'brand'))) {
+            $errors['links.brand.url'] = 'Ange varumärkets webbadress och länktext under Kundlänkar innan artikeln publiceras.';
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * @param  array{version?: int, blocks?: list<array<string, mixed>>}  $document
+     * @return list<string>
+     */
+    private function documentHrefs(array $document): array
+    {
+        $hrefs = [];
+        foreach ($document['blocks'] ?? [] as $block) {
+            $runs = $block['runs'] ?? [];
+            foreach ($block['items'] ?? [] as $item) {
+                $runs = [...$runs, ...($item['runs'] ?? [])];
+            }
+            foreach ($runs as $run) {
+                if (isset($run['href'])) {
+                    $hrefs[] = (string) $run['href'];
+                }
+            }
+        }
+
+        return $hrefs;
+    }
+
+    /**
+     * The introduction becomes the meta description and the card teaser, so a published article needs a real one
+     * (decided 3 December 2026). Checked on every publication path, including updates of live articles.
+     */
+    private function ensureIntroductionIsLongEnough(string $introduction): void
+    {
+        $length = mb_strlen(trim(preg_replace('/\s+/u', ' ', $introduction) ?? ''));
+
+        if ($length < self::MIN_INTRODUCTION_LENGTH) {
+            throw ValidationException::withMessages(['introduction' => 'Inledningen måste vara minst '.self::MIN_INTRODUCTION_LENGTH." tecken innan artikeln publiceras (nu {$length})."]);
+        }
     }
 
     /** @return array{version: int, blocks: list<array<string, mixed>>} */
@@ -841,6 +950,8 @@ class ArticleController extends Controller
                 'filename' => mb_substr(basename((string) $file->getClientOriginalName()), 0, 255),
                 'mime_type' => $processedImage['mime_type'],
                 'alt_text' => $altText,
+                // Set by the editor's "Generera bild"; a file the user picks clears it.
+                'ai_generated' => (bool) ($input['image_ai_generated'] ?? false),
             ];
 
             try {
@@ -851,12 +962,14 @@ class ArticleController extends Controller
                 }
 
                 if ($imageIndexes === []) {
-                    $document['blocks'][] = [
+                    // A new image goes right under the introduction (the first block), like in the editor.
+                    $position = ($document['blocks'][0]['type'] ?? null) === 'introduction' ? 1 : count($document['blocks']);
+                    array_splice($document['blocks'], $position, 0, [[
                         'id' => (string) Str::uuid(),
                         'type' => 'image',
                         'media_id' => (int) $media->getKey(),
                         'caption' => '',
-                    ];
+                    ]]);
                 } else {
                     $document['blocks'][$imageIndexes[0]]['media_id'] = (int) $media->getKey();
                 }
@@ -923,6 +1036,7 @@ class ArticleController extends Controller
                 'filename' => mb_substr(basename((string) $file->getClientOriginalName()), 0, 255),
                 'mime_type' => $processedImage['mime_type'],
                 'alt_text' => (bool) ($input['image_decorative'] ?? false) ? '' : trim((string) ($input['image_alt_text'] ?? '')),
+                'ai_generated' => (bool) ($input['image_ai_generated'] ?? false),
             ];
             try {
                 $media ? $media->update($attributes) : $article->image()->create($attributes);
@@ -1092,20 +1206,5 @@ class ArticleController extends Controller
         }
 
         return $article;
-    }
-
-    private function uniqueSlug(Superblog $superblog, RssItem $rssItem): string
-    {
-        $base = Str::slug($rssItem->title) ?: 'rss-item-'.$rssItem->getKey();
-        $base = rtrim(mb_substr($base, 0, 240), '-') ?: 'rss-item-'.$rssItem->getKey();
-        $slug = $base;
-        $suffix = 2;
-
-        while ($superblog->articles()->where('slug', $slug)->exists()) {
-            $ending = '-'.$suffix++;
-            $slug = rtrim(mb_substr($base, 0, 255 - strlen($ending)), '-').$ending;
-        }
-
-        return $slug;
     }
 }

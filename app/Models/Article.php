@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ArticleContentFormat;
+use App\Services\WarningRecorder;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,67 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable(['superblog_id', 'rss_item_id', 'title', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_locked', 'is_selected_for_publication', 'published_at'])]
 class Article extends Model
 {
+    protected static function booted(): void
+    {
+        // Warnings tied to an article's state: a failed AI rewrite, and leftover customer text after backlink removal.
+        static::updated(function (Article $article): void {
+            $warnings = app(WarningRecorder::class);
+
+            if ($article->wasChanged('ai_image_status')) {
+                $article->ai_image_status === 'failed'
+                    ? $warnings->aiImageFailed($article)
+                    : $warnings->aiImageRecovered($article);
+            }
+
+            // Published, or no longer waiting to be: a skipped publication no longer needs fixing.
+            if (($article->status === 'published' && $article->wasChanged(['status', 'published_snapshot']))
+                || ($article->wasChanged('is_selected_for_publication') && ! $article->is_selected_for_publication)) {
+                $warnings->publicationBlockedResolved($article);
+            }
+
+            if (! $article->wasChanged(['ai_status', 'status'])) {
+                return;
+            }
+
+            // Republishing after the leftover text was handled closes the backlink warning.
+            if ($article->wasChanged('status') && $article->status === 'published') {
+                $warnings->backlinkCleanupResolved($article);
+            }
+
+            if ($article->ai_status === 'failed' && $article->status !== 'published') {
+                if ($article->wasChanged('ai_status')) {
+                    $warnings->aiRewriteFailed($article);
+                }
+
+                return;
+            }
+
+            if ($article->status === 'published' || ! in_array($article->ai_status, ['queued', 'processing'], true)) {
+                $warnings->aiRewriteRecovered($article);
+            }
+        });
+    }
+
+    public const AI_IMAGE_PENDING = ['queued', 'processing'];
+
+    /**
+     * The AI state shown in Innehåll and used for publishing: a finished rewrite waits as 'image' while its
+     * automatic illustration is still being made, so it cannot be published without it. A failed image does not wait.
+     */
+    public function aiPipelineStatus(): string
+    {
+        if ($this->ai_status === 'ready' && in_array($this->ai_image_status, self::AI_IMAGE_PENDING, true)) {
+            return 'image';
+        }
+
+        return (string) $this->ai_status;
+    }
+
+    public function isAiReadyForPublication(): bool
+    {
+        return $this->source_type !== 'rss' || in_array($this->aiPipelineStatus(), ['not_required', 'ready'], true);
+    }
+
     protected function casts(): array
     {
         return [

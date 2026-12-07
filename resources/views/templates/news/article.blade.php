@@ -1,6 +1,9 @@
 @extends($layout ?? 'layouts.public')
 
 @section('title', $article['title'])
+{{-- Social cards (Facebook, LinkedIn, X) cut titles after about 70 characters, so they get a version shortened at a
+     word with "…". The page title and the H1 keep the full title. --}}
+@section('social_title', \Illuminate\Support\Str::limit($article['title'], 70, '…', preserveWords: true))
 {{-- A null value here would open a long section that is never closed, so it must always be a string. --}}
 @section('meta_description', $article['description'] ?? '')
 @section('og_type', 'article')
@@ -24,8 +27,10 @@
         $jsonLd = [
             '@context' => 'https://schema.org',
             '@type' => 'NewsArticle',
-            'headline' => $article['title'],
-            'datePublished' => $article['published_at']->toIso8601String(),
+            // Google reads at most 110 characters of an Article headline.
+            'headline' => \Illuminate\Support\Str::limit($article['title'], 110, '…', preserveWords: true),
+            // Public articles always have a first-publication date; only a never-published draft in the admin preview lacks one.
+            ...($article['published_at'] ? ['datePublished' => $article['published_at']->toIso8601String()] : []),
             'isAccessibleForFree' => true,
         ];
 
@@ -62,7 +67,9 @@
                 <meta property="og:image:alt" content="{{ $image['alt'] }}">
             @endif
         @endif
-        <meta property="article:published_time" content="{{ $article['published_at']->toIso8601String() }}">
+        @if ($article['published_at'])
+            <meta property="article:published_time" content="{{ $article['published_at']->toIso8601String() }}">
+        @endif
         @if ($hasContentModification)
             <meta property="article:modified_time" content="{{ $contentModifiedAt->toIso8601String() }}">
         @endif
@@ -75,6 +82,7 @@
         <article>
             <header>
                 <h1 class="font-display text-4xl font-semibold tracking-tight">{{ $article['title'] }}</h1>
+                <x-preview-edit-link :is-preview="$isPreview ?? false" :href="$editUrl ?? null" :title="$article['title']" class="mt-3" />
 
                 <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
 
@@ -109,8 +117,13 @@
                          @if (isset($image['width'])) width="{{ $image['width'] }}" @endif
                          @if (isset($image['height'])) height="{{ $image['height'] }}" @endif
                          class="h-auto w-full rounded-md">
-                    @if (! empty($image['caption']))
-                        <figcaption class="mt-2 text-sm text-muted">{{ $image['caption'] }}</figcaption>
+                    @if (! empty($image['caption']) || ! empty($image['ai_generated']))
+                        <figcaption class="mt-2 text-sm text-muted">
+                            {{ $image['caption'] ?? '' }}
+                            @if (! empty($image['ai_generated']))
+                                <small data-ai-image-label>AI-genererad bild</small>
+                            @endif
+                        </figcaption>
                     @endif
                 </figure>
             @endif

@@ -2,15 +2,21 @@
 
 namespace App\Providers;
 
+use App\Contracts\ArticleImageProvider;
 use App\Contracts\ArticleRewriteProvider;
 use App\Models\Superblog;
 use App\Models\User;
+use App\Models\Warning;
 use App\Services\AnthropicArticleRewriteProvider;
+use App\Services\GeminiArticleImageProvider;
 use App\Services\GeminiArticleRewriteProvider;
+use App\Services\OpenAiArticleImageProvider;
 use App\Services\OpenAiArticleRewriteProvider;
 use App\Support\ArticleRewriteTimeoutConfiguration;
+use App\Support\PublicSite;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -29,6 +35,14 @@ class AppServiceProvider extends ServiceProvider
                 default => throw new \InvalidArgumentException('The configured article rewrite provider is not supported.'),
             };
         });
+
+        $this->app->bind(ArticleImageProvider::class, function ($app): ArticleImageProvider {
+            return match (config('services.article_images.provider')) {
+                'openai' => $app->make(OpenAiArticleImageProvider::class),
+                'gemini' => $app->make(GeminiArticleImageProvider::class),
+                default => throw new \InvalidArgumentException('ARTICLE_IMAGE_PROVIDER must be openai or gemini.'),
+            };
+        });
     }
 
     /**
@@ -38,8 +52,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->make(ArticleRewriteTimeoutConfiguration::class)->validate();
 
+        // {localSite} in the local-only /superblogs/{domain} routes (routes/web.php). Registered here, not in the
+        // routes file, so it survives route caching.
+        Route::bind('localSite', fn (string $domain): Superblog => PublicSite::forLocalDomain($domain));
+
         Gate::define('access-admin', fn (User $user): bool => $user->canAccessAdmin());
         Gate::define('manage-staff', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
+        Gate::define('manage-settings', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
 
         // The sidebar lists the user's magazines on every admin page, so the layout fetches them itself.
         View::composer('layouts.admin', function ($view): void {
@@ -54,10 +73,25 @@ class AppServiceProvider extends ServiceProvider
             // Same rule as the dashboard: everything that is not published counts as under construction.
             [$published, $drafts] = $superblogs->partition(fn (Superblog $superblog): bool => $superblog->status === 'published');
 
+            // Shown as a badge on "Personal", so accounts waiting for approval are noticed without opening the page.
+            $pendingStaff = $user && Gate::forUser($user)->allows('manage-staff')
+                ? User::query()->where('approval_status', 'pending')->count()
+                : 0;
+
+            // Open warnings the user can see; the badge turns red when any of them blocks content.
+            $openWarnings = $user
+                ? Warning::query()->open()->visibleTo($user)
+                    ->selectRaw('count(*) as total, sum(case when severity = ? then 1 else 0 end) as errors', [Warning::SEVERITY_ERROR])
+                    ->first()
+                : null;
+
             $view->with([
                 'sidebarIsAdmin' => $isAdmin,
+                'sidebarWarnings' => (int) ($openWarnings?->total ?? 0),
+                'sidebarWarningErrors' => (int) ($openWarnings?->errors ?? 0),
                 'sidebarPublished' => $published,
                 'sidebarDrafts' => $drafts,
+                'sidebarPendingStaff' => $pendingStaff,
             ]);
         });
     }

@@ -22,7 +22,7 @@ class ArticleContentHtmlRenderer
             }
 
             $href = html_entity_decode($hrefMatch[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            if (! in_array($href, $sponsoredUrls, true)) {
+            if (! in_array(CustomerUrl::key($href), $sponsoredUrls, true)) {
                 return $matches[0];
             }
 
@@ -139,8 +139,13 @@ class ArticleContentHtmlRenderer
 
         if ($block['type'] === 'image' && $media && $imageUrl && (int) $block['media_id'] === (int) $media->getKey()) {
             $html = '<figure><img src="'.$this->escape($imageUrl).'" alt="'.$this->escape((string) $media->alt_text).'" class="h-auto max-w-full rounded-md">';
-            if ($block['caption'] !== '') {
-                $html .= '<figcaption>'.$this->escape((string) $block['caption']).'</figcaption>';
+            $caption = $this->escape((string) $block['caption']);
+            if ($media->ai_generated) {
+                // Readers must be able to tell an illustration from a news photo.
+                $caption .= ($caption !== '' ? ' ' : '').'<small data-ai-image-label>AI-genererad bild</small>';
+            }
+            if ($caption !== '') {
+                $html .= '<figcaption>'.$caption.'</figcaption>';
             }
 
             return $html.'</figure>';
@@ -163,10 +168,11 @@ class ArticleContentHtmlRenderer
             if (isset($run['href'])) {
                 $href = (string) $run['href'];
                 $attributes = ' href="'.$this->escape($href).'"';
-                if (in_array($href, $links['sponsored'], true)) {
+                $key = CustomerUrl::key($href);
+                if ($key !== null && in_array($key, $links['sponsored'], true)) {
                     $attributes .= ' rel="sponsored"';
                 }
-                if ($editor && in_array($href, $links['product'], true)) {
+                if ($editor && $key !== null && in_array($key, $links['product'], true)) {
                     $attributes .= ' data-article-product-link';
                 }
                 $text = '<a'.$attributes.'>'.$text.'</a>';
@@ -190,8 +196,8 @@ class ArticleContentHtmlRenderer
                 continue;
             }
 
-            $url = trim((string) $link->url);
-            if (! in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+            $url = CustomerUrl::key($link->url);
+            if ($url === null) {
                 continue;
             }
 

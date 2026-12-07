@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Article;
 use App\Models\Superblog;
+use App\Support\ArticlePage;
+use App\Support\ArticlePublicationSnapshot;
 use App\Support\SuperblogHomeContent;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -24,6 +27,32 @@ class SuperblogPreviewController extends Controller
                 ...$homeContent->for($superblog),
                 'isPreview' => true,
             ])
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    /**
+     * An article opened from the preview homepage. It follows the same rules as that homepage: a published
+     * Superblog shows the live snapshot, an offline one shows the working version of a selected article.
+     */
+    public function article(Superblog $superblog, Article $article, ArticlePage $page, ArticlePublicationSnapshot $snapshots): Response
+    {
+        Gate::authorize('view', $superblog);
+
+        $query = $superblog->articles()->whereKey($article->getKey())->with(['articleLinks', 'rssItem', 'image']);
+
+        if ($superblog->status === 'published') {
+            $article = $query->where('status', 'published')
+                ->whereNotNull('published_at')
+                ->whereNotNull('published_snapshot')
+                ->firstOrFail();
+            $snapshot = $article->published_snapshot;
+            $article = $snapshots->apply($article);
+        } else {
+            $article = $query->where('is_selected_for_publication', true)->firstOrFail();
+            $snapshot = $snapshots->capture($article);
+        }
+
+        return response($page->view($superblog, $article, $snapshot, isPreview: true))
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

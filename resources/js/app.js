@@ -1,7 +1,145 @@
 // Fetch pagination in place so the other article section and the active scroll area remain untouched.
 const paginationRequests = new Map();
 
+// Unsaved Innehåll checkbox choices by article id (true = selected). They survive pagination and live refreshes,
+// and the selection form adds the ones on other pages before it submits, so no check is silently dropped.
+const pendingSelection = new Map();
+
+// Mirrors App\Support\CustomerUrl::withScheme(): "vaning18.se/x" is typed as a site, not a relative path.
+function withUrlScheme(value) {
+    const trimmed = value.trim();
+    return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*(?::\d+)?(?:[/?#]|$)/i.test(trimmed) ? `https://${trimmed}` : trimmed;
+}
+let selectionSubmitting = false;
+
+function selectionCheckboxes(root = document) {
+    return root.querySelectorAll('input[name="selected_article_ids[]"][form="article-selection-form"]');
+}
+
+function updateUnsavedSelectionStatus() {
+    const status = document.querySelector('[data-selection-unsaved]');
+    if (!status) {
+        return;
+    }
+
+    const count = pendingSelection.size;
+    status.textContent = count === 0 ? '' : `${count} ${count === 1 ? 'osparad ändring' : 'osparade ändringar'}`;
+}
+
+// Puts unsaved choices back on checkboxes that were just rendered again. A choice is dropped when the article can
+// no longer be selected or the server state already matches it.
+function applyPendingSelection(root = document) {
+    selectionCheckboxes(root).forEach((checkbox) => {
+        if (!pendingSelection.has(checkbox.value)) {
+            return;
+        }
+
+        if (checkbox.disabled || pendingSelection.get(checkbox.value) === checkbox.defaultChecked) {
+            pendingSelection.delete(checkbox.value);
+            return;
+        }
+
+        checkbox.checked = pendingSelection.get(checkbox.value);
+    });
+    // The select-all buttons need JS, so they start hidden; a re-rendered list brings them back hidden.
+    root.querySelectorAll('[data-selection-bulk]').forEach((bulk) => {
+        bulk.hidden = false;
+    });
+    updateUnsavedSelectionStatus();
+}
+
+applyPendingSelection();
+
+// "Markera alla klara" checks every selectable article on this page of the list (articles still waiting for the AI
+// stay disabled); "Avmarkera alla" clears them. Each change goes through the normal change listener above, so it is
+// counted as unsaved until "Spara urval".
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-selection-bulk-action]');
+    const section = button?.closest('[data-article-section]');
+    if (!section) {
+        return;
+    }
+
+    const check = button.dataset.selectionBulkAction === 'check';
+    selectionCheckboxes(section).forEach((checkbox) => {
+        if (checkbox.disabled || checkbox.checked === check) {
+            return;
+        }
+        checkbox.checked = check;
+        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+});
+
+document.addEventListener('change', (event) => {
+    const checkbox = event.target;
+    if (!(checkbox instanceof HTMLInputElement) || !checkbox.matches('input[name="selected_article_ids[]"][form="article-selection-form"]')) {
+        return;
+    }
+
+    if (checkbox.checked === checkbox.defaultChecked) {
+        pendingSelection.delete(checkbox.value);
+    } else {
+        pendingSelection.set(checkbox.value, checkbox.checked);
+    }
+    updateUnsavedSelectionStatus();
+});
+
+document.addEventListener('submit', (event) => {
+    const form = event.target instanceof HTMLFormElement ? event.target : null;
+    if (!form?.matches('[data-article-selection-form]')) {
+        return;
+    }
+
+    form.querySelectorAll('[data-offpage-selection]').forEach((input) => input.remove());
+    const onPage = new Set([...selectionCheckboxes()].map((checkbox) => checkbox.value));
+    const addHidden = (name, value) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        input.dataset.offpageSelection = '';
+        form.append(input);
+    };
+
+    pendingSelection.forEach((selected, articleId) => {
+        if (onPage.has(articleId)) {
+            return;
+        }
+        addHidden('visible_article_ids[]', articleId);
+        if (selected) {
+            addHidden('selected_article_ids[]', articleId);
+        }
+    });
+
+    selectionSubmitting = true;
+});
+
+window.addEventListener('beforeunload', (event) => {
+    if (pendingSelection.size > 0 && !selectionSubmitting) {
+        event.preventDefault();
+        event.returnValue = '';
+    }
+});
+
+// Reload one article list in place after AI statuses change, so the server's order (the article being rewritten
+// first, then the most recently finished) shows without a page reload. Unsaved checkbox changes are kept (see
+// pendingSelection), and the list waits while one of its delete dialogs is open.
+async function refreshArticleSection(sectionKey) {
+    const section = document.querySelector(`[data-article-section="${sectionKey}"]`);
+    if (!section || section.querySelector('dialog[open]')) {
+        return false;
+    }
+
+    const destination = new URL(window.location.href);
+    destination.searchParams.set('flik', 'innehall');
+
+    return updateArticleSection(sectionKey, destination.href, false);
+}
+
 document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true"]').forEach((section) => {
+    // Set when the RSS list's order is out of date; stays set until a reload succeeds.
+    let rssOrderOutdated = false;
+
     const poll = async () => {
         try {
             const response = await fetch(section.dataset.aiStatusPollUrl, {
@@ -20,14 +158,28 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                 pollError.hidden = true;
             }
 
+            // Counted so one summary is announced per poll, instead of a live region on every row.
+            let becameReady = 0;
+            let becameFailed = 0;
+
             for (const article of result.articles ?? []) {
                 const container = [...section.querySelectorAll('[data-ai-status-container]')]
                     .find((item) => item.dataset.articleId === String(article.id));
                 if (!container) {
+                    // The article being rewritten always sorts first, so it belongs on the RSS list's first page.
+                    const rssSection = section.querySelector('[data-article-section="rss"]');
+                    if (article.status === 'processing' && rssSection?.dataset.currentPage === '1') {
+                        rssOrderOutdated = true;
+                    }
                     continue;
                 }
 
                 const previousStatus = container.dataset.aiStatus;
+                if (previousStatus !== article.status) {
+                    rssOrderOutdated = true;
+                    becameReady += article.status === 'ready' ? 1 : 0;
+                    becameFailed += article.status === 'failed' ? 1 : 0;
+                }
                 container.dataset.aiStatus = article.status;
                 container.querySelectorAll('[data-ai-state]').forEach((state) => {
                     state.hidden = state.dataset.aiState !== article.status;
@@ -47,13 +199,34 @@ document.querySelectorAll('[data-ai-status-poll-url][data-ai-status-active="true
                 if (previousStatus !== article.status) {
                     const checkbox = container.closest('li')?.querySelector('input[name="selected_article_ids[]"]');
                     if (checkbox) {
-                        checkbox.disabled = ['queued', 'processing', 'failed'].includes(article.status);
-                        checkbox.checked = Boolean(article.selected);
+                        checkbox.disabled = ['queued', 'processing', 'image', 'failed'].includes(article.status);
+                        checkbox.defaultChecked = Boolean(article.selected);
+                        checkbox.checked = pendingSelection.has(checkbox.value) && !checkbox.disabled
+                            ? pendingSelection.get(checkbox.value)
+                            : Boolean(article.selected);
+                        applyPendingSelection(container.closest('li'));
                     }
                 }
             }
 
-            if (!result.has_active) {
+            const announcer = section.querySelector('[data-ai-status-announcer]');
+            if (announcer && (becameReady > 0 || becameFailed > 0)) {
+                const parts = [];
+                if (becameReady > 0) {
+                    parts.push(becameReady === 1 ? '1 artikel är redo för granskning.' : `${becameReady} artiklar är redo för granskning.`);
+                }
+                if (becameFailed > 0) {
+                    parts.push(becameFailed === 1 ? '1 AI-omskrivning misslyckades.' : `${becameFailed} AI-omskrivningar misslyckades.`);
+                }
+                announcer.textContent = parts.join(' ');
+            }
+
+            if (rssOrderOutdated && (await refreshArticleSection('rss'))) {
+                rssOrderOutdated = false;
+            }
+
+            // Keep polling while a reorder is still waiting (e.g. a dialog was open), even after the AI is done.
+            if (!result.has_active && !rssOrderOutdated) {
                 section.dataset.aiStatusActive = 'false';
                 return;
             }
@@ -102,6 +275,7 @@ async function updateArticleSection(sectionKey, destination, updateHistory = tru
         }
 
         section.replaceWith(replacement);
+        applyPendingSelection(replacement);
         if (updateHistory) {
             window.history.pushState({}, '', destination);
         }
@@ -197,6 +371,9 @@ document.addEventListener('submit', async (event) => {
             console.warn('Could not notify open previews about the deleted article.', error);
         }
 
+        pendingSelection.delete(form.closest('dialog')?.id.replace('delete-article-', '') ?? '');
+        updateUnsavedSelectionStatus();
+
         const section = document.querySelector(`[data-article-section="${result.sectionKey}"]`);
         if (!section) {
             showArticleDeleteNotice('Artikeln har tagits bort permanent. Ladda om sidan för att uppdatera listan.');
@@ -254,6 +431,10 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     const imageAltText = form.querySelector('[data-image-alt-text]');
     const imageDecorative = form.querySelector('[data-image-decorative]');
     const removeImageField = form.querySelector('[data-remove-image-field]');
+    const generateImageButton = form.querySelector('[data-generate-image]');
+    const generateImageStatus = form.querySelector('[data-generate-image-status]');
+    const aiGeneratedField = form.querySelector('[data-image-ai-generated-field]');
+    const aiImageBadge = form.querySelector('[data-ai-image-badge]');
     const saveState = form.querySelector('[data-save-state]');
     const validationSummary = document.querySelector('[data-article-validation-summary]');
     const legacyMode = form.dataset.editorMode === 'legacy';
@@ -313,8 +494,11 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             if (anchor) anchor.required = anchorRequired;
             const urlMarker = form.querySelector(`[data-required-marker="${type}-url"]`);
             const anchorMarker = form.querySelector(`[data-required-marker="${type}-anchor"]`);
-            if (urlMarker) urlMarker.hidden = !urlRequired;
-            if (anchorMarker) anchorMarker.hidden = !anchorRequired;
+            // Manual articles always show the stars: both customer links are required to publish, though a
+            // draft can still be saved without them, so the inputs only become `required` as a pair.
+            const alwaysRequired = Boolean(form.querySelector('[data-customer-links-required]'));
+            if (urlMarker) urlMarker.hidden = !(urlRequired || alwaysRequired);
+            if (anchorMarker) anchorMarker.hidden = !(anchorRequired || alwaysRequired);
         });
     };
 
@@ -399,6 +583,18 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     };
 
     const syncBacklinks = () => {
+        // The product link summary in Kundlänkar follows the hidden product fields.
+        const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
+        const productText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
+        const productCurrent = form.querySelector('[data-product-link-current]');
+        const productEmpty = form.querySelector('[data-product-link-empty]');
+        if (productCurrent) {
+            productCurrent.hidden = productUrl === '';
+            productCurrent.querySelector('[data-product-link-text]').textContent = productText;
+            productCurrent.querySelector('[data-product-link-url]').textContent = productUrl;
+        }
+        if (productEmpty) productEmpty.hidden = productUrl !== '';
+
         if (!backlinkPreview) {
             return;
         }
@@ -407,7 +603,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         const brandText = form.querySelector('[data-editor-link-anchor="brand"]')?.value.trim() ?? '';
         let hasBrand = false;
         try {
-            hasBrand = ['http:', 'https:'].includes(new URL(brandUrl).protocol) && Boolean(brandText);
+            hasBrand = ['http:', 'https:'].includes(new URL(withUrlScheme(brandUrl)).protocol) && Boolean(brandText);
         } catch {}
         const brandRow = form.querySelector('[data-editor-brand-row]');
         const brandPreviewLink = form.querySelector('[data-editor-brand-preview]');
@@ -712,32 +908,101 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         const selectedAnchor = Array.from(body.querySelectorAll('a')).find((anchor) => range.intersectsNode(anchor));
         const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
         const initialUrl = selectedAnchor?.getAttribute('href') ?? (type === 'product' ? productUrl : '');
-        const promptText = type === 'product'
-            ? 'Ange webbadressen till produkten eller tjänsten (http eller https):'
-            : 'Ange en webbadress (http, https, mailto eller en relativ sökväg):';
-        const enteredUrl = window.prompt(promptText, initialUrl);
-        if (!enteredUrl) return;
+        openLinkPopover(type, range.toString().trim(), initialUrl, type === 'product' ? productUrl : '');
+    };
 
-        const href = enteredUrl.trim();
-        if (href.length > 2048) {
-            showLinkNotice('Länken får innehålla högst 2 048 tecken.');
-            return;
-        }
-        if (href.startsWith('//')) {
-            showLinkNotice('Webbadresser som börjar med // är inte tillåtna.');
-            return;
-        }
+    // Inline panel instead of window.prompt(): shows the link text, validates in place and says when a new
+    // product link replaces the current one (an article has one product link).
+    const linkPopover = form.querySelector('[data-link-popover]');
+    let linkPopoverType = 'normal';
+    let linkPopoverRange = null; // The selection the link is for, even if the user clicks into the text meanwhile.
+
+    const closeLinkPopover = () => {
+        if (!linkPopover || linkPopover.hidden) return;
+        linkPopover.hidden = true;
+        const button = form.querySelector(`[data-article-insert-link="${linkPopoverType}"]`);
+        if (button && !button.disabled) button.focus();
+    };
+
+    const openLinkPopover = (type, text, initialUrl, currentProductUrl) => {
+        if (!linkPopover) return;
+        linkPopoverType = type;
+        linkPopoverRange = savedRange?.cloneRange() ?? null;
+        linkPopover.querySelector('[data-link-popover-heading]').textContent = type === 'product' ? 'Infoga produktlänk' : 'Infoga länk';
+        linkPopover.querySelector('[data-link-popover-text]').textContent = text;
+        const urlField = linkPopover.querySelector('[data-link-popover-url]');
+        urlField.value = initialUrl;
+        urlField.placeholder = type === 'product' ? 'https://' : 'https://, mailto: eller /sökväg';
+        const error = linkPopover.querySelector('[data-link-popover-error]');
+        error.hidden = true;
+        error.textContent = '';
+        const replaces = linkPopover.querySelector('[data-link-popover-replaces]');
+        const productAnchorText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
+        const replacesCurrent = type === 'product' && currentProductUrl !== '' && productAnchorText !== text;
+        replaces.hidden = !replacesCurrent;
+        replaces.textContent = replacesCurrent
+            ? `Ersätter den nuvarande produktlänken ”${productAnchorText || currentProductUrl}” – en artikel har en produktlänk.`
+            : '';
+        if (linkNotice) linkNotice.hidden = true;
+        linkPopover.hidden = false;
+        urlField.focus();
+        urlField.select();
+    };
+
+    const linkUrlError = (href, type) => {
+        if (href === '') return 'Ange en webbadress.';
+        if (href.length > 2048) return 'Länken får innehålla högst 2 048 tecken.';
+        if (href.startsWith('//')) return 'Webbadresser som börjar med // är inte tillåtna.';
 
         let protocol = '';
         try { protocol = new URL(href, window.location.origin).protocol; } catch {}
         const allowedProtocols = type === 'product' ? ['http:', 'https:'] : ['http:', 'https:', 'mailto:'];
         if (!allowedProtocols.includes(protocol) || (type === 'product' && !/^https?:\/\//i.test(href))) {
-            showLinkNotice(type === 'product' ? 'Produktlänkar måste börja med http eller https.' : 'Använd en http-, https-, mailto- eller relativ webbadress.');
+            return type === 'product' ? 'Produktlänkar måste börja med http eller https.' : 'Använd en http-, https-, mailto- eller relativ webbadress.';
+        }
+
+        return null;
+    };
+
+    const applyLinkPopover = () => {
+        const urlField = linkPopover.querySelector('[data-link-popover-url]');
+        const href = withUrlScheme(urlField.value);
+        urlField.value = href;
+        const error = linkPopover.querySelector('[data-link-popover-error]');
+        const message = linkUrlError(href, linkPopoverType);
+        if (message) {
+            error.textContent = message;
+            error.hidden = false;
+            linkPopover.querySelector('[data-link-popover-url]').focus();
             return;
         }
 
-        if (insertSelectedLink(href, type)) linkNotice.hidden = true;
+        linkPopover.hidden = true;
+        savedRange = linkPopoverRange?.cloneRange() ?? savedRange;
+        if (insertSelectedLink(href, linkPopoverType)) {
+            if (linkNotice) linkNotice.hidden = true;
+            // Back to the text, with the cursor right after the new link.
+            const cursor = savedRange?.cloneRange();
+            editableFor(cursor?.startContainer)?.focus();
+            if (cursor) {
+                window.getSelection()?.removeAllRanges();
+                window.getSelection()?.addRange(cursor);
+            }
+        }
     };
+
+    linkPopover?.querySelector('[data-link-popover-apply]')?.addEventListener('click', applyLinkPopover);
+    linkPopover?.querySelector('[data-link-popover-cancel]')?.addEventListener('click', closeLinkPopover);
+    linkPopover?.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeLinkPopover();
+        } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+            // Enter would otherwise submit the whole article form.
+            event.preventDefault();
+            applyLinkPopover();
+        }
+    });
 
     const insertSelectedLink = (href, type) => {
         const range = savedRange?.cloneRange() ?? null;
@@ -784,6 +1049,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             if (productUrlField) productUrlField.value = '';
             if (productTextField) productTextField.value = '';
         }
+        syncBacklinks();
 
         const cursor = document.createRange();
         cursor.setStartAfter(anchor);
@@ -997,7 +1263,11 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
                 if (wrapper.dataset.blockType === 'image' && String(form.dataset.originalImageId || '') === String(wrapper.dataset.mediaId || '')) {
                     removeImageField.value = '1';
                 }
-                if (wrapper.dataset.blockType === 'image' && imageInput) imageInput.value = '';
+                if (wrapper.dataset.blockType === 'image' && imageInput) {
+                    imageInput.value = '';
+                    if (aiGeneratedField) aiGeneratedField.value = '0';
+                    syncThumbnail();
+                }
                 wrapper.remove();
             } else {
                 const index = blocks.indexOf(wrapper);
@@ -1074,19 +1344,128 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         });
     });
 
+    let fillingGeneratedImage = false;
+
+    // tone: 'muted' while working, 'ok' when done, 'bad' on errors.
+    const showGenerateImageStatus = (message, tone = 'muted') => {
+        if (!generateImageStatus) return;
+        generateImageStatus.textContent = message;
+        generateImageStatus.hidden = message === '';
+        generateImageStatus.classList.toggle('text-studio-bad', tone === 'bad');
+        generateImageStatus.classList.toggle('text-studio-ok', tone === 'ok');
+        generateImageStatus.classList.toggle('font-medium', tone !== 'muted');
+        generateImageStatus.classList.toggle('text-studio-muted', tone === 'muted');
+    };
+
+    const thumbnailWrap = form.querySelector('[data-image-thumbnail-wrap]');
+    const thumbnail = form.querySelector('[data-image-thumbnail]');
+    const thumbnailLoading = form.querySelector('[data-image-thumbnail-loading]');
+    const hasCurrentImage = () => Boolean(imageInput?.files?.length
+        || (form.dataset.originalImageId && removeImageField?.value !== '1'));
+    const syncThumbnail = ({ loading = false } = {}) => {
+        if (!thumbnailWrap || !thumbnail) return;
+        const file = imageInput?.files?.[0];
+        if (file) {
+            if (thumbnail.dataset.objectUrl) URL.revokeObjectURL(thumbnail.dataset.objectUrl);
+            thumbnail.dataset.objectUrl = URL.createObjectURL(file);
+            thumbnail.src = thumbnail.dataset.objectUrl;
+        }
+        const showImage = hasCurrentImage() && Boolean(thumbnail.getAttribute('src'));
+        thumbnail.hidden = !showImage;
+        if (thumbnailLoading) thumbnailLoading.hidden = !loading;
+        thumbnailWrap.hidden = !showImage && !loading;
+    };
+
     imageInput?.addEventListener('change', () => {
         const file = imageInput.files?.[0];
+        // A file the user picks is theirs; only a generated one carries the AI label.
+        if (aiGeneratedField) aiGeneratedField.value = fillingGeneratedImage && file ? '1' : '0';
+        if (aiImageBadge) aiImageBadge.hidden = !(fillingGeneratedImage && file);
         if (!file) return;
         removeImageField.value = '0';
+        syncThumbnail();
         if (!legacyMode && !body.querySelector('[data-block-type="image"]')) {
+            // A new image goes right under the introduction; the block can be moved afterwards.
             const imageBlock = makeWrapper('image');
-            insertAfterFocus(imageBlock);
+            const introduction = body.querySelector(':scope > [data-block-type="introduction"]');
+            if (introduction) introduction.after(imageBlock);
+            else insertAfterFocus(imageBlock);
         }
         updateImagePreview(file);
         syncImageAltRequirement();
         syncRemoveImageButton();
         setDirty();
         syncFields();
+    });
+
+    generateImageButton?.addEventListener('click', async () => {
+        syncFields();
+        const titleText = (titleField?.value ?? title.textContent ?? '').trim();
+        if (titleText === '') {
+            showGenerateImageStatus('Skriv en rubrik innan du genererar en bild.', 'bad');
+            return;
+        }
+        // A second click must not silently throw away the image the first one made.
+        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en ny AI-bild. Vill du fortsätta?')) {
+            return;
+        }
+        const introduction = (body.querySelector('[data-block-type="introduction"] [data-editor-text]')?.textContent
+            ?? body.textContent ?? '').trim().slice(0, 2000);
+
+        const generateImageLabel = generateImageButton.querySelector('[data-generate-image-label]');
+        const idleLabel = generateImageLabel?.textContent ?? '';
+        generateImageButton.disabled = true;
+        generateImageButton.setAttribute('aria-busy', 'true');
+        if (generateImageLabel) generateImageLabel.textContent = 'Skapar bild…';
+        showGenerateImageStatus('Skapar bild… Det kan ta upp till en minut.');
+        syncThumbnail({ loading: true });
+        let generated = false;
+
+        try {
+            const response = await fetch(generateImageButton.dataset.url, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')?.value ?? '',
+                },
+                body: JSON.stringify({ title: titleText, introduction }),
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.image) {
+                const message = response.status === 429
+                    ? 'För många bilder på kort tid. Vänta en minut och försök igen.'
+                    : result?.message ?? 'Bilden kunde inte skapas. Försök igen.';
+                showGenerateImageStatus(message, 'bad');
+                return;
+            }
+
+            const bytes = Uint8Array.from(atob(result.image), (character) => character.charCodeAt(0));
+            const file = new File([bytes], result.filename, { type: result.mime_type });
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            imageInput.files = transfer.files;
+
+            if (imageAltText) imageAltText.value = result.alt_text;
+            if (imageDecorative) imageDecorative.checked = false;
+
+            fillingGeneratedImage = true;
+            try {
+                imageInput.dispatchEvent(new Event('change', { bubbles: true }));
+            } finally {
+                fillingGeneratedImage = false;
+            }
+            generated = true;
+            showGenerateImageStatus('✓ Bilden är klar och visas under inledningen. Spara för att behålla den.', 'ok');
+        } catch {
+            showGenerateImageStatus('Bilden kunde inte skapas. Kontrollera anslutningen och försök igen.', 'bad');
+        } finally {
+            syncThumbnail();
+            generateImageButton.disabled = false;
+            generateImageButton.removeAttribute('aria-busy');
+            if (generateImageLabel) generateImageLabel.textContent = generated ? 'Generera en ny bild' : idleLabel;
+        }
     });
 
     removeImageButton?.addEventListener('click', () => {
@@ -1096,8 +1475,11 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         if (preview) preview.remove();
         if (String(form.dataset.originalImageId || '') !== '') removeImageField.value = '1';
         if (imageInput) imageInput.value = '';
+        if (aiGeneratedField) aiGeneratedField.value = '0';
+        if (aiImageBadge) aiImageBadge.hidden = true;
         syncImageAltRequirement();
         syncRemoveImageButton();
+        syncThumbnail();
         setDirty();
         updateBlockControls();
         syncFields();
@@ -1108,6 +1490,18 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         submitting = true;
         if (saveState) saveState.textContent = 'Sparar…';
     });
+
+    // Cmd/Ctrl+S saves through the plain save button ("Spara utkast" / "Spara ändringar"), so it never publishes.
+    // Ignored while a dialog is open or a save is already on its way.
+    document.addEventListener('keydown', (event) => {
+        if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+        const saveButton = form.querySelector('[data-save-article]');
+        if (!saveButton) return;
+        event.preventDefault();
+        if (submitting || document.querySelector('dialog[open]')) return;
+        form.requestSubmit(saveButton);
+    });
+
     window.addEventListener('beforeunload', (event) => {
         if (dirty && !submitting) {
             event.preventDefault();
@@ -1202,20 +1596,19 @@ document.querySelectorAll('form').forEach((form) => {
     });
 });
 
-// Dator/Mobil in the builder preview: mobile is 390 px, desktop is drawn 1240 px wide and scaled to fit (never under 30 %).
+// Dator/Mobil in the builder preview: desktop is drawn 1240 px wide and mobile 390 px, each scaled down to fit the pane on any
+// screen, so the preview never spills sideways.
 const previewPane = document.querySelector('[data-preview-pane]');
 const previewDevices = document.querySelector('[data-preview-devices]');
 const previewFrame = document.querySelector('[data-preview-frame]');
 const previewIframe = previewFrame?.querySelector('iframe');
 
-// fit: desktop is scaled down to the pane; mobile is always shown at full size.
 const DEVICES = {
-    desktop: { width: 1240, label: 'Dator', fit: true },
-    mobile: { width: 390, label: '390 px', fit: false },
+    desktop: { width: 1240 },
+    mobile: { width: 390 },
 };
 
 if (previewPane && previewDevices) {
-    const label = document.querySelector('[data-preview-label]');
     const buttons = previewDevices.querySelectorAll('[data-preview-device]');
 
     // sessionStorage keeps the choice across the reload on save and tab change; it can throw (e.g. blocked storage), so desktop is the fallback.
@@ -1226,8 +1619,10 @@ if (previewPane && previewDevices) {
 
     const render = () => {
         const current = DEVICES[device];
-        // clientWidth includes the pane's 2 × 20 px padding, so 40 px is subtracted.
-        const scale = current.fit ? Math.min(1, Math.max(0.3, (previewPane.clientWidth - 40) / current.width)) : 1;
+        // clientWidth includes the pane's padding, which changes with the screen size.
+        const style = getComputedStyle(previewPane);
+        const available = previewPane.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const scale = Math.min(1, Math.max(0.1, available / current.width));
 
         // transform shrinks only the look, so the iframe keeps a 1240 px viewport; the frame gets the scaled size and clips the rest.
         previewFrame.style.width = `${current.width * scale}px`;
@@ -1235,7 +1630,6 @@ if (previewPane && previewDevices) {
         previewIframe.style.height = `${previewFrame.clientHeight / scale}px`;
         previewIframe.style.transform = `scale(${scale})`;
 
-        label.textContent = current.label;
         buttons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.previewDevice === device)));
     };
 
@@ -1282,8 +1676,31 @@ if (previewIframe) {
         }
     };
 
+    // Links to other sites (sources, customer links) open in a new tab: most sites refuse to be shown in a frame
+    // ("refused to connect"). Links within the magazine preview stay in the frame.
+    const openExternalLinksOutside = () => {
+        const doc = previewIframe.contentDocument;
+        if (!doc?.documentElement || doc.documentElement.dataset.externalLinksHandled) {
+            return;
+        }
+        doc.documentElement.dataset.externalLinksHandled = '1';
+        doc.addEventListener('click', (event) => {
+            // The target belongs to the iframe's window, so check against that window's Element, not ours.
+            const link = event.target instanceof (doc.defaultView?.Element ?? Element) ? event.target.closest('a[href]') : null;
+            if (!link || event.defaultPrevented) return;
+
+            const url = new URL(link.getAttribute('href'), doc.baseURI);
+            if (!['http:', 'https:'].includes(url.protocol) || url.origin === window.location.origin) return;
+
+            event.preventDefault();
+            window.open(url.href, '_blank', 'noopener,noreferrer');
+        });
+    };
+
     // Also covers unsaved values that are already in the form, e.g. old input after a validation error.
     previewIframe.addEventListener('load', sync);
+    previewIframe.addEventListener('load', openExternalLinksOutside);
+    openExternalLinksOutside();
     nameInput?.addEventListener('input', sync);
     themeRadios.forEach((radio) => radio.addEventListener('change', sync));
     sync();
@@ -1350,3 +1767,66 @@ if (modeForms.length > 0) {
         }
     });
 }
+
+// Sidebar groups start closed; the count-and-arrow button opens and closes the list, and an opened group is
+// remembered in this browser only. Blocked storage leaves every group closed.
+document.querySelectorAll('[data-nav-group]').forEach((group) => {
+    const toggle = group.querySelector('[data-nav-toggle]');
+    const panel = group.querySelector('[data-nav-panel]');
+    if (!toggle || !panel) {
+        return;
+    }
+
+    const key = `pressverket.nav.${group.dataset.navGroup}`;
+    const setOpen = (open) => {
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        panel.hidden = !open;
+    };
+
+    try {
+        if (window.localStorage.getItem(key) === 'open') {
+            setOpen(true);
+        }
+    } catch {
+        // Storage unavailable: keep the server's closed state.
+    }
+
+    toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        setOpen(open);
+
+        try {
+            if (open) {
+                window.localStorage.setItem(key, 'open');
+            } else {
+                window.localStorage.removeItem(key);
+            }
+        } catch {
+            // Storage unavailable: the choice only lasts for this page.
+        }
+    });
+});
+
+// Below lg the sidebar sits above the content. Fold its menu behind the "Meny" button so pages start near the top;
+// from lg the button and the fold are hidden by CSS. Without JS the button stays hidden and the menu stays open.
+const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+const sidebarMenu = document.querySelector('[data-sidebar-menu]');
+if (sidebarToggle && sidebarMenu) {
+    const setSidebarOpen = (open) => {
+        sidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        sidebarMenu.toggleAttribute('data-collapsed', !open);
+    };
+    setSidebarOpen(false);
+    sidebarToggle.hidden = false;
+    sidebarToggle.addEventListener('click', () => {
+        setSidebarOpen(sidebarToggle.getAttribute('aria-expanded') !== 'true');
+    });
+}
+
+// × on status and warning messages in the admin.
+document.querySelectorAll('[data-flash]').forEach((flash) => {
+    const close = flash.querySelector('[data-flash-close]');
+    if (!close) return;
+    close.hidden = false;
+    close.addEventListener('click', () => flash.remove());
+});
