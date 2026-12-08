@@ -38,7 +38,7 @@ class ArticlePage
 
         return view($articleView, [
             'article' => $this->articleViewData($article, $snapshot, $imageUrl),
-            'theme' => $superblog->settings['theme'] ?? null,
+            'theme' => Theme::forSuperblog($superblog),
             'layout' => $template?->layout ?? 'layouts.public',
             'siteName' => $superblog->name,
             'homeUrl' => $isPreview

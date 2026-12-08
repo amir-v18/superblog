@@ -537,3 +537,34 @@
         opacity: 0.55;
     }
 }
+
+/*
+ * Body of a Classic article: a drop cap on the first paragraph, and pictures in the body framed and toned like the
+ * front page's plates.
+ */
+@utility classic-article-body {
+    & > p:first-of-type::first-letter {
+        float: left;
+        margin: 0.08em 0.1em 0 0;
+        font-family: var(--display);
+        font-size: 3.4em;
+        font-weight: 900;
+        line-height: 0.8;
+        color: var(--primary);
+    }
+
+    & figure img {
+        border: 1px solid var(--ink);
+        border-radius: 0;
+        padding: 3px;
+        background-color: var(--pale);
+        filter: grayscale(1) sepia(0.55) contrast(1.2) brightness(1.08);
+    }
+
+    & figcaption {
+        margin-top: 0.5rem;
+        font-size: 0.875rem;
+        font-style: italic;
+        color: var(--muted);
+    }
+}

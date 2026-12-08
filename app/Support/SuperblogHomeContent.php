@@ -64,7 +64,7 @@ class SuperblogHomeContent
         }
 
         return [
-            'theme' => $this->themeFor($superblog),
+            'theme' => Theme::forSuperblog($superblog),
             'articles' => $articles,
             'articlePages' => $articlePages,
             'manualArticles' => $manualArticles,
@@ -83,18 +83,5 @@ class SuperblogHomeContent
         return $templates[(string) $superblog->template?->seed_key]['site']
             ?? $default['site']
             ?? 'templates.news';
-    }
-
-    private function themeFor(Superblog $superblog): string|array
-    {
-        $theme = $superblog->settings['theme'] ?? null;
-
-        if (Theme::name($theme) !== null) {
-            return $theme;
-        }
-
-        // Without a theme the page would have no colors or fonts. Until one is saved, the template's own theme
-        // from the registry is used, and if it has none, the first theme.
-        return Theme::forTemplate($superblog->template) ?? Theme::NAMES[0];
     }
 }
