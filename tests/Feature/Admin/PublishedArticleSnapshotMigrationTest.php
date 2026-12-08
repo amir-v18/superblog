@@ -55,6 +55,8 @@ class PublishedArticleSnapshotMigrationTest extends TestCase
             'source_type' => 'manual', 'status' => 'draft', 'is_selected_for_publication' => false,
         ]);
 
+        // The snapshot migration predates the cleanup that dropped is_locked, so the column is put back first.
+        (require database_path('migrations/2026_12_08_000001_drop_article_is_locked.php'))->down();
         $migration = require database_path('migrations/2026_11_26_000001_add_published_article_snapshots.php');
         $migration->up();
 

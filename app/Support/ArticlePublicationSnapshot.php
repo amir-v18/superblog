@@ -27,7 +27,6 @@ class ArticlePublicationSnapshot
                 ? $article->content_format->value
                 : ($article->content_format ?? ArticleContentFormat::LegacyHtml->value),
             'source_type' => $article->source_type,
-            'is_locked' => (bool) $article->is_locked,
             'article_links' => $article->articleLinks->map(fn (ArticleLink $link): array => [
                 'type' => $link->type,
                 'url' => $link->url,
@@ -59,7 +58,6 @@ class ArticlePublicationSnapshot
             'content' => $snapshot['content'],
             'content_format' => $snapshot['content_format'],
             'source_type' => $snapshot['source_type'],
-            'is_locked' => $snapshot['is_locked'],
         ]);
 
         $links = collect($snapshot['article_links'] ?? [])->map(function (array $attributes): ArticleLink {
@@ -151,7 +149,6 @@ class ArticlePublicationSnapshot
             'title' => $snapshot['title'] ?? null,
             'content' => $snapshot['content'] ?? null,
             'content_format' => $snapshot['content_format'] ?? null,
-            'is_locked' => $snapshot['is_locked'] ?? false,
             'article_links' => $snapshot['article_links'] ?? [],
             'image' => $snapshot['image'] ?? null,
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
@@ -166,7 +163,6 @@ class ArticlePublicationSnapshot
             'content' => $snapshot['content'] ?? null,
             'content_format' => $snapshot['content_format'] ?? null,
             'source_type' => $snapshot['source_type'] ?? null,
-            'is_locked' => (bool) ($snapshot['is_locked'] ?? false),
             'article_links' => $snapshot['article_links'] ?? [],
             'image' => $snapshot['image'] ?? null,
             'sources' => $snapshot['sources'] ?? [],

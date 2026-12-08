@@ -261,9 +261,9 @@ class ArticleImageGenerationTest extends TestCase
     private function superblog(): array
     {
         $admin = $this->user(true);
-        $template = Template::create(['name' => 'Image template '.Str::uuid(), 'slug' => 'img-'.Str::uuid(), 'layout' => 'layouts.public', 'is_active' => true]);
+        $template = Template::create(['name' => 'Image template '.Str::uuid(), 'is_active' => true]);
         $slug = 'img-'.Str::lower(Str::random(8));
-        $superblog = $admin->superblogs()->create(['template_id' => $template->id, 'name' => 'Image Superblog', 'slug' => $slug, 'domain' => $slug.'.test']);
+        $superblog = $admin->superblogs()->create(['template_id' => $template->id, 'name' => 'Image Superblog '.$slug, 'domain' => $slug.'.test']);
 
         return [$admin, $superblog];
     }

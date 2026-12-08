@@ -278,7 +278,6 @@ class SuperblogPreviewTest extends TestCase
         $otherSuperblog = $admin->superblogs()->create([
             'template_id' => $superblog->template_id,
             'name' => 'Annan blogg',
-            'slug' => 'annan-blogg',
         ]);
 
         $this->actingAs($admin)

@@ -39,7 +39,6 @@ class ArticlePage
         return view($articleView, [
             'article' => $this->articleViewData($article, $snapshot, $imageUrl),
             'theme' => Theme::forSuperblog($superblog),
-            'layout' => $template?->layout ?? 'layouts.public',
             'siteName' => $superblog->name,
             'homeUrl' => $isPreview
                 ? route('admin.superblogs.preview', $superblog)
@@ -114,7 +113,6 @@ class ArticlePage
             'content_modified_at' => $article->content_modified_at,
             'source_type' => $article->source_type,
             'is_ai_processed' => $article->source_type === 'rss',
-            'is_locked' => $article->is_locked,
             'image' => $image,
             'image_in_body' => $imageInBody,
             'body_html' => $bodyHtml,

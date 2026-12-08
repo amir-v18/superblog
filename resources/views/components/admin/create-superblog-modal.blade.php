@@ -61,8 +61,10 @@
                             <input type="radio" name="template_id" value="{{ $template->id }}" required @checked((string) $selectedTemplate === (string) $template->id) class="sr-only">
                             <x-admin.theme-thumb variant="template" :theme="App\Support\Theme::forTemplate($template)" :name="$template->name" />
                             <span class="px-3 pt-2.5 pb-0.5 text-sm font-bold">{{ $template->name }}</span>
-                            @if (filled($template->description))
-                                <small class="px-3 pb-3 text-xs leading-[1.4] text-studio-muted">{{ $template->description }}</small>
+                            {{-- The description lives in config/templates.php, keyed by the template's seed key. --}}
+                            @php($templateDescription = config('templates.list.'.$template->seed_key.'.description'))
+                            @if (filled($templateDescription))
+                                <small class="px-3 pb-3 text-xs leading-[1.4] text-studio-muted">{{ $templateDescription }}</small>
                             @endif
                         </label>
                     @endforeach

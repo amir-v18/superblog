@@ -47,7 +47,6 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertNotSame($beforeId, session()->getId());
         $this->assertTrue($admin->fresh()->is_super_admin);
         $this->assertSame('approved', $admin->fresh()->approval_status);
-        $this->assertFalse($admin->fresh()->has_all_superblogs_access);
     }
 
     public function test_linked_staff_signs_in_with_existing_status_and_assignments_unchanged(): void
@@ -63,7 +62,6 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($staff);
         $this->assertSame('approved', $staff->fresh()->approval_status);
         $this->assertFalse($staff->fresh()->is_super_admin);
-        $this->assertFalse($staff->fresh()->has_all_superblogs_access);
         $this->assertDatabaseHas('superblog_user', ['user_id' => $staff->id, 'superblog_id' => $blog->id]);
     }
 
@@ -83,7 +81,6 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($newUser);
         $this->assertSame('pending', $newUser->approval_status);
         $this->assertFalse($newUser->is_super_admin);
-        $this->assertFalse($newUser->has_all_superblogs_access);
         $this->assertSame('google-new', $newUser->google_subject);
         $this->assertSame(0, $newUser->assignedSuperblogs()->count());
         $this->assertNotSame('new@example.com', $newUser->password);
@@ -298,7 +295,6 @@ class GoogleAuthenticationTest extends TestCase
         $user = User::factory()->create(['email' => $email]);
         $user->approval_status = $status;
         $user->is_super_admin = $superAdmin;
-        $user->has_all_superblogs_access = $allAccess;
         $user->google_subject = $subject;
         $user->save();
 
@@ -309,15 +305,12 @@ class GoogleAuthenticationTest extends TestCase
     {
         $template = Template::create([
             'name' => 'Google Test Template',
-            'slug' => 'google-test-template-'.$owner->id,
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => 'Google Test Blog',
-            'slug' => 'google-test-blog-'.$owner->id,
         ]);
     }
 }

@@ -451,8 +451,8 @@ class ArticleRewriteWorkflowTest extends TestCase
 
     private function makeSuperblog(User $owner): Superblog
     {
-        $template = Template::create(['name' => 'AI template '.Str::uuid(), 'slug' => 'ai-'.Str::uuid(), 'layout' => 'layouts.public', 'is_active' => true]);
+        $template = Template::create(['name' => 'AI template '.Str::uuid(), 'is_active' => true]);
 
-        return $owner->superblogs()->create(['template_id' => $template->id, 'name' => 'AI Superblog', 'slug' => 'ai-'.Str::uuid()]);
+        return $owner->superblogs()->create(['template_id' => $template->id, 'name' => 'AI Superblog']);
     }
 }

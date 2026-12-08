@@ -1,4 +1,4 @@
-@extends($layout ?? 'layouts.public')
+@extends('layouts.public')
 
 @section('title', $article['title'])
 {{-- Social cards (Facebook, LinkedIn, X) cut titles after about 70 characters, so they get a version shortened at a

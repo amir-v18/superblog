@@ -64,7 +64,7 @@ Route::domain(PublicSite::centralHost())->group(function () {
                 : 'bondebladet';
 
             return view('templates.news.article', [
-                'article' => DemoArticle::make($request->boolean('locked')),
+                'article' => DemoArticle::make(),
                 'theme' => $theme,
             ]);
         })->name('demo.news.article');

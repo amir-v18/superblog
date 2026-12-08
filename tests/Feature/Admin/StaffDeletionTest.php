@@ -158,7 +158,6 @@ class StaffDeletionTest extends TestCase
             'email' => $email,
         ]);
         $user->is_super_admin = $superAdmin;
-        $user->has_all_superblogs_access = false;
         $user->approval_status = $approvalStatus;
         $user->save();
 
@@ -169,15 +168,12 @@ class StaffDeletionTest extends TestCase
     {
         $template = Template::create([
             'name' => "Template {$slug}",
-            'slug' => "template-{$slug}",
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => str($slug)->replace('-', ' ')->title()->toString(),
-            'slug' => $slug,
         ]);
     }
 }

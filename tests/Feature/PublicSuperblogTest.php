@@ -326,15 +326,12 @@ class PublicSuperblogTest extends TestCase
         $owner ??= User::factory()->create();
         $template = Template::create([
             'name' => "Template {$slug}",
-            'slug' => "template-{$slug}",
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->getKey(),
             'name' => "Public {$slug}",
-            'slug' => $slug,
             'domain' => "{$slug}.test",
             'status' => $status,
             'settings' => ['theme' => 'bondebladet'],

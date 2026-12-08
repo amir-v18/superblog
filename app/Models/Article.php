@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['superblog_id', 'rss_item_id', 'title', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_locked', 'is_selected_for_publication', 'published_at'])]
+#[Fillable(['superblog_id', 'rss_item_id', 'title', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_selected_for_publication', 'published_at'])]
 class Article extends Model
 {
     protected static function booted(): void
@@ -77,7 +77,6 @@ class Article extends Model
     protected function casts(): array
     {
         return [
-            'is_locked' => 'boolean',
             'is_selected_for_publication' => 'boolean',
             'published_at' => 'datetime',
             'content_modified_at' => 'datetime',

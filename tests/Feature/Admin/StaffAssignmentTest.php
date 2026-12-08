@@ -53,7 +53,6 @@ class StaffAssignmentTest extends TestCase
         $this->assertDatabaseMissing('superblog_user', ['user_id' => $staff->id]);
         $this->assertSame('approved', $staff->fresh()->approval_status);
         $this->assertFalse($staff->fresh()->is_super_admin);
-        $this->assertFalse($staff->fresh()->has_all_superblogs_access);
     }
 
     public function test_ordinary_staff_cannot_change_assignments_with_a_direct_request(): void
@@ -108,7 +107,7 @@ class StaffAssignmentTest extends TestCase
         $this->assertTrue($owner->fresh()->canAccessSuperblog($unassigned));
     }
 
-    public function test_invalid_superblog_ids_are_rejected_and_legacy_all_access_can_be_replaced_by_assignments(): void
+    public function test_invalid_superblog_ids_are_rejected_and_an_unassigned_editor_gets_access_through_an_assignment(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $staff = $this->makeUser(approved: true);
@@ -125,29 +124,25 @@ class StaffAssignmentTest extends TestCase
 
         $this->assertDatabaseMissing('superblog_user', ['user_id' => $staff->id]);
 
-        $allAccessStaff = $this->makeUser(approved: true);
-        $allAccessStaff->has_all_superblogs_access = true;
-        $allAccessStaff->save();
+        $unassignedStaff = $this->makeUser(approved: true);
 
-        $this->assertFalse($allAccessStaff->canAccessSuperblog($superblog));
-        $this->assertSame([], Superblog::accessibleTo($allAccessStaff)->pluck('id')->all());
+        $this->assertFalse($unassignedStaff->canAccessSuperblog($superblog));
+        $this->assertSame([], Superblog::accessibleTo($unassignedStaff)->pluck('id')->all());
 
         $this->actingAs($admin)
             ->get(route('admin.staff.index'))
             ->assertOk()
-            ->assertSee('Äldre behörighet till alla magasin ersätts när du sparar.')
             ->assertSee('Spara magasin');
 
-        $this->post(route('admin.staff.update', $allAccessStaff), [
+        $this->post(route('admin.staff.update', $unassignedStaff), [
             'action' => 'assign',
             'assignments' => [$superblog->id],
         ])->assertRedirect(route('admin.staff.index'));
         $this->assertDatabaseHas('superblog_user', [
-            'user_id' => $allAccessStaff->id,
+            'user_id' => $unassignedStaff->id,
             'superblog_id' => $superblog->id,
         ]);
-        $this->assertFalse($allAccessStaff->fresh()->has_all_superblogs_access);
-        $this->assertTrue($allAccessStaff->fresh()->canAccessSuperblog($superblog));
+        $this->assertTrue($unassignedStaff->fresh()->canAccessSuperblog($superblog));
 
         $this->post(route('admin.staff.update', $admin), [
             'action' => 'assign',
@@ -162,7 +157,6 @@ class StaffAssignmentTest extends TestCase
         $user = User::factory()->create();
         $user->approval_status = $approved ? 'approved' : 'pending';
         $user->is_super_admin = $superAdmin;
-        $user->has_all_superblogs_access = false;
         $user->save();
 
         return $user;
@@ -172,15 +166,12 @@ class StaffAssignmentTest extends TestCase
     {
         $template = Template::create([
             'name' => "Template {$slug}",
-            'slug' => "template-{$slug}",
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->getKey(),
             'name' => str($slug)->replace('-', ' ')->title()->toString(),
-            'slug' => $slug,
         ]);
     }
 }
