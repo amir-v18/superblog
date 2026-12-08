@@ -187,6 +187,30 @@ class ClassicFrontPageTest extends TestCase
         $this->assertNothingIsMadeUp($html);
     }
 
+    public function test_the_live_page_leaves_out_every_stand_in_and_empty_column(): void
+    {
+        [, $superblog] = $this->classicMagazine('published');
+        $superblog->forceFill(['domain' => 'klassisk-live.test'])->save();
+        // Two RSS articles: the lead and one news item. No manual articles, so "Mest lästa" only has its note.
+        foreach (range(1, 2) as $number) {
+            $this->makeArticle($superblog, "Story {$number}", now()->subMinutes($number), source: 'rss');
+        }
+
+        $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
+        $news = $this->part($html, '<section aria-labelledby="news-heading"');
+
+        $this->assertStringContainsString('Story 1<', $this->part($html, '<section aria-label="Huvudartikel"'));
+        $this->assertSame(1, substr_count($news, '<article'));
+        $this->assertStringContainsString('grid grid-cols-[1fr_2.3fr_1fr] @max-[1000px]:grid-cols-2', $html);
+        $this->assertStringContainsString('De mest lästa artiklarna visas här snart.', $this->part($html, '<section aria-labelledby="most-read-heading"'));
+        // The lead has no picture, so it gets the themed chart instead of the striped slot (news items show none).
+        $this->assertSame(1, substr_count($html, 'viewBox="0 0 160 100"'));
+        $this->assertStringNotContainsString('more-heading', $html);
+        foreach (['Här visas din första artikel', 'Av redaktionen', 'rounded-[3px] bg-ink/14', 'Manuella artiklar visas här', 'Bild</span>'] as $standIn) {
+            $this->assertStringNotContainsString($standIn, $html);
+        }
+    }
+
     public function test_an_empty_magazine_shows_only_stand_ins(): void
     {
         [$admin, $superblog] = $this->classicMagazine('draft');

@@ -18,12 +18,9 @@ class DevelopmentSeedersTest extends TestCase
 
     public function test_template_seeder_creates_missing_registry_templates_and_never_changes_existing_ones(): void
     {
-        // Edited in admin before the seeder runs: name, description and is_active must survive.
+        // Edited in admin before the seeder runs: name and is_active must survive.
         $modern = Template::create([
             'name' => 'Vårt moderna magasin',
-            'slug' => 'modern-med-nytt-namn',
-            'description' => 'Egen text.',
-            'layout' => 'layouts.public',
             'is_active' => false,
         ]);
         $modern->forceFill(['seed_key' => 'template-modern'])->save();
@@ -34,39 +31,36 @@ class DevelopmentSeedersTest extends TestCase
 
         // One row per stable registry key, and the old Editorial Default is no longer created.
         $this->assertDatabaseCount('templates', count(config('templates.list')));
-        $this->assertDatabaseMissing('templates', ['slug' => 'editorial-default']);
+        $this->assertDatabaseMissing('templates', ['seed_key' => 'initial-editorial']);
 
         $this->assertDatabaseHas('templates', [
             'id' => $modern->id,
             'name' => 'Vårt moderna magasin',
-            'slug' => 'modern-med-nytt-namn',
-            'description' => 'Egen text.',
             'is_active' => false,
         ]);
 
         $this->assertDatabaseHas('templates', [
-            'slug' => 'template-classic',
+            'seed_key' => 'template-classic',
             'name' => 'Klassisk tidning',
-            'description' => 'Nyhetsblad med spalter, dubbla linjer, titelblock och retroannonser.',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
     }
 
     public function test_deactivation_migration_turns_off_only_the_old_templates_and_can_rerun(): void
     {
+        $this->restoreLegacyTemplateColumns();
         $migration = require database_path('migrations/2026_11_05_000001_deactivate_editorial_default_and_tech_templates.php');
 
         // No matching rows: nothing to do, and no error.
         $migration->up();
 
-        $old = collect(['editorial-default', 'tech'])->map(fn (string $slug) => Template::create([
+        $old = collect(['editorial-default', 'tech'])->map(fn (string $slug) => Template::forceCreate([
             'name' => $slug,
             'slug' => $slug,
             'layout' => 'layouts.public',
             'is_active' => true,
         ]));
-        $modern = Template::create(['name' => 'Modern magasin', 'slug' => 'modern', 'layout' => 'layouts.public', 'is_active' => true]);
+        $modern = Template::forceCreate(['name' => 'Modern magasin', 'slug' => 'modern', 'layout' => 'layouts.public', 'is_active' => true]);
 
         $migration->up();
         $migration->up();
@@ -87,8 +81,6 @@ class DevelopmentSeedersTest extends TestCase
     {
         $template = Template::create([
             'name' => 'My renamed layout',
-            'slug' => 'my-renamed-layout',
-            'layout' => 'layouts.public',
             'is_active' => false,
         ]);
 
@@ -103,7 +95,6 @@ class DevelopmentSeedersTest extends TestCase
         $this->assertDatabaseHas('templates', [
             'id' => $template->id,
             'name' => 'My renamed layout',
-            'slug' => 'my-renamed-layout',
             'is_active' => false,
             'seed_key' => 'initial-editorial',
         ]);
@@ -182,7 +173,8 @@ class DevelopmentSeedersTest extends TestCase
 
     public function test_seed_key_migration_backfills_the_legacy_slug(): void
     {
-        $template = Template::create([
+        $this->restoreLegacyTemplateColumns();
+        $template = Template::forceCreate([
             'name' => 'Editorial Default',
             'slug' => 'editorial-default',
             'layout' => 'layouts.public',
@@ -208,13 +200,11 @@ class DevelopmentSeedersTest extends TestCase
         $staff = User::where('email', 'staff@example.com')->firstOrFail();
         $this->assertSame('pending', $staff->approval_status);
         $this->assertFalse($staff->is_super_admin);
-        $this->assertFalse($staff->has_all_superblogs_access);
 
         $staff->name = 'Changed by Developer';
         $staff->password = Hash::make('my-own-test-password');
         $staff->approval_status = 'approved';
         $staff->is_super_admin = true;
-        $staff->has_all_superblogs_access = true;
         $staff->save();
 
         $seeder->run();
@@ -225,7 +215,6 @@ class DevelopmentSeedersTest extends TestCase
         $this->assertTrue(Hash::check('my-own-test-password', $staff->password));
         $this->assertSame('approved', $staff->approval_status);
         $this->assertTrue($staff->is_super_admin);
-        $this->assertTrue($staff->has_all_superblogs_access);
     }
 
     public function test_staff_test_seeder_fails_before_writing_in_non_development_environment(): void
@@ -242,5 +231,11 @@ class DevelopmentSeedersTest extends TestCase
         }
 
         $this->assertDatabaseCount('users', 0);
+    }
+
+    /** Old template migrations ran before the cleanup that dropped these columns, so tests of them put them back. */
+    private function restoreLegacyTemplateColumns(): void
+    {
+        (require database_path('migrations/2026_12_08_000004_drop_legacy_template_columns.php'))->down();
     }
 }

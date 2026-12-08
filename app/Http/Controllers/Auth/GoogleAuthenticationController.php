@@ -122,7 +122,6 @@ class GoogleAuthenticationController extends Controller
                 $user->password = Hash::make(Str::random(64));
                 $user->approval_status = 'pending';
                 $user->is_super_admin = false;
-                $user->has_all_superblogs_access = false;
                 $user->google_subject = $identity['subject'];
                 $user->save();
 

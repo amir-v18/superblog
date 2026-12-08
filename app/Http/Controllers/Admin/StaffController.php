@@ -61,9 +61,6 @@ class StaffController extends Controller
                 }
 
                 $staff->assignedSuperblogs()->sync($assignmentIds);
-                // Saving an explicit assignment replaces any legacy all-Superblog access for this editor.
-                $staff->has_all_superblogs_access = false;
-                $staff->save();
 
                 return $staff->name;
             });

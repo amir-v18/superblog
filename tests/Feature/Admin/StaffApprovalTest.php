@@ -53,7 +53,6 @@ class StaffApprovalTest extends TestCase
         $user = User::factory()->create();
         $user->approval_status = $approvalStatus;
         $user->is_super_admin = $superAdmin;
-        $user->has_all_superblogs_access = false;
         $user->save();
 
         return $user;

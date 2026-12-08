@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Template;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesSuperblogs;
 use Tests\TestCase;
@@ -35,7 +36,7 @@ class SuperblogBuilderTest extends TestCase
         $this->assertSame(1, substr_count($appearance->getContent(), 'name="domain"'));
     }
 
-    public function test_saving_makes_the_slug_from_the_name_keeps_the_description_and_stays_in_the_builder(): void
+    public function test_saving_keeps_the_description_and_stays_in_the_builder(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
@@ -43,15 +44,12 @@ class SuperblogBuilderTest extends TestCase
         // The Grund form no longer sends template_id; it only shows the assigned template.
         $this->actingAs($admin)->put(route('admin.superblogs.update', $superblog), [
             'name' => 'Nya Budbäraren',
-            // A posted slug is ignored: staff no longer edit it.
-            'slug' => 'something-else',
             'domain' => 'nyabudbararen.se',
         ])->assertRedirect(route('admin.superblogs.edit', $superblog));
 
         $this->assertDatabaseHas('superblogs', [
             'id' => $superblog->id,
             'name' => 'Nya Budbäraren',
-            'slug' => 'nya-budbararen',
             'domain' => 'nyabudbararen.se',
             'description' => 'Behålls',
         ]);
@@ -66,7 +64,6 @@ class SuperblogBuilderTest extends TestCase
 
         $this->actingAs($admin)->put(route('admin.superblogs.update', $superblog), [
             'name' => 'Updated while inactive',
-            'slug' => $superblog->slug,
         ])->assertRedirect(route('admin.superblogs.edit', $superblog));
 
         $this->assertDatabaseHas('superblogs', [
@@ -82,14 +79,11 @@ class SuperblogBuilderTest extends TestCase
         $superblog = $this->makeSuperblog($admin);
         $otherTemplate = Template::create([
             'name' => 'Other template',
-            'slug' => 'other-template',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         $this->actingAs($admin)->put(route('admin.superblogs.update', $superblog), [
             'name' => $superblog->name,
-            'slug' => $superblog->slug,
             'template_id' => $otherTemplate->id,
         ])->assertSessionHasErrors('template_id');
 
@@ -107,7 +101,6 @@ class SuperblogBuilderTest extends TestCase
 
         $this->actingAs($admin)->put(route('admin.superblogs.update', $superblog), [
             'name' => $superblog->name,
-            'slug' => $superblog->slug,
             'domain' => 'nyabudbararen.se',
             'template_id' => $superblog->template_id,
         ])->assertRedirect(route('admin.superblogs.edit', $superblog));
@@ -127,11 +120,10 @@ class SuperblogBuilderTest extends TestCase
         $admin->superblogs()->create([
             'template_id' => $superblog->template_id,
             'name' => 'Another blog',
-            'slug' => 'another-blog',
         ]);
 
-        // Names that make the same slug count as the same name.
-        foreach (['Another blog', 'another BLOG!'] as $name) {
+        // Letter case does not make a different name.
+        foreach (['Another blog', 'another BLOG'] as $name) {
             $this->actingAs($admin)->put(route('admin.superblogs.update', $superblog), ['name' => $name])
                 ->assertSessionHasErrors(['name' => 'Det finns redan ett magasin med det namnet.']);
         }
@@ -139,24 +131,16 @@ class SuperblogBuilderTest extends TestCase
         $this->put(route('admin.superblogs.update', $superblog), ['name' => '!!!'])
             ->assertSessionHasErrors(['name' => 'Namnet måste innehålla minst en bokstav eller siffra.']);
 
-        $this->assertDatabaseHas('superblogs', ['id' => $superblog->id, 'name' => 'Dagens Budbärare', 'slug' => 'dagens-budbarare']);
+        $this->assertDatabaseHas('superblogs', ['id' => $superblog->id, 'name' => 'Dagens Budbärare']);
     }
 
-    public function test_a_legacy_superblog_with_an_empty_slug_gets_one_from_its_name_on_save(): void
+    public function test_the_database_refuses_a_second_magazine_with_the_same_name(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $existing = $this->makeSuperblog($admin);
-        $legacy = $admin->superblogs()->create([
-            'template_id' => $existing->template_id,
-            'name' => 'Legacy magazine',
-            'slug' => '',
-        ]);
 
-        $this->actingAs($admin)->put(route('admin.superblogs.update', $legacy), ['name' => $legacy->name])
-            ->assertRedirect(route('admin.superblogs.edit', $legacy));
-
-        $this->assertDatabaseHas('superblogs', ['id' => $legacy->id, 'slug' => 'legacy-magazine']);
-        $this->assertDatabaseHas('superblogs', ['id' => $existing->id, 'slug' => 'dagens-budbarare']);
+        $this->expectException(UniqueConstraintViolationException::class);
+        $admin->superblogs()->create(['template_id' => $existing->template_id, 'name' => $existing->name]);
     }
 
     public function test_users_without_access_cannot_open_or_save_the_builder(): void
@@ -168,7 +152,6 @@ class SuperblogBuilderTest extends TestCase
         $this->actingAs($staff)->get(route('admin.superblogs.edit', $superblog))->assertForbidden();
         $this->put(route('admin.superblogs.update', $superblog), [
             'name' => 'Kapat',
-            'slug' => 'dagens-budbarare',
             'template_id' => $superblog->template_id,
         ])->assertForbidden();
 
@@ -200,7 +183,6 @@ class SuperblogBuilderTest extends TestCase
 
         $this->put(route('admin.superblogs.update', $superblog), [
             'name' => 'Changed by editor',
-            'slug' => 'changed-by-editor',
             'template_id' => $superblog->template_id,
         ])->assertForbidden();
 

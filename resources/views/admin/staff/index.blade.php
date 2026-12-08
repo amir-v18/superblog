@@ -135,9 +135,6 @@
                                 @endif
                             </summary>
                             <div class="border-t border-studio-line p-4">
-                                @if ($member->has_all_superblogs_access)
-                                    <p class="text-sm text-studio-warn-ink">Äldre behörighet till alla magasin ersätts när du sparar.</p>
-                                @endif
 
                                 @if ($superblogs->isEmpty())
                                     <p class="text-sm text-studio-muted">Det finns inga magasin att tilldela ännu.</p>

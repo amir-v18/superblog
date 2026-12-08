@@ -67,6 +67,23 @@ class Theme
     }
 
     /**
+     * The theme a magazine's public pages are drawn with: its saved theme, else its template's own theme from the
+     * registry, else the first theme. Without one the page would have no colors or fonts.
+     *
+     * @return string|array<string, mixed>
+     */
+    public static function forSuperblog(Superblog $superblog): string|array
+    {
+        $theme = $superblog->settings['theme'] ?? null;
+
+        if (self::name($theme) !== null) {
+            return $theme;
+        }
+
+        return self::forTemplate($superblog->template) ?? self::NAMES[0];
+    }
+
+    /**
      * A template's own theme, read from config/templates.php by immutable seed key, or null when it has none. It draws the
      * template's thumbnail (grey without one), starts a new magazine's theme and stands in while a magazine
      * has no saved theme. No template or an unknown key gives null instead of breaking.

@@ -7,12 +7,11 @@ use Illuminate\Support\Carbon;
 /**
  * Fake article data for the local /demo/news/article route only.
  *
- * Shaped like the future Article (is_locked, source_type, article_links, media) so the
- * news template view can later receive a real model without changing.
+ * Shaped like the article view data from ArticlePage, with body blocks instead of rendered HTML.
  */
 class DemoArticle
 {
-    public static function make(bool $locked = false): array
+    public static function make(): array
     {
         return [
             'title' => 'Så påverkar höstregnen skörden i år',
@@ -21,7 +20,6 @@ class DemoArticle
             'created_at' => Carbon::parse('2026-10-13 08:30'),
             'published_at' => Carbon::parse('2026-10-14 08:30'),
             'source_type' => 'rss',
-            'is_locked' => $locked,
             'image' => [
                 'src' => asset('images/demo/article.svg'),
                 'alt' => 'Platshållarbild för artikelns huvudbild',

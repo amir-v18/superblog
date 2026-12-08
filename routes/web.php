@@ -16,6 +16,7 @@ use App\Http\Controllers\ArticleMediaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GoogleAuthenticationController;
 use App\Http\Controllers\PublicArticleController;
+use App\Http\Controllers\PublicSeoController;
 use App\Http\Controllers\PublicSuperblogController;
 use App\Http\Controllers\StudioModeController;
 use App\Http\Middleware\AllowPasswordLoginInDevelopment;
@@ -30,6 +31,8 @@ use Illuminate\Support\Facades\Route;
 // routes at the end of this file.
 Route::domain(PublicSite::centralHost())->group(function () {
     Route::get('/', [AuthenticatedSessionController::class, 'create'])->middleware('guest');
+    // The admin host is never indexed.
+    Route::get('robots.txt', [PublicSeoController::class, 'centralRobots'])->name('central.robots');
 
     // Local development only: real magazine domains do not point to DDEV, so a magazine can still be viewed at
     // /superblogs/{domain}, e.g. /superblogs/dagensbudbarare.se (a saved www. is left out). The full domain, not
@@ -37,6 +40,7 @@ Route::domain(PublicSite::centralHost())->group(function () {
     if (app()->environment('local')) {
         Route::prefix('superblogs/{localSite}')->where(['localSite' => '[^/]+'])->name('local.superblogs.')->scopeBindings()->group(function () {
             Route::get('/', PublicSuperblogController::class)->name('show');
+            Route::get('sitemap.xml', [PublicSeoController::class, 'sitemap'])->name('sitemap');
             Route::get('articles/{article:published_slug}', [PublicArticleController::class, 'show'])->name('articles.show');
             Route::get('articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])->name('articles.image');
         });
@@ -60,7 +64,7 @@ Route::domain(PublicSite::centralHost())->group(function () {
                 : 'bondebladet';
 
             return view('templates.news.article', [
-                'article' => DemoArticle::make($request->boolean('locked')),
+                'article' => DemoArticle::make(),
                 'theme' => $theme,
             ]);
         })->name('demo.news.article');
@@ -163,6 +167,12 @@ Route::domain(PublicSite::centralHost())->group(function () {
 Route::get('/', PublicSuperblogController::class)
     ->domain('{superblog:domain}')->where('superblog', '[^/]+')
     ->name('public.superblogs.show');
+Route::get('robots.txt', [PublicSeoController::class, 'robots'])
+    ->domain('{superblog:domain}')->where('superblog', '[^/]+')
+    ->name('public.superblogs.robots');
+Route::get('sitemap.xml', [PublicSeoController::class, 'sitemap'])
+    ->domain('{superblog:domain}')->where('superblog', '[^/]+')
+    ->name('public.superblogs.sitemap');
 Route::get('articles/{article:published_slug}', [PublicArticleController::class, 'show'])
     ->domain('{superblog:domain}')->where('superblog', '[^/]+')->scopeBindings()
     ->name('public.superblogs.articles.show');

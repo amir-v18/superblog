@@ -6,7 +6,6 @@ use App\Models\Superblog;
 use App\Models\Template;
 use App\Support\PublicSite;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class SaveSuperblogRequest extends FormRequest
@@ -34,14 +33,16 @@ class SaveSuperblogRequest extends FormRequest
         $superblog = $this->route('superblog');
 
         return [
-            // Staff never see the slug; it is made from the name (superblogAttributes()). Its unique index is what keeps
-            // names unique, so "Teknikbyn" and "teknikbyn!" count as the same name.
-            'name' => ['required', 'string', 'max:255', function ($attribute, $value, $fail) use ($superblog) {
-                $slug = is_string($value) ? Str::slug($value) : '';
+            // The unique index on name is the database's guard; this rule gives the friendly message first. MySQL
+            // compares names without regard to letter case, so "Teknikbyn" and "teknikbyn" count as the same name.
+            'name' => ['required', 'string', 'max:255', 'regex:/[\pL\pN]/u', function ($attribute, $value, $fail) use ($superblog) {
+                // Lowercased on both sides, so SQLite (case-sensitive) agrees with MySQL's case-insensitive index.
+                $taken = Superblog::query()
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $value)])
+                    ->when($superblog instanceof Superblog, fn ($query) => $query->whereKeyNot($superblog->getKey()))
+                    ->exists();
 
-                if ($slug === '') {
-                    $fail('Namnet måste innehålla minst en bokstav eller siffra.');
-                } elseif (Superblog::query()->where('slug', $slug)->when($superblog instanceof Superblog, fn ($query) => $query->whereKeyNot($superblog->getKey()))->exists()) {
+                if ($taken) {
                     $fail('Det finns redan ett magasin med det namnet.');
                 }
             }],
@@ -81,15 +82,15 @@ class SaveSuperblogRequest extends FormRequest
         ];
     }
 
-    /** The validated fields plus the internal slug, which always follows the name. */
     public function superblogAttributes(): array
     {
-        return [...$this->validated(), 'slug' => Str::slug($this->validated('name'))];
+        return $this->validated();
     }
 
     public function messages(): array
     {
         return [
+            'name.regex' => 'Namnet måste innehålla minst en bokstav eller siffra.',
             'domain.regex' => 'Ange en giltig webbadress utan https://, till exempel exempel.se.',
             'domain.unique' => 'Webbadressen används redan av ett annat magasin.',
         ];

@@ -181,12 +181,11 @@ class PublicArticleTest extends TestCase
             ->assertDontSee('"description":', false);
     }
 
-    public function test_locked_article_stays_fully_readable_and_keeps_product_links_inline(): void
+    public function test_a_long_article_is_fully_readable_and_keeps_product_links_inline(): void
     {
         [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
         $productUrl = 'https://customer.example.test/products/item';
         $article->update([
-            'is_locked' => true,
             'content' => '<p>'.str_repeat('Open words ', 30).'</p><p>Locked secret paragraph with <a href="'.$productUrl.'">the product link</a>.</p>',
         ]);
         $article->articleLinks()->create(['type' => 'product', 'url' => $productUrl, 'anchor_text' => 'the product link']);
@@ -337,14 +336,11 @@ class PublicArticleTest extends TestCase
         $owner = User::factory()->create();
         $template = Template::create([
             'name' => "Template {$blogSlug}",
-            'slug' => "template-{$blogSlug}",
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $superblog = $owner->superblogs()->create([
             'template_id' => $template->getKey(),
             'name' => "Public {$blogSlug}",
-            'slug' => $blogSlug,
             'status' => 'published',
             'domain' => "{$blogSlug}.example.test",
             'settings' => ['theme' => 'bondebladet'],

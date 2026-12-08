@@ -28,7 +28,6 @@ class StaffTestSeeder extends Seeder
         $user->name = 'Development Staff';
         $user->password = Hash::make(self::PASSWORD);
         $user->is_super_admin = false;
-        $user->has_all_superblogs_access = false;
         $user->approval_status = 'pending';
         $user->save();
     }

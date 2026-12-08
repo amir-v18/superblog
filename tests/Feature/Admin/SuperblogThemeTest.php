@@ -91,15 +91,12 @@ class SuperblogThemeTest extends TestCase
     {
         $template = Template::create([
             'name' => 'News',
-            'slug' => 'news',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => 'Dagens Budbärare',
-            'slug' => 'dagens-budbarare',
             'settings' => $settings,
         ]);
     }

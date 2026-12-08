@@ -107,8 +107,6 @@ class DashboardTest extends TestCase
         $staff = $this->makeUser(approved: true);
         $template = Template::create([
             'name' => 'News',
-            'slug' => 'news',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
@@ -128,15 +126,12 @@ class DashboardTest extends TestCase
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $template = Template::create([
             'name' => 'News',
-            'slug' => 'news',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $existingSettings = ['theme' => ['name' => 'bondebladet', 'primary' => '#123456']];
         $existing = $admin->superblogs()->create([
             'template_id' => $template->id,
             'name' => 'Existing Blog',
-            'slug' => 'existing-blog',
             'settings' => $existingSettings,
         ]);
 
@@ -146,9 +141,8 @@ class DashboardTest extends TestCase
             'template_id' => $template->id,
         ]);
 
-        $superblog = Superblog::where('slug', 'dagens-budbarare')->firstOrFail();
+        $superblog = Superblog::where('name', 'Dagens Budbärare')->firstOrFail();
         $response->assertRedirect(route('admin.superblogs.edit', $superblog));
-        $this->assertSame('dagens-budbarare', $superblog->slug);
         $this->assertNull($superblog->domain);
         $this->assertSame(['theme' => ['name' => Theme::DEFAULT]], $superblog->settings);
         $this->assertSame($existingSettings, $existing->fresh()->settings);
@@ -183,14 +177,11 @@ class DashboardTest extends TestCase
         // Inactive, so the create modal does not list it and the name can only come from the card.
         $template = Template::create([
             'name' => 'Gammal mall',
-            'slug' => 'gammal-mall',
-            'layout' => 'layouts.public',
             'is_active' => false,
         ]);
         $admin->superblogs()->create([
             'template_id' => $template->id,
             'name' => 'Draft Blog',
-            'slug' => 'draft-blog',
             'status' => 'draft',
         ]);
 
@@ -237,16 +228,13 @@ class DashboardTest extends TestCase
 
     private function makeSuperblog(User $owner, string $name, string $status): Superblog
     {
-        $template = Template::firstOrCreate(['slug' => 'default'], [
-            'name' => 'Default',
-            'layout' => 'layouts.public',
+        $template = Template::firstOrCreate(['name' => 'Default'], [
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => $name,
-            'slug' => str($name)->slug(),
             'status' => $status,
         ]);
     }

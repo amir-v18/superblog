@@ -12,8 +12,6 @@ trait CreatesSuperblogs
     {
         $template = Template::create([
             'name' => 'News',
-            'slug' => 'news',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $template->forceFill(['seed_key' => 'template-modern'])->save();
@@ -21,7 +19,6 @@ trait CreatesSuperblogs
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => 'Dagens Budbärare',
-            'slug' => 'dagens-budbarare',
             // The builder test checks that saving the Grund form keeps this description.
             'description' => 'Behålls',
         ]);

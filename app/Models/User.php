@@ -56,7 +56,6 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_super_admin' => 'boolean',
-            'has_all_superblogs_access' => 'boolean',
         ];
     }
 }

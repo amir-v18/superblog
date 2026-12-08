@@ -137,13 +137,33 @@ class PublicSiteTemplateTest extends TestCase
         }
     }
 
-    public function test_the_article_page_still_works_for_a_classic_magazine(): void
+    public function test_a_classic_magazine_has_its_own_article_page(): void
     {
         $superblog = $this->publishedMagazine('template-classic');
         $this->makeArticle($superblog, 'Lead story', now());
         $article = $superblog->articles()->firstOrFail();
 
-        // The article page is shared by all templates for now, so it only takes the magazine's colours.
+        // The newspaper sheet with a masthead linking home; the article title is the page's only H1, and the
+        // shared article SEO (JSON-LD, Open Graph type) is still there. Public, so not noindexed.
+        $response = $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
+            ->assertOk()
+            ->assertViewIs('templates.classic.article')
+            ->assertSee('classic-paper', false)
+            ->assertSee('href="'.route('public.superblogs.show', $superblog).'"', false)
+            ->assertSee('<meta property="og:type" content="article">', false)
+            ->assertSee('application/ld+json', false)
+            ->assertDontSee('noindex', false);
+
+        $this->assertSame(1, substr_count($response->getContent(), '<h1'));
+        $this->assertStringContainsString('Lead story</h1>', $response->getContent());
+    }
+
+    public function test_a_modern_magazine_keeps_the_modern_article_page(): void
+    {
+        $superblog = $this->publishedMagazine('template-modern');
+        $this->makeArticle($superblog, 'Lead story', now());
+        $article = $superblog->articles()->firstOrFail();
+
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
             ->assertViewIs('templates.news.article')

@@ -152,7 +152,7 @@ class BacklinkRemovalTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $assigned = $this->makeSuperblog($admin);
-        $other = $admin->superblogs()->create(['template_id' => $assigned->template_id, 'name' => 'Annat magasin', 'slug' => 'annat']);
+        $other = $admin->superblogs()->create(['template_id' => $assigned->template_id, 'name' => 'Annat magasin']);
         $editor = $this->makeUser(approved: true);
         $assigned->staff()->attach($editor->getKey());
 

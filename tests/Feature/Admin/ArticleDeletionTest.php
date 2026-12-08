@@ -207,14 +207,11 @@ class ArticleDeletionTest extends TestCase
         $staff = $this->makeApprovedUser();
         $template = Template::create([
             'name' => "Article deletion template {$number}",
-            'slug' => "article-deletion-template-{$number}",
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $superblog = $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => "Article deletion blog {$number}",
-            'slug' => "article-deletion-blog-{$number}",
             'domain' => "article-deletion-{$number}.example.test",
         ]);
         $superblog->staff()->attach($staff->id);

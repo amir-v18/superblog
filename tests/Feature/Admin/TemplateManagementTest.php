@@ -22,8 +22,6 @@ class TemplateManagementTest extends TestCase
         $pendingAdmin = $this->makeUser(superAdmin: true);
         $template = Template::create([
             'name' => 'Protected',
-            'slug' => 'protected',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
@@ -73,8 +71,6 @@ class TemplateManagementTest extends TestCase
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $template = Template::create([
             'name' => 'News Layout',
-            'slug' => 'old-slug',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $template->forceFill(['seed_key' => 'template-modern'])->save();
@@ -104,10 +100,6 @@ class TemplateManagementTest extends TestCase
 
         $template->refresh();
         $this->assertSame('Renamed catalog entry', $template->name);
-        $this->assertSame('old-slug', $template->slug);
-        $this->assertNull($template->description);
-        $this->assertSame('layouts.public', $template->layout);
-        $this->assertNull($template->settings);
         $this->assertTrue($template->is_active);
         $this->assertSame('template-modern', $template->seed_key);
 
@@ -120,8 +112,6 @@ class TemplateManagementTest extends TestCase
             'id' => $template->id,
             'name' => 'Updated catalog entry',
             'is_active' => false,
-            'slug' => 'old-slug',
-            'layout' => 'layouts.public',
             'seed_key' => 'template-modern',
         ]);
     }
@@ -131,14 +121,10 @@ class TemplateManagementTest extends TestCase
         $admin = $this->makeUser(approved: true, superAdmin: true);
         Template::create([
             'name' => 'Existing name',
-            'slug' => 'existing',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $other = Template::create([
             'name' => 'Other name',
-            'slug' => 'other',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
@@ -151,7 +137,7 @@ class TemplateManagementTest extends TestCase
             ->assertSessionHasErrors(['name']);
 
         $this->assertDatabaseCount('templates', 2);
-        $this->assertDatabaseHas('templates', ['id' => $other->id, 'name' => 'Other name', 'slug' => 'other']);
+        $this->assertDatabaseHas('templates', ['id' => $other->id, 'name' => 'Other name']);
     }
 
     public function test_the_database_also_enforces_unique_template_names(): void
@@ -160,16 +146,12 @@ class TemplateManagementTest extends TestCase
 
         Template::create([
             'name' => 'Unique name',
-            'slug' => 'unique-one',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         $this->expectException(QueryException::class);
         Template::create([
             'name' => 'Unique name',
-            'slug' => 'unique-two',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
     }
@@ -177,8 +159,8 @@ class TemplateManagementTest extends TestCase
     public function test_unique_name_migration_stops_without_changing_existing_duplicate_names(): void
     {
         Schema::table('templates', fn (Blueprint $table) => $table->dropUnique('templates_name_unique'));
-        $first = Template::create(['name' => 'Duplicate', 'slug' => 'duplicate-one', 'layout' => 'layouts.public', 'is_active' => true]);
-        $second = Template::create(['name' => 'Duplicate', 'slug' => 'duplicate-two', 'layout' => 'layouts.public', 'is_active' => true]);
+        $first = Template::create(['name' => 'Duplicate', 'is_active' => true]);
+        $second = Template::create(['name' => 'Duplicate', 'is_active' => true]);
         $migration = require database_path('migrations/2026_11_16_000002_make_template_names_unique.php');
 
         try {
@@ -199,14 +181,10 @@ class TemplateManagementTest extends TestCase
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $active = Template::create([
             'name' => 'Active',
-            'slug' => 'active',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $inactive = Template::create([
             'name' => 'Inactive',
-            'slug' => 'inactive',
-            'layout' => 'layouts.public',
             'is_active' => false,
         ]);
 
@@ -224,7 +202,6 @@ class TemplateManagementTest extends TestCase
         $existing = $admin->superblogs()->create([
             'template_id' => $inactive->id,
             'name' => 'Existing Blog',
-            'slug' => 'existing-blog',
         ]);
 
         $this->get(route('admin.superblogs.edit', $existing))
@@ -250,14 +227,11 @@ class TemplateManagementTest extends TestCase
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $template = Template::create([
             'name' => 'In Use',
-            'slug' => 'in-use',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
         $blog = $admin->superblogs()->create([
             'template_id' => $template->id,
             'name' => 'Test Blog',
-            'slug' => 'test-blog',
         ]);
 
         $this->actingAs($admin)->delete('/admin/templates/'.$template->id)->assertMethodNotAllowed();

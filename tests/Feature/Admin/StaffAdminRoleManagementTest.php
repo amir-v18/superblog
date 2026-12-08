@@ -155,16 +155,13 @@ class StaffAdminRoleManagementTest extends TestCase
 
     private function makeSuperblog(User $owner): Superblog
     {
-        $template = Template::firstOrCreate(['slug' => 'staff-role-test'], [
-            'name' => 'Staff role test',
-            'layout' => 'layouts.public',
+        $template = Template::firstOrCreate(['name' => 'Staff role test'], [
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => 'Role access test',
-            'slug' => 'role-access-test',
         ]);
     }
 }

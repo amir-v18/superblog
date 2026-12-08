@@ -82,6 +82,13 @@ class PublicSite
             : route('public.superblogs.articles.image', [$superblog, $slug]);
     }
 
+    public static function sitemapUrl(Superblog $superblog): string
+    {
+        return self::onLocalSlugRoute()
+            ? route(self::LOCAL_ROUTE_PREFIX.'sitemap', self::localDomain($superblog))
+            : route('public.superblogs.sitemap', $superblog);
+    }
+
     /** The {localSite} segment of the local routes: the saved domain without a leading www. */
     private static function localDomain(Superblog $superblog): string
     {

@@ -195,16 +195,13 @@ class PublishedSuperblogNavigationTest extends TestCase
 
     private function makeSuperblog(User $owner, string $name, string $status): Superblog
     {
-        $template = Template::firstOrCreate(['slug' => 'navigation-test'], [
-            'name' => 'Navigation test',
-            'layout' => 'layouts.public',
+        $template = Template::firstOrCreate(['name' => 'Navigation test'], [
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => $name,
-            'slug' => str($name)->slug(),
             'status' => $status,
         ]);
     }
