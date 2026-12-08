@@ -5,14 +5,29 @@
     $themeStyle = Theme::cssVariables($theme);
     $sidePadding = 'px-10 max-[760px]:px-[18px]';
     // Striped picture area for the lead story and the cards (passed to x-placeholder-card). Real articles take the slots
-    // in date order; slots without an article keep the stripes and grey lines, so no titles or texts are ever made up.
+    // in date order; in the preview, slots without an article keep the stripes and grey lines, so no titles or texts
+    // are ever made up.
     $stripes = 'grid place-items-center bg-ink/10 [background-image:repeating-linear-gradient(45deg,transparent_0_9px,color-mix(in_srgb,var(--ink)_6%,transparent)_9px_18px)]';
     $stripeLabel = 'text-[11px] font-semibold tracking-[.12em] text-ink/50 uppercase';
     $eyebrow = 'text-[10px] font-bold tracking-[.16em] text-primary uppercase';
     $featuredArticle = $articles->first();
     $middleArticles = $articles->slice(1, 2)->values();
     $latestArticles = $articles->slice(3, 6)->values();
-    $latestPlaceholderCount = max(0, 6 - $latestArticles->count());
+    // Empty slots (striped cards, grey lines, hints for staff) are only drawn in the admin preview, so staff can see
+    // the full layout. The live site shows only what exists, and the top row drops the columns that would be empty.
+    $showStandIns = $isPreview;
+    $latestPlaceholderCount = $showStandIns ? max(0, 6 - $latestArticles->count()) : 0;
+    $showFeatured = $featuredArticle !== null || $showStandIns;
+    $showMiddle = $middleArticles->isNotEmpty() || $showStandIns;
+    // "Mest lästa" is always there; while it has no articles, the live site says so in one line.
+    $showSidebar = true;
+    $emptyMostRead = 'De mest lästa artiklarna visas här snart.';
+    $topColumns = match (true) {
+        $showFeatured && $showMiddle && $showSidebar => 'grid-cols-[2fr_1fr_.9fr]',
+        $showFeatured && $showMiddle => 'grid-cols-[2fr_1fr]',
+        $showFeatured && $showSidebar => 'grid-cols-[2fr_.9fr]',
+        default => 'grid-cols-1',
+    };
 @endphp
 <!DOCTYPE html>
 {{-- Front page of the magazine. Its own document, because layouts.public has a generic header that does not belong here. --}}
@@ -35,14 +50,18 @@
     {{-- Section labels above the cards are left out, since there are no sections yet. --}}
     <main class="flex-1 pb-6">
         @if ($articlePages->onFirstPage())
+        @if ($showFeatured || $showSidebar)
         <section aria-label="Förstasidan" class="pt-[26px] pb-2.5 {{ $sidePadding }}">
-            <div class="grid grid-cols-[2fr_1fr_.9fr] gap-6 max-[760px]:grid-cols-1">
+            <div class="grid {{ $topColumns }} gap-6 max-[760px]:grid-cols-1">
+                @if ($showFeatured)
                 {{-- isolate + -z-10 put the image behind the text box without positioning the box, so the title link's
                      ::after covers the whole card and not only the box. --}}
                 <article class="group/card relative isolate flex min-h-[470px] items-end overflow-hidden rounded-md border-[1.5px] border-dashed border-ink/30 p-5 max-[760px]:min-h-[340px]">
-                    <div class="absolute inset-0 -z-10 {{ $featuredArticle?->image ? '' : $stripes }}">
+                    <div class="absolute inset-0 -z-10 {{ $featuredArticle ? '' : $stripes }}">
                         @if ($featuredArticle?->image)
                             <x-article-image :article="$featuredArticle" :superblog="$superblog" :is-preview="$isPreview" class="size-full object-cover" />
+                        @elseif ($featuredArticle)
+                            <x-infographic-placeholder :seed="$featuredArticle->getKey()" />
                         @else
                             <span class="{{ $stripeLabel }}">Huvudbild</span>
                         @endif
@@ -64,13 +83,18 @@
                         </div>
                     @endif
                 </article>
+                @endif
 
+                @if ($showMiddle)
                 <div class="flex flex-col gap-5">
                     @foreach (range(0, 1) as $slot)
+                        @continue(! $showStandIns && $middleArticles->get($slot) === null)
                         <x-placeholder-card :stripes="$stripes" :stripe-label="$stripeLabel" :article="$middleArticles->get($slot)" :superblog="$superblog" :is-preview="$isPreview" />
                     @endforeach
                 </div>
+                @endif
 
+                @if ($showSidebar)
                 <aside aria-labelledby="latest-sidebar-heading" class="border-l border-ink/15 pl-5 max-[760px]:border-l-0 max-[760px]:pl-0">
                     <h2 id="latest-sidebar-heading" class="mb-1 border-b-3 border-primary pb-2 {{ $eyebrow }}">Mest lästa artiklar just nu</h2>
                     @forelse ($manualArticles as $article)
@@ -80,7 +104,9 @@
                             <x-preview-edit-link :article="$article" :superblog="$superblog" :is-preview="$isPreview" class="mt-1.5" />
                         </div>
                     @empty
-                        @if ($articles->isEmpty())
+                        @if (! $showStandIns)
+                            <p class="py-3 text-sm text-ink/60">{{ $emptyMostRead }}</p>
+                        @elseif ($articles->isEmpty())
                             @foreach (range(1, 5) as $rank)
                                 <div class="grid grid-cols-[22px_1fr] items-center gap-2 border-b border-ink/12 py-[11px]">
                                     <span class="font-display text-[22px] leading-none font-medium text-primary opacity-40">{{ $rank }}</span>
@@ -95,9 +121,12 @@
                         @endif
                     @endforelse
                 </aside>
+                @endif
             </div>
         </section>
+        @endif
 
+        @if ($latestArticles->isNotEmpty() || $showStandIns)
         <section aria-labelledby="latest-heading" class="pt-[26px] pb-2.5 {{ $sidePadding }}">
             <p class="{{ $eyebrow }}">Det senaste</p>
             <h2 id="latest-heading" class="mt-1.5 mb-[18px] font-display text-[30px] leading-[1.1] font-semibold tracking-[-.02em]">Nytt från redaktionen</h2>
@@ -110,6 +139,7 @@
                 @endfor
             </div>
         </section>
+        @endif
         @else
             {{-- Later pages: the older articles as a plain grid, newest first. The magazine name stays the page's H1. --}}
             <section aria-labelledby="older-heading" class="pt-[26px] pb-2.5 {{ $sidePadding }}">

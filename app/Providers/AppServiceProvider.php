@@ -64,9 +64,11 @@ class AppServiceProvider extends ServiceProvider
         View::composer('layouts.admin', function ($view): void {
             $user = Auth::user();
             $isAdmin = $user?->is_super_admin === true;
+            // Unapproved accounts only see Översikt, so they need neither the magazine lists nor the warning count.
+            $canAccessAdmin = $user?->canAccessAdmin() === true;
 
             // Editors open all assigned sites from Översikt; only admins need per-site sidebar links.
-            $superblogs = $isAdmin
+            $superblogs = $isAdmin && $canAccessAdmin
                 ? Superblog::accessibleTo($user)->orderBy('name')->orderBy('id')->get(['id', 'name', 'status', 'settings'])
                 : collect();
 
@@ -79,14 +81,15 @@ class AppServiceProvider extends ServiceProvider
                 : 0;
 
             // Open warnings the user can see; the badge turns red when any of them blocks content.
-            $openWarnings = $user
+            $openWarnings = $canAccessAdmin
                 ? Warning::query()->open()->visibleTo($user)
                     ->selectRaw('count(*) as total, sum(case when severity = ? then 1 else 0 end) as errors', [Warning::SEVERITY_ERROR])
                     ->first()
                 : null;
 
             $view->with([
-                'sidebarIsAdmin' => $isAdmin,
+                'sidebarCanAccessAdmin' => $canAccessAdmin,
+                'sidebarIsAdmin' => $isAdmin && $canAccessAdmin,
                 'sidebarWarnings' => (int) ($openWarnings?->total ?? 0),
                 'sidebarWarningErrors' => (int) ($openWarnings?->errors ?? 0),
                 'sidebarPublished' => $published,

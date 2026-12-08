@@ -88,7 +88,6 @@ class DomainRoutingTest extends TestCase
         foreach ([$bare, 'www.'.$bare] as $domain) {
             $this->actingAs($admin)->put(route('admin.superblogs.update', $superblog), [
                 'name' => $superblog->name,
-                'slug' => $superblog->slug,
                 'domain' => $domain,
             ])->assertSessionHasErrors(['domain' => 'Den adressen används av Pressverkets admin och kan inte vara ett magasins webbadress.']);
         }
@@ -104,7 +103,6 @@ class DomainRoutingTest extends TestCase
             : $this->makeUser(approved: true, superAdmin: true)->superblogs()->create([
                 'template_id' => Superblog::query()->value('template_id'),
                 'name' => 'Teknikbyn',
-                'slug' => $slug,
             ]);
         $superblog->update(['status' => 'published', 'domain' => $domain]);
 

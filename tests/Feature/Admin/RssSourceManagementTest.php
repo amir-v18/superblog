@@ -283,7 +283,6 @@ class RssSourceManagementTest extends TestCase
         $user = User::factory()->create();
         $user->approval_status = 'approved';
         $user->is_super_admin = $isAdmin;
-        $user->has_all_superblogs_access = false;
         $user->save();
 
         return $user;
@@ -293,15 +292,12 @@ class RssSourceManagementTest extends TestCase
     {
         $template = Template::create([
             'name' => "Template {$slug}",
-            'slug' => "template-{$slug}",
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->getKey(),
             'name' => str($slug)->replace('-', ' ')->title()->toString(),
-            'slug' => $slug,
         ]);
     }
 }

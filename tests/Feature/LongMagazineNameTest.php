@@ -62,11 +62,10 @@ class LongMagazineNameTest extends TestCase
     private function magazine(string $slug, string $name): array
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $template = Template::firstOrCreate(['slug' => $slug], ['name' => $slug, 'layout' => 'layouts.public', 'is_active' => true]);
+        $template = Template::firstOrCreate(['name' => $slug], ['is_active' => true]);
         $superblog = $admin->superblogs()->create([
             'template_id' => $template->id,
             'name' => $name,
-            'slug' => str($name)->slug().'-'.$slug,
         ]);
 
         return [$admin, $superblog];

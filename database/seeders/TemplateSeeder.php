@@ -25,12 +25,6 @@ class TemplateSeeder extends Seeder
             // seed_key is intentionally not mass assignable; this trusted catalog is the only creation path.
             Template::unguarded(fn () => Template::firstOrCreate(['seed_key' => $seedKey], [
                 'name' => $entry['name'],
-                // Retained only because the legacy column is still required; application behavior never reads it.
-                'slug' => $seedKey,
-                'description' => $entry['description'],
-                // The generic page layout, the only one Template::availableLayouts() allows. The site itself
-                // is picked by 'site' in the registry, not by this column.
-                'layout' => 'layouts.public',
                 'is_active' => true,
             ]));
         }

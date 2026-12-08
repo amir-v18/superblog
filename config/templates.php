@@ -3,9 +3,10 @@
 /*
  * The templates the code knows about, keyed by immutable templates.seed_key values.
  *
- * Only what the code needs lives here: which template is preselected, which theme belongs to it
- * and which views render its site. Name and description stay in the database, where
- * admins can edit them; the texts below are only used when TemplateSeeder creates a missing row.
+ * Only what the code needs lives here: which template is preselected, which theme belongs to it,
+ * which views render its site and the description shown in the "Nytt magasin" modal. The name lives
+ * in the database, where admins can rename it; 'name' below is only used when TemplateSeeder creates
+ * a missing row.
  *
  * The order of 'list' is the order of the cards in the "Nytt magasin" modal.
  */
@@ -26,7 +27,7 @@ return [
             // The folder of the site's views (home.blade.php and so on). Not the same thing as the
             // database column "layout", which is the older generic page layout and does not pick the site.
             'site' => 'templates.news',
-            // The existing article view is shared until a template-specific article design is added.
+            // The view of one article page.
             'article_view' => 'templates.news.article',
         ],
 
@@ -35,7 +36,7 @@ return [
             'description' => 'Nyhetsblad med spalter, dubbla linjer, titelblock och retroannonser.',
             'theme' => 'budbararen',
             'site' => 'templates.classic',
-            'article_view' => 'templates.news.article',
+            'article_view' => 'templates.classic.article',
         ],
 
     ],

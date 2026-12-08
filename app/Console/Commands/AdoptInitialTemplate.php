@@ -59,9 +59,7 @@ class AdoptInitialTemplate extends Command
             return self::FAILURE;
         }
 
-        $this->table(['ID', 'Name', 'Slug', 'Layout'], [[
-            $template->getKey(), $template->name, $template->slug, $template->layout,
-        ]]);
+        $this->table(['ID', 'Name'], [[$template->getKey(), $template->name]]);
 
         if (! $this->confirm("Assign initial-editorial to template ID {$templateId}?")) {
             return self::FAILURE;

@@ -44,7 +44,6 @@ class SuperblogDeletionTest extends TestCase
         $otherSuperblog = $admin->superblogs()->create([
             'template_id' => $superblog->template_id,
             'name' => 'Other blog',
-            'slug' => 'other-blog',
         ]);
         $otherArticle = $otherSuperblog->articles()->create([
             'title' => 'Other blog article',
@@ -91,7 +90,6 @@ class SuperblogDeletionTest extends TestCase
         $this->assertDatabaseHas('articles', ['id' => $otherArticle->id]);
         $this->assertDatabaseHas('media', ['id' => $otherMedia->id]);
         Storage::disk('public')->assertExists('shared/image.jpg');
-        $this->get('/superblogs/'.$superblog->slug)->assertNotFound();
         $this->get(route('public.superblogs.articles.show', [$superblog, $article->slug]))->assertNotFound();
     }
 
@@ -118,7 +116,6 @@ class SuperblogDeletionTest extends TestCase
         $otherSuperblog = $admin->superblogs()->create([
             'template_id' => $superblog->template_id,
             'name' => 'Other blog',
-            'slug' => 'other-blog-with-rss-reference',
         ]);
         $source = $superblog->rssSources()->create([
             'name' => 'Feed to preserve',

@@ -530,15 +530,12 @@ class ArticleEditorMediaTest extends TestCase
     {
         $template = Template::create([
             'name' => 'Editor template '.$name,
-            'slug' => Str::slug($name).'-editor',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->getKey(),
             'name' => $name,
-            'slug' => Str::slug($name),
             'domain' => Str::slug($name).'.test',
         ]);
     }

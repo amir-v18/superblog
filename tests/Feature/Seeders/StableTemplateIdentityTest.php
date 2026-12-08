@@ -16,6 +16,16 @@ class StableTemplateIdentityTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // These tests run the November template-key migration, which predates the cleanup that dropped the
+        // legacy template and Superblog slug columns, so those columns are put back first.
+        (require database_path('migrations/2026_12_08_000004_drop_legacy_template_columns.php'))->down();
+        (require database_path('migrations/2026_12_08_000003_replace_superblog_slug_with_unique_name.php'))->down();
+    }
+
     public function test_migration_maps_templates_by_slug_when_database_ids_differ_and_preserves_relationships(): void
     {
         // Oliver's database uses ID 2 for Modern and ID 4 for Classic; IDs are not template identities.

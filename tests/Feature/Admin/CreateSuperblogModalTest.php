@@ -84,10 +84,10 @@ class CreateSuperblogModalTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         // Created first and alphabetically first, so only the registry can put Modern ahead of it.
-        $classic = $this->makeTemplate('Klassisk tidning', 'classic', 'Nyhetsblad med spalter, dubbla linjer, titelblock och retroannonser.');
-        $modern = $this->makeTemplate('Modern magasin', 'modern', 'Stor huvudartikel med bild, mest läst och ljusa kort. Lugnt och luftigt.');
-        $tech = $this->makeTemplate('Tech', 'tech', 'Samma struktur i mörkare ton.', active: false);
-        $editorial = $this->makeTemplate('Editorial Default', 'editorial-default', null, active: false);
+        $classic = $this->makeTemplate('Klassisk tidning', 'classic');
+        $modern = $this->makeTemplate('Modern magasin', 'modern');
+        $tech = $this->makeTemplate('Tech', 'tech', active: false);
+        $editorial = $this->makeTemplate('Editorial Default', 'editorial-default', active: false);
 
         $modal = $this->modal($admin);
         $form = $this->modalForm($admin);
@@ -126,13 +126,16 @@ class CreateSuperblogModalTest extends TestCase
         $this->assertStringContainsString('grid gap-3 sm:grid-cols-3', $form);
     }
 
-    public function test_a_template_without_description_gets_no_empty_line(): void
+    public function test_descriptions_come_from_the_registry_and_a_missing_one_gets_no_empty_line(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $this->makeTemplate('Modern magasin', 'modern', 'Stor huvudartikel med bild.');
-        $this->makeTemplate('Klassisk tidning', 'classic', null);
+        $this->makeTemplate('Modern magasin', 'modern');
+        $this->makeTemplate('Klassisk tidning', 'classic');
+        config(['templates.list.template-classic.description' => null]);
 
         $form = $this->modalForm($admin);
+
+        $this->assertStringContainsString(e(config('templates.list.template-modern.description')), $form);
 
         $this->assertSame(1, substr_count($form, '<small class="px-3 pb-3 text-xs leading-[1.4] text-studio-muted">'));
     }
@@ -140,9 +143,9 @@ class CreateSuperblogModalTest extends TestCase
     public function test_first_card_is_preselected_when_the_default_is_inactive(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $modern = $this->makeTemplate('Modern magasin', 'modern', null, active: false);
-        $other = $this->makeTemplate('Allmän', 'allman', null);
-        $classic = $this->makeTemplate('Klassisk tidning', 'classic', null);
+        $modern = $this->makeTemplate('Modern magasin', 'modern', active: false);
+        $other = $this->makeTemplate('Allmän', 'allman');
+        $classic = $this->makeTemplate('Klassisk tidning', 'classic');
 
         $form = $this->modalForm($admin);
 
@@ -155,8 +158,8 @@ class CreateSuperblogModalTest extends TestCase
     public function test_the_preselected_template_comes_from_the_registry(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $modern = $this->makeTemplate('Modern magasin', 'modern', null);
-        $classic = $this->makeTemplate('Klassisk tidning', 'classic', null);
+        $modern = $this->makeTemplate('Modern magasin', 'modern');
+        $classic = $this->makeTemplate('Klassisk tidning', 'classic');
         config(['templates.default' => 'template-classic']);
 
         $form = $this->modalForm($admin);
@@ -168,8 +171,8 @@ class CreateSuperblogModalTest extends TestCase
     public function test_the_chosen_template_is_saved(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $this->makeTemplate('Modern magasin', 'modern', null);
-        $classic = $this->makeTemplate('Klassisk tidning', 'classic', null);
+        $this->makeTemplate('Modern magasin', 'modern');
+        $classic = $this->makeTemplate('Klassisk tidning', 'classic');
 
         $this->actingAs($admin)->post(route('admin.superblogs.store'), [
             '_form' => 'create-superblog',
@@ -184,10 +187,10 @@ class CreateSuperblogModalTest extends TestCase
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $templates = [
-            'Klassisk' => [$this->makeTemplate('Klassisk tidning', 'classic', null), 'budbararen'],
-            'Modern' => [$this->makeTemplate('Modern magasin', 'modern', null), 'bondebladet'],
+            'Klassisk' => [$this->makeTemplate('Klassisk tidning', 'classic'), 'budbararen'],
+            'Modern' => [$this->makeTemplate('Modern magasin', 'modern'), 'bondebladet'],
             // Not in config/templates.php, so it has no theme of its own.
-            'Egen' => [$this->makeTemplate('Egen mall', 'egen-mall', null), Theme::DEFAULT],
+            'Egen' => [$this->makeTemplate('Egen mall', 'egen-mall'), Theme::DEFAULT],
         ];
 
         foreach ($templates as $name => [$template, $theme]) {
@@ -238,13 +241,10 @@ class CreateSuperblogModalTest extends TestCase
         return Str::between($this->modal($admin), '<form', '</form>');
     }
 
-    private function makeTemplate(string $name, string $slug, ?string $description, bool $active = true): Template
+    private function makeTemplate(string $name, string $slug, bool $active = true): Template
     {
         $template = Template::create([
             'name' => $name,
-            'slug' => $slug,
-            'description' => $description,
-            'layout' => 'layouts.public',
             'is_active' => $active,
         ]);
 

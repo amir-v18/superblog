@@ -806,15 +806,12 @@ class ManualArticleCreationTest extends TestCase
     {
         $template = Template::create([
             'name' => 'Manual article template '.$name,
-            'slug' => str($name)->slug().'-manual-template',
-            'layout' => 'layouts.public',
             'is_active' => true,
         ]);
 
         return $owner->superblogs()->create([
             'template_id' => $template->id,
             'name' => $name,
-            'slug' => str($name)->slug(),
             'domain' => str($name)->slug().'.test',
         ]);
     }

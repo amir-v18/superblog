@@ -3,9 +3,12 @@
 {{-- Real articles fill this same card; empty slots keep the existing striped placeholder. The title link's ::after
      covers the whole card, so the card is clickable while the title stays the only link for keyboards and screen readers. --}}
 <article @class(['group/card flex flex-col gap-1.75', 'relative' => $article && $superblog])>
-    <div class="aspect-16/10 overflow-hidden rounded-[3px] border-[1.5px] border-dashed border-ink/30 {{ $article?->image ? '' : $stripes }}">
+    <div class="aspect-16/10 overflow-hidden rounded-[3px] border-[1.5px] border-dashed border-ink/30 {{ $article ? '' : $stripes }}">
         @if ($article?->image)
             <x-article-image :article="$article" :superblog="$superblog" :is-preview="$isPreview" class="size-full object-cover" />
+        @elseif ($article)
+            {{-- A real article without a picture gets a themed chart instead of the empty-slot stripes. --}}
+            <x-infographic-placeholder :seed="$article->getKey()" />
         @else
             <span class="{{ $stripeLabel }}">Bild</span>
         @endif
