@@ -69,13 +69,16 @@ class GoogleAuthenticationTest extends TestCase
     {
         Socialite::fake('google', $this->googleUser('google-new', 'new@example.com'));
 
-        $this->get(route('auth.google.callback'))
-            ->assertOk()
-            ->assertSee('Skapa ett personalkonto?')
-            ->assertSee('google-new');
-        $this->assertDatabaseMissing('users', ['email' => 'new@example.com']);
-
-        $this->post(route('auth.google.create-account'))->assertRedirect(route('admin.dashboard'));
+        // No confirmation step: the first sign-in creates the pending account and lands on the approval page.
+        $this->get(route('auth.google.callback'))->assertRedirect(route('admin.dashboard'));
+        // The first visit confirms the new account; later visits only say it is still waiting.
+        $this->get(route('admin.dashboard'))->assertForbidden()
+            ->assertSee('Ditt konto är skapat')
+            ->assertSeeInOrder(['Konto skapat', 'Väntar på godkännande', 'Klart'])
+            ->assertDontSee('google-new');
+        $this->get(route('admin.dashboard'))->assertForbidden()
+            ->assertSee('Kontot väntar på godkännande')
+            ->assertDontSee('Ditt konto är skapat');
 
         $newUser = User::where('email', 'new@example.com')->firstOrFail();
         $this->assertAuthenticatedAs($newUser);

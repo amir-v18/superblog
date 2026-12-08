@@ -77,34 +77,12 @@ class GoogleAuthenticationController extends Controller
             return view('auth.google-mapping-required', $identity);
         }
 
-        // Let the operator map existing accounts before a new pending account claims this subject.
-        $request->session()->put('google.pending_identity', $identity);
-
-        return view('auth.google-account-setup', $identity);
-    }
-
-    public function createAccount(Request $request): RedirectResponse|View
-    {
-        $identity = $request->session()->get('google.pending_identity');
-        if (! is_array($identity) || ! is_string($identity['subject'] ?? null)
-            || ! is_string($identity['email'] ?? null)
-            || (! is_string($identity['name'] ?? null) && ($identity['name'] ?? null) !== null)) {
-            return to_route('login')->with('error', 'Inloggningen tog för lång tid och gick ut. Försök igen.');
-        }
-
-        $linked = User::where('google_subject', $identity['subject'])->first();
-        if ($linked) {
-            $request->session()->forget('google.pending_identity');
-
-            return $this->signIn($request, $linked);
-        }
-
-        if (User::where('email', $identity['email'])->exists()) {
-            return view('auth.google-mapping-required', $identity);
-        }
-
+        // A new Google identity becomes an ordinary pending staff account right away (decided 8 December 2026);
+        // an admin approves it under Personal. An email that already has an account is never linked automatically:
+        // that needs the operator's superblog:map-google-identity command (see the mapping-required page above).
+        $created = false;
         try {
-            $user = DB::transaction(function () use ($identity): User {
+            $user = DB::transaction(function () use ($identity, &$created): User {
                 // Recheck both unique identities inside the transaction to handle concurrent callbacks safely.
                 $linked = User::where('google_subject', $identity['subject'])->first();
                 if ($linked) {
@@ -124,6 +102,7 @@ class GoogleAuthenticationController extends Controller
                 $user->is_super_admin = false;
                 $user->google_subject = $identity['subject'];
                 $user->save();
+                $created = true;
 
                 return $user;
             });
@@ -136,7 +115,10 @@ class GoogleAuthenticationController extends Controller
             }
         }
 
-        $request->session()->forget('google.pending_identity');
+        // The approval page greets a brand-new account with a confirmation instead of only "waiting".
+        if ($created) {
+            $request->session()->flash('account_created', true);
+        }
 
         return $this->signIn($request, $user);
     }

@@ -163,7 +163,7 @@ Editors may not manage staff, templates, RSS sources, Superblog Grund settings, 
 
 Admins manage the central application, staff approval/assignments, templates, RSS settings, site settings, and the global fetch interval. Approval applies to admins as well; pending and rejected accounts cannot use admin functionality. Admins share these privileges rather than forming a hierarchy among themselves.
 
-New Google identities may create only ordinary pending staff accounts. Existing accounts are associated by an operator-controlled mapping using Google's stable subject identifier, never silently by email. Existing approval, flags, user IDs, and Superblog assignments are preserved when an identity is mapped.
+New Google identities may create only ordinary pending staff accounts. Since 8 December 2026 the first Google sign-in creates that pending account directly, without a confirmation page or showing the Google ID; the user lands on the approval-waiting page and an admin approves them under Personal. An email that already has an account still gets the mapping-required page. Existing accounts are associated by an operator-controlled mapping using Google's stable subject identifier, never silently by email. Existing approval, flags, user IDs, and Superblog assignments are preserved when an identity is mapped.
 
 ### Customer backlink removal
 
