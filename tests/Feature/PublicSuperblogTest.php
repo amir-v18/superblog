@@ -206,9 +206,10 @@ class PublicSuperblogTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_empty_one_article_and_multiple_article_homepages_keep_the_same_card_layout(): void
+    public function test_the_live_homepage_shows_only_real_articles_while_the_preview_keeps_the_empty_slots(): void
     {
-        $empty = $this->makeSuperblog('published', 'empty-layout');
+        $admin = User::factory()->create(['approval_status' => 'approved', 'is_super_admin' => true]);
+        $empty = $this->makeSuperblog('published', 'empty-layout', $admin);
         $oneArticle = $this->makeSuperblog('published', 'one-article-layout');
         $this->makeArticle($oneArticle, 'Single homepage story', 'rss', 'published', true, now());
 
@@ -221,26 +222,46 @@ class PublicSuperblogTest extends TestCase
         $oneArticleHtml = $this->get(route('public.superblogs.show', $oneArticle))->assertOk()->getContent();
         $severalArticlesHtml = $this->get(route('public.superblogs.show', $severalArticles))->assertOk()->getContent();
 
+        // Live: no striped stand-ins, and the top row only has the columns that have something in them. "Mest lästa"
+        // always stays, with a one-line note while it is empty.
+        $this->assertSame(0, substr_count($emptyHtml, '<article'));
+        $this->assertStringContainsString('grid grid-cols-1 gap-6', $emptyHtml);
+        $this->assertStringNotContainsString('Nytt från redaktionen', $emptyHtml);
+
+        $this->assertSame(1, substr_count($oneArticleHtml, '<article'));
+        $this->assertStringContainsString('grid grid-cols-[2fr_.9fr] gap-6', $oneArticleHtml);
+        $this->assertStringContainsString('Single homepage story', $oneArticleHtml);
+        $this->assertStringNotContainsString('Här visas din första artikel', $oneArticleHtml);
+        $this->assertStringNotContainsString('Nytt från redaktionen', $oneArticleHtml);
+
+        $this->assertSame(4, substr_count($severalArticlesHtml, '<article'));
+        $this->assertSame(3, substr_count($severalArticlesHtml, 'aspect-16/10'));
+        $this->assertStringContainsString('grid grid-cols-[2fr_1fr_.9fr] gap-6', $severalArticlesHtml);
+        $this->assertStringContainsString('Homepage story 4', $severalArticlesHtml);
+
         foreach ([$emptyHtml, $oneArticleHtml, $severalArticlesHtml] as $html) {
-            $this->assertStringContainsString('grid-cols-[2fr_1fr_.9fr]', $html);
-            $this->assertStringContainsString('max-[760px]:grid-cols-1', $html);
-            $this->assertStringContainsString('min-h-[470px]', $html);
-            $this->assertSame(9, substr_count($html, '<article'));
-            $this->assertSame(8, substr_count($html, 'aspect-16/10'));
+            $this->assertStringNotContainsString('rounded-[3px] bg-ink/14', $html);
+            $this->assertStringNotContainsString('Manuella artiklar visas här', $html);
+            $this->assertStringContainsString('De mest lästa artiklarna visas här snart.', $html);
         }
 
-        $this->assertStringContainsString('Single homepage story', $oneArticleHtml);
-        $this->assertStringContainsString('Homepage story 2', $severalArticlesHtml);
-        $this->assertStringContainsString('Homepage story 4', $severalArticlesHtml);
-        $this->assertStringNotContainsString('Här visas din första artikel', $oneArticleHtml);
+        // The preview keeps the full layout with every empty slot, so staff can see where articles will go.
+        $previewHtml = $this->actingAs($admin)->get(route('admin.superblogs.preview', $empty))->assertOk()->getContent();
+        $this->assertStringContainsString('grid-cols-[2fr_1fr_.9fr]', $previewHtml);
+        $this->assertSame(9, substr_count($previewHtml, '<article'));
+        $this->assertSame(8, substr_count($previewHtml, 'aspect-16/10'));
+        $this->assertStringContainsString('Här visas din första artikel', $previewHtml);
     }
 
     public function test_published_homepage_and_admin_preview_render_identical_public_content(): void
     {
         $admin = User::factory()->create(['approval_status' => 'approved', 'is_super_admin' => true]);
         $superblog = $this->makeSuperblog('published', 'matching-home', $admin);
-        $manual = $this->makeArticle($superblog, 'Manual home story', 'manual', 'published', true, now());
-        $rss = $this->makeArticle($superblog, 'RSS home story', 'rss', 'published', true, now()->subDay());
+        // Every slot is filled, since the preview also draws stand-ins for empty slots and the live page does not.
+        $articles = [$this->makeArticle($superblog, 'Manual home story', 'manual', 'published', true, now())];
+        foreach (range(1, 8) as $number) {
+            $articles[] = $this->makeArticle($superblog, "RSS home story {$number}", 'rss', 'published', true, now()->subDays($number));
+        }
 
         $publicHtml = $this->get(route('public.superblogs.show', $superblog))
             ->assertOk()
@@ -255,9 +276,9 @@ class PublicSuperblogTest extends TestCase
         $this->assertNotEmpty($publicMain);
         // The preview adds a "Redigera" link to every shown article (the manual one appears twice: lead story and
         // "Mest lästa") and links articles to the preview article page; apart from that, the content must match.
-        $this->assertSame(3, substr_count($previewMain[0], 'data-preview-edit-link'));
+        $this->assertSame(10, substr_count($previewMain[0], 'data-preview-edit-link'));
         $previewAsPublic = preg_replace('/<a [^>]*data-preview-edit-link.*?<\/a>/s', '', $previewMain[0]);
-        foreach ([$manual, $rss] as $article) {
+        foreach ($articles as $article) {
             $previewAsPublic = str_replace(
                 route('admin.superblogs.preview.article', [$superblog, $article]),
                 route('public.superblogs.articles.show', [$superblog, $article->published_slug]),

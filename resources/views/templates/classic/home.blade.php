@@ -4,7 +4,7 @@
     $themeName = Theme::name($theme);
     $themeStyle = Theme::cssVariables($theme);
     // Articles arrive newest first and fill the page in reading order: the lead story, two news items on the left
-    // and the rows of four. A slot without an article keeps its stand-in. The "Mest lästa" list on the right has
+    // and the rows of four. A slot without an article keeps its stand-in in the admin preview. The "Mest lästa" list on the right has
     // its own articles ($manualArticles), as on the Modern front page.
     $lead = $articles->first();
     $news = $articles->slice(1, 2)->values();
@@ -20,6 +20,21 @@
     $textLine = 'h-[11px] rounded-[3px] bg-ink/14';
     $headLine = 'h-[26px] rounded-[3px] bg-ink/14';
     $byline = 'font-caps text-[11px] tracking-[.12em] text-muted uppercase';
+    // Stand-ins and hints for staff are only drawn in the admin preview, so staff can see the full layout. The live
+    // site shows only what exists, and the top row drops the columns that would be empty.
+    $showStandIns = $isPreview ?? false;
+    $showNews = $news->isNotEmpty() || $showStandIns;
+    $showLead = $lead !== null || $showStandIns;
+    // "Mest lästa" is always there; while it has no articles, the live site says so in one line.
+    $showMostRead = true;
+    $topColumns = match (true) {
+        ! $showLead => 'grid-cols-1',
+        $showNews && $showMostRead => 'grid-cols-[1fr_2.3fr_1fr] @max-[1000px]:grid-cols-2',
+        $showNews => 'grid-cols-[1fr_2.3fr] @max-[1000px]:grid-cols-1',
+        $showMostRead => 'grid-cols-[2.3fr_1fr] @max-[1000px]:grid-cols-1',
+        default => 'grid-cols-1',
+    };
+    $hasRows = $rows->first()->isNotEmpty() || $showStandIns;
 @endphp
 <!DOCTYPE html>
 {{-- Front page of a newspaper-style magazine: a centred sheet of paper on a desk-coloured background. --}}
@@ -45,14 +60,16 @@
         </header>
 
         <main>
-            @if ($isFirstPage)
+            @if ($isFirstPage && ($showLead || $showMostRead))
             {{-- Narrower sheets put the lead story first: across the full width with the two side columns below it,
                  and on phones one column under the other. --}}
-            <div class="grid grid-cols-[1fr_2.3fr_1fr] pt-[18px] pb-2 @max-[1000px]:grid-cols-2 @max-[640px]:flex @max-[640px]:flex-col">
-                <section aria-labelledby="news-heading" class="min-w-0 pr-5 @max-[1000px]:border-r @max-[1000px]:border-line @max-[640px]:mb-3.5 @max-[640px]:border-r-0 @max-[640px]:pr-0">
+            <div class="grid {{ $topColumns }} pt-[18px] pb-2 @max-[640px]:flex @max-[640px]:flex-col">
+                @if ($showNews)
+                <section aria-labelledby="news-heading" @class(['min-w-0 pr-5 @max-[640px]:mb-3.5 @max-[640px]:border-r-0 @max-[640px]:pr-0', '@max-[1000px]:border-r @max-[1000px]:border-line' => $showMostRead, '@max-[1000px]:pr-0' => ! $showMostRead])>
                     <x-classic.ornament id="news-heading">Dagens nyheter</x-classic.ornament>
                     @foreach (range(0, 1) as $slot)
                         @php($story = $news->get($slot))
+                        @continue(! $story && ! $showStandIns)
                         <article class="group/card relative mb-3.5 border-b border-line pb-3.5 last:border-b-0">
                             @if ($story)
                                 @if ($story->image)
@@ -74,9 +91,11 @@
                         </article>
                     @endforeach
                 </section>
+                @endif
 
+                @if ($showLead)
                 {{-- The magazine name stays the page's single H1, as on the Modern front page, so the lead story is an H2. --}}
-                <section aria-label="Huvudartikel" class="group/card relative min-w-0 border-x border-line px-5 @max-[1000px]:order-first @max-[1000px]:col-span-full @max-[1000px]:mb-3.5 @max-[1000px]:border-x-0 @max-[1000px]:border-b @max-[1000px]:px-0 @max-[1000px]:pb-3.5 @max-[640px]:border-b-0 @max-[640px]:pb-0">
+                <section aria-label="Huvudartikel" @class(['group/card relative min-w-0 border-line @max-[1000px]:order-first @max-[1000px]:col-span-full @max-[1000px]:mb-3.5 @max-[1000px]:border-x-0 @max-[1000px]:border-b @max-[1000px]:px-0 @max-[1000px]:pb-3.5 @max-[640px]:border-b-0 @max-[640px]:pb-0', 'border-l pl-5' => $showNews, 'border-r pr-5' => $showMostRead])>
                     @if ($lead)
                         <h2 class="mt-1 text-center font-display text-[clamp(34px,4.4cqw,62px)] leading-[1.02] font-black tracking-[-.01em] text-balance @max-[640px]:text-[34px]">
                             <a href="{{ \App\Support\ArticlePage::url($superblog, $lead, $isPreview ?? false) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:text-primary">{{ $lead->title }}</a>
@@ -89,9 +108,11 @@
                         <p class="mt-2 mb-3.5 border-y border-line py-[5px] text-center {{ $byline }}">Här visas din första artikel</p>
                     @endif
                     <div class="classic-plate mb-3">
-                        <div class="aspect-[16/9] {{ $lead?->image ? '' : $stripes }}">
+                        <div class="aspect-[16/9] {{ $lead ? '' : $stripes }}">
                             @if ($lead?->image)
                                 <x-article-image :article="$lead" :superblog="$superblog" :is-preview="$isPreview ?? false" class="size-full object-cover" />
+                            @elseif ($lead)
+                                <x-infographic-placeholder :seed="$lead->getKey()" />
                             @else
                                 <span class="{{ $stripeLabel }}">Huvudbild</span>
                             @endif
@@ -105,13 +126,17 @@
                         <div class="my-[7px] w-[26%] {{ $textLine }}"></div>
                     @endunless
                 </section>
+                @endif
 
-                {{-- The same rule as the Modern front page: the newest published manual articles. Stand-ins only while
-                     the magazine has no articles at all; with articles but no manual ones, a short note says why the
+                {{-- The same rule as the Modern front page: the newest published manual articles. Stand-ins (preview only)
+                     while the magazine has no articles at all; with articles but no manual ones, a short note says why the
                      list is empty. The list itself is numbered for screen readers, so the printed numbers are skipped. --}}
-                <section aria-labelledby="most-read-heading" class="min-w-0 pl-5 @max-[640px]:mb-3.5 @max-[640px]:pl-0">
+                @if ($showMostRead)
+                <section aria-labelledby="most-read-heading" @class(['min-w-0 @max-[640px]:mb-3.5 @max-[640px]:pl-0', 'pl-5' => $showLead])>
                     <x-classic.ornament id="most-read-heading">Mest lästa</x-classic.ornament>
-                    @if ($manualArticles->isNotEmpty() || $articles->isEmpty())
+                    @if ($manualArticles->isEmpty() && ! $showStandIns)
+                        <p class="mb-3.5 border-b border-dotted border-line py-[7px] text-sm leading-[1.3] text-muted">De mest lästa artiklarna visas här snart.</p>
+                    @elseif ($manualArticles->isNotEmpty() || $articles->isEmpty())
                         <ol class="mb-3.5">
                             @forelse ($manualArticles as $article)
                                 <li class="group/card relative grid grid-cols-[22px_1fr] items-center gap-2 border-b border-dotted border-line py-[7px] text-sm leading-[1.3]">
@@ -138,9 +163,11 @@
                         <p class="mb-3.5 border-b border-dotted border-line py-[7px] text-sm leading-[1.3] text-muted">Manuella artiklar visas här när de publiceras.</p>
                     @endif
                 </section>
+                @endif
             </div>
             @endif
 
+            @if ($hasRows)
             <section aria-labelledby="more-heading" class="mt-[18px] border-t-4 border-double border-line pt-3">
                 <x-classic.ornament id="more-heading">{{ $isFirstPage ? 'Ur dagens tidning' : 'Äldre artiklar · Sida '.$articlePages->currentPage() }}</x-classic.ornament>
                 {{-- Four in a row, two by two on narrower sheets (the third one then starts a new row without a rule
@@ -148,13 +175,15 @@
                      out on its own, so the first and third in each set get those same rules. --}}
                 @foreach ($rows as $index => $row)
                     <div class="grid grid-cols-4 @max-[1000px]:grid-cols-2 @max-[1000px]:gap-y-4 @max-[640px]:grid-cols-1 {{ $index > 0 ? 'mt-4' : '' }}">
-                        @foreach ($index === 0 && $isFirstPage ? range(0, 3) : $row->keys() as $slot)
+                        @foreach ($index === 0 && $isFirstPage && $showStandIns ? range(0, 3) : $row->keys() as $slot)
                             @php($story = $row->get($slot))
                             <article class="group/card relative min-w-0 border-l border-line px-4 first:border-l-0 first:pl-0 last:pr-0 @max-[1000px]:nth-3:border-l-0 @max-[1000px]:nth-3:pl-0 @max-[640px]:border-b @max-[640px]:border-l-0 @max-[640px]:px-0 @max-[640px]:pb-3">
                                 <div class="classic-plate mb-3">
-                                    <div class="aspect-[16/9] {{ $story?->image ? '' : $stripes }}">
+                                    <div class="aspect-[16/9] {{ $story ? '' : $stripes }}">
                                         @if ($story?->image)
                                             <x-article-image :article="$story" :superblog="$superblog" :is-preview="$isPreview ?? false" class="size-full object-cover" />
+                                        @elseif ($story)
+                                            <x-infographic-placeholder :seed="$story->getKey()" />
                                         @else
                                             <span class="{{ $stripeLabel }}">Bild</span>
                                         @endif
@@ -175,6 +204,7 @@
                     </div>
                 @endforeach
             </section>
+            @endif
 
             @if ($articlePages->hasPages())
                 <div class="mt-[22px]">
