@@ -144,6 +144,25 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($pending);
     }
 
+    public function test_the_sidebar_shows_only_oversikt_until_the_account_is_approved(): void
+    {
+        // A super admin flag does not help before approval: every admin route except the status page needs it.
+        $pending = $this->makeUser('pending@example.com', 'pending', true);
+        $approved = $this->makeUser('approved@example.com', 'approved');
+
+        $this->actingAs($pending)->get(route('admin.dashboard'))
+            ->assertForbidden()
+            ->assertSee(route('admin.dashboard'), false)
+            ->assertDontSee(route('admin.warnings.index'), false)
+            ->assertDontSee(route('admin.backlinks.index'), false)
+            ->assertDontSee(route('admin.superblogs.drafts'), false);
+
+        $this->actingAs($approved)->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee(route('admin.warnings.index'), false)
+            ->assertSee(route('admin.backlinks.index'), false);
+    }
+
     public function test_mapping_command_requires_explicit_valid_admin_and_never_overwrites(): void
     {
         $admin = $this->makeUser('admin@example.com', 'approved', true);
