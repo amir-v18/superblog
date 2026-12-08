@@ -31,7 +31,9 @@
     <a href="#main" class="sr-only rounded-lg bg-studio-brand px-4 py-2 text-sm font-semibold text-studio-on-brand focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50">Hoppa till innehållet</a>
 
     {{-- A fixed-height sidebar from lg. Below lg it sits above the content, and app.js folds the menu behind the
-         "Meny" button so pages start near the top; without JS the whole menu stays visible. --}}
+         "Meny" button so pages start near the top; without JS the whole menu stays visible.
+         Off by default: a page that defines @section('no-sidebar') (only the login page) is shown without it. --}}
+    @sectionMissing('no-sidebar')
     <aside class="flex flex-col gap-5.5 border-studio-contrast/6 bg-studio-side px-3.5 py-5.5 text-studio-side-ink lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-r studio-light:border-studio-line studio-light:max-lg:border-b">
         <div class="flex items-center justify-between gap-3">
             <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.75 px-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-studio-brand">
@@ -162,6 +164,7 @@
             </div>
         @endauth
     </aside>
+    @endif
 
     {{-- Mode switch in the top right corner of every page, the builder included, at every width. It takes no room,
          so nothing else moves; 8 px from the page edge and 28 px tall, it ends 4 px above the opening row of the
