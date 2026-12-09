@@ -165,15 +165,23 @@ Admins manage the central application, staff approval/assignments, templates, RS
 
 New Google identities may create only ordinary pending staff accounts. Since 8 December 2026 the first Google sign-in creates that pending account directly, without a confirmation page or showing the Google ID; the user lands on the approval-waiting page and an admin approves them under Personal. An email that already has an account still gets the mapping-required page. Existing accounts are associated by an operator-controlled mapping using Google's stable subject identifier, never silently by email. Existing approval, flags, user IDs, and Superblog assignments are preserved when an identity is mapped.
 
+### Customer link overview
+
+The sidebar entry `Kundlänkar` (`/admin/kundlankar`, renamed from `Ta bort kundlänkar` on 9 December 2026; the old `/admin/backlankar` redirects) is one page for admins and editors, limited to the magazines they can manage (`App\Support\CustomerLinkOverview`). It counts saved customer links: brand links under Källor and the links in the text, drafts included. A customer is a link host without a leading `www.`, the same rule as removal.
+
+* Overview: totals (links, customers, magazines and articles with customer links), a customer list with links, articles and magazines per customer (most links first), and every magazine with its total links and number of customers.
+* Search: part of a domain filters the customer list; a full domain or URL that names a customer opens the customer's page.
+* Customer page (`?doman=kund.se`): how many times the customer appears per magazine, each article with its status, link texts, addresses and place (in the text or Källor), and at the end the removal below, behind a confirmation dialog.
+
 ### Customer backlink removal
 
 When a customer leaves, the application searches stored article links and links in article body content by URL host. `kund.se` and `www.kund.se` are the same customer (changed 7 December 2026; before that `www` counted as another host); other subdomains such as `shop.kund.se` are different hosts. There is no customer table in V1.
 
 Remove matching customer links, not the article and not its text: every matching link is unwrapped, so the link disappears and its text and sentence stay (decided 9 December 2026; before that, the whole sentence around a product link was removed, and an article whose sentence could not be removed safely was withdrawn with a warning). The article's publication state and selection are left unchanged.
 
-Implementation (`App\Services\BacklinkRemover`, `/admin/backlankar`, sidebar `Ta bort kundlänkar`):
+Implementation (`App\Services\BacklinkRemover`, the removal on the customer's page in `Kundlänkar`):
 
-* Admins and editors enter the customer's domain (a bare host or a URL; the host is lowercased) and see a preview of affected articles in the magazines they can manage before confirming. Editors only reach their assigned magazines.
+* Admins and editors open the customer's page in Kundlänkar (from the list, or by searching for a bare host or a URL; the host is lowercased) and see the affected articles in the magazines they can manage before confirming. Editors only reach their assigned magazines.
 * Matching is by URL host, with a leading `www.` ignored on both sides (`App\Support\CustomerUrl::host()`), in saved ArticleLinks, in body links, and in the frozen public snapshot.
 * Every matching link in the text is unwrapped and keeps its text, in `blocks_v1` and in `legacy_html` (formatting inside and around the link stays). Matching saved ArticleLinks are deleted.
 * The working copy and the published snapshot are cleaned separately, so live links disappear immediately without publishing unrelated working changes. A changed public version of a published article updates `content_modified_at`.

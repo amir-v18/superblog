@@ -90,8 +90,10 @@ Route::domain(PublicSite::centralHost())->group(function () {
             Route::get('varningar', [WarningController::class, 'index'])->name('admin.warnings.index');
             Route::post('varningar/{warning}/meddela-admin', [WarningController::class, 'report'])->name('admin.warnings.report');
             Route::post('varningar/{warning}/atgardad', [WarningController::class, 'resolve'])->name('admin.warnings.resolve');
-            Route::get('backlankar', [BacklinkRemovalController::class, 'index'])->name('admin.backlinks.index');
-            Route::delete('backlankar', [BacklinkRemovalController::class, 'destroy'])->name('admin.backlinks.destroy');
+            // Kundlänkar: overview, search for one customer, and removal of a departing customer's links.
+            Route::get('kundlankar', [BacklinkRemovalController::class, 'index'])->name('admin.backlinks.index');
+            Route::delete('kundlankar', [BacklinkRemovalController::class, 'destroy'])->name('admin.backlinks.destroy');
+            Route::get('backlankar', fn () => to_route('admin.backlinks.index', status: 301));
             Route::prefix('staff')->name('admin.staff.')->middleware('can:manage-staff')->group(function () {
                 Route::get('/', [StaffController::class, 'index'])->name('index');
                 Route::get('{user}/delete', [StaffController::class, 'confirmDeletion'])->name('confirm-delete');

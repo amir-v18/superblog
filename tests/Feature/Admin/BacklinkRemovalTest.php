@@ -45,7 +45,7 @@ class BacklinkRemovalTest extends TestCase
         ]);
 
         $this->actingAs($admin)->get(route('admin.backlinks.index', ['doman' => 'https://KUND.se/något']))
-            ->assertOk()->assertSee('1 artikel länkar')->assertSee('Bara länken försvinner');
+            ->assertOk()->assertSee('i 1 artikel')->assertSee('Bara länken försvinner');
 
         $this->delete(route('admin.backlinks.destroy'), ['doman' => 'kund.se'])
             ->assertRedirect(route('admin.backlinks.index'))
