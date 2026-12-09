@@ -568,3 +568,41 @@
         color: var(--muted);
     }
 }
+
+/*
+ * "Aktuellt just nu" (x-news-ticker). The track holds the list twice and moves left by one copy, so the loop has no
+ * seam. Hovering or focusing a link stops it; with reduced motion it stays still and scrolls.
+ */
+@keyframes news-ticker {
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+.news-ticker-viewport {
+    mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 40px), transparent);
+}
+
+.news-ticker-track {
+    animation: news-ticker var(--ticker-duration, 40s) linear infinite;
+}
+
+.news-ticker:hover .news-ticker-track,
+.news-ticker:focus-within .news-ticker-track {
+    animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .news-ticker-track {
+        animation: none;
+    }
+
+    .news-ticker-viewport {
+        overflow-x: auto;
+        mask-image: none;
+    }
+
+    .news-ticker-copy {
+        display: none;
+    }
+}

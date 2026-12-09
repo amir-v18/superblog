@@ -398,6 +398,8 @@ class SuperblogPreviewTest extends TestCase
             ->get(route('admin.superblogs.preview', $superblog))
             ->assertOk()
             ->getContent();
+        // The timeline only: the manual article also runs in the "Aktuellt just nu" ticker above it.
+        $html = substr($html, strpos($html, '<section aria-label="Förstasidan"'));
 
         $newerPosition = strpos($html, $newerRss->title);
         $olderPosition = strpos($html, $olderManual->title);

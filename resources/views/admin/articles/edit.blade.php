@@ -82,6 +82,10 @@
                         @unless ($isCreating)
                             {{-- Submits the separate form below the editor: forms cannot be nested. Copies the saved version. --}}
                             <button type="submit" form="duplicate-article" title="Skapar ett nytt utkast från den sparade versionen" class="rounded-lg border border-studio-line px-3 py-1.5 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Duplicera</button>
+                            {{-- Opens the confirmation dialog below the editor; nothing is deleted without it. --}}
+                            <button type="button" data-open-dialog="delete-article" aria-label="Ta bort artikeln permanent" title="Ta bort artikeln" class="inline-flex size-8.5 items-center justify-center rounded-lg border border-studio-line text-studio-bad hover:border-studio-bad/60 hover:bg-studio-bad/12 studio-focus-ring">
+                                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-4" xmlns="http://www.w3.org/2000/svg"><path d="M3.5 5.5h13m-11.5 0 .7 11h8.6l.7-11M7.5 5.5V3.75h5V5.5m-4.25 3v5m3.5-5v5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>
+                            </button>
                         @endunless
                     </div>
                 </div>
@@ -265,9 +269,32 @@
         @endunless
     @else
         <section class="mt-6 space-y-4 rounded-xl border border-studio-line bg-studio-panel p-6" aria-label="Artikelinnehåll (skrivskyddat)">
-            <h2 class="text-xl font-semibold">{{ $article->title }}</h2>
+            <div class="flex items-start justify-between gap-3">
+                <h2 class="text-xl font-semibold">{{ $article->title }}</h2>
+                <button type="button" data-open-dialog="delete-article" aria-label="Ta bort artikeln permanent" title="Ta bort artikeln" class="inline-flex size-8.5 shrink-0 items-center justify-center rounded-lg border border-studio-line text-studio-bad hover:border-studio-bad/60 hover:bg-studio-bad/12 studio-focus-ring">
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-4" xmlns="http://www.w3.org/2000/svg"><path d="M3.5 5.5h13m-11.5 0 .7 11h8.6l.7-11M7.5 5.5V3.75h5V5.5m-4.25 3v5m3.5-5v5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>
+                </button>
+            </div>
             <p class="text-sm text-studio-muted">/{{ $article->slug }}</p>
             <div class="whitespace-pre-wrap">{{ $article->content }}</div>
         </section>
     @endif
+
+    @unless ($isCreating)
+        {{-- A plain form (not data-article-delete-form, which updates the list in place): after deleting, the
+             controller returns to the magazine's Innehåll tab. data-leaves-editor skips the unsaved-changes warning,
+             since the deletion was just confirmed. --}}
+        <dialog id="delete-article" aria-labelledby="delete-article-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-studio-bad/40 bg-studio-panel p-0 text-studio-ink shadow-xl backdrop:bg-black/60">
+            <div class="p-5">
+                <h2 id="delete-article-heading" class="text-lg font-semibold">Ta bort artikeln permanent?</h2>
+                <p class="mt-2 break-words text-sm text-studio-muted">“{{ $article->title }}” tas bort och kan inte återskapas.{{ $article->status === 'published' ? ' Den försvinner också från den publicerade sidan.' : '' }}{{ $article->source_type === 'rss' ? ' Den ursprungliga RSS-posten och RSS-källan finns kvar.' : '' }}</p>
+                <form method="POST" action="{{ route('admin.superblogs.articles.destroy', [$superblog, $article, 'flik' => 'innehall']) }}" data-leaves-editor class="mt-5 flex flex-wrap items-center justify-end gap-3">
+                    @csrf
+                    @method('DELETE')
+                    <button type="button" data-close-dialog class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>
+                    <button type="submit" class="rounded-lg bg-studio-bad px-3.5 py-2 text-sm font-semibold text-studio-on-bad hover:bg-studio-bad/85 studio-focus-ring">Ta bort permanent</button>
+                </form>
+            </div>
+        </dialog>
+    @endunless
 @endsection

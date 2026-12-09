@@ -61,6 +61,8 @@ class DashboardTest extends TestCase
 
         // Two accounts wait for approval.
         $this->assertMatchesRegularExpression('#href="'.preg_quote(route('admin.staff.index'), '#').'".*?>2<span class="sr-only"> konton väntar på godkännande</span>#s', $navigation);
+        // The closed Administration heading repeats the count, so it is seen without opening the group.
+        $this->assertMatchesRegularExpression('#data-nav-group="administration".*?data-nav-toggle.*?data-nav-alert[^>]*>2<span class="sr-only"> konton väntar på godkännande</span>.*?data-nav-panel#s', $navigation);
         // The group holding the open magazine is marked, so app.js never closes it.
         $this->assertMatchesRegularExpression('/data-nav-group="under-uppbyggnad"\s+data-nav-group-current/', $navigation);
         $this->assertDoesNotMatchRegularExpression('/data-nav-group="publicerade"\s+data-nav-group-current/', $navigation);

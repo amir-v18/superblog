@@ -8,6 +8,7 @@ use App\Models\Template;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
@@ -159,9 +160,9 @@ class PublicSuperblogTest extends TestCase
         foreach (range(1, 9) as $number) {
             $this->assertStringContainsString(">Timeline article {$number}<", $html);
         }
-        // Article 10 is manual, so it may still appear in "Mest lästa"; 11 and 12 belong to page 2 only.
+        // Articles 10 and 12 are manual, so they may still appear in "Mest lästa" or the "Aktuellt just nu" ticker;
+        // RSS article 11 belongs to page 2 only.
         $this->assertStringNotContainsString('>Timeline article 11<', $html);
-        $this->assertStringNotContainsString('>Timeline article 12<', $html);
         $this->assertStringContainsString('<nav aria-label="Sidor"', $html);
         $this->assertStringContainsString('href="'.route('public.superblogs.show', [$superblog, 'sida' => 2]).'" rel="next"', $html);
         $this->assertStringContainsString('<span aria-current="page"', $html);
@@ -196,6 +197,86 @@ class PublicSuperblogTest extends TestCase
         $this->get(route('public.superblogs.show', [$superblog, 'sida' => 3]))->assertNotFound();
         // An invalid page number falls back to page 1.
         $this->get(route('public.superblogs.show', [$superblog, 'sida' => 'abc']))->assertOk()->assertSee('>Timeline article 1<', false);
+    }
+
+    public function test_the_aktuellt_just_nu_ticker_repeats_mest_lasta_until_it_overflows_in_both_templates(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'ticker-home');
+        $this->makeArticle($superblog, 'RSS story stays out of the ticker', 'rss', 'published', true, now()->addMinute());
+        foreach (range(1, 5) as $number) {
+            $this->makeArticle($superblog, "Most read {$number}", 'manual', 'published', true, now()->subMinutes($number));
+        }
+
+        // While all five fit in "Mest lästa", the ticker runs the same five.
+        $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
+        preg_match('/<section aria-labelledby="ticker-heading".*?<\/section>/s', $html, $match);
+        $this->assertNotEmpty($match);
+        foreach (range(1, 5) as $number) {
+            $this->assertStringContainsString("Most read {$number}<", $match[0]);
+        }
+        $this->assertStringNotContainsString('RSS story stays out of the ticker', $match[0]);
+
+        $this->makeArticle($superblog, 'Ticker story six', 'manual', 'published', true, now()->subMinutes(6));
+        $this->makeArticle($superblog, 'Ticker story seven', 'manual', 'published', true, now()->subMinutes(7));
+
+        foreach (['template-modern', 'template-classic'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+            $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
+
+            preg_match('/<section aria-labelledby="ticker-heading".*?<\/section>/s', $html, $match);
+            $this->assertNotEmpty($match, $templateKey);
+            $ticker = $match[0];
+            $this->assertStringContainsString('Aktuellt just nu', $ticker);
+            $this->assertStringContainsString('Ticker story six', $ticker);
+            $this->assertStringContainsString('Ticker story seven', $ticker);
+            $this->assertStringNotContainsString('Most read 5', $ticker);
+            $this->assertStringNotContainsString('RSS story stays out of the ticker', $ticker);
+            // The second copy only closes the loop: hidden from screen readers and skipped by the keyboard.
+            $this->assertSame(1, substr_count($ticker, 'aria-hidden="true" class="news-ticker-copy'));
+            $this->assertSame(2, substr_count($ticker, 'tabindex="-1"'));
+        }
+    }
+
+    public function test_the_front_page_ad_slot_is_a_placeholder_only_in_the_admin_preview_in_both_templates(): void
+    {
+        $admin = User::factory()->create(['approval_status' => 'approved', 'is_super_admin' => true]);
+        $superblog = $this->makeSuperblog('published', 'ad-slot', $admin);
+        foreach (range(1, 10) as $number) {
+            $this->makeArticle($superblog, "Ad slot story {$number}", 'rss', 'published', true, now()->subMinutes($number));
+        }
+
+        foreach (['template-modern', 'template-classic'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+
+            $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();
+            $preview->assertSee('<aside aria-label="Annons"', false)->assertSee('Annonsplats');
+            $this->assertSame(1, substr_count($preview->getContent(), 'data-ad-slot'), $templateKey);
+
+            // No ads exist yet, so the live page and later preview pages have no slot.
+            $this->get(route('public.superblogs.show', $superblog))->assertOk()->assertDontSee('data-ad-slot', false);
+            $this->actingAs($admin)->get(route('admin.superblogs.preview', [$superblog, 'sida' => 2]))
+                ->assertOk()->assertDontSee('data-ad-slot', false);
+        }
+    }
+
+    public function test_every_template_header_has_inactive_logga_in_and_prenumerera_buttons(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'account-links');
+        $article = $this->makeArticle($superblog, 'Header story', 'manual', 'published', true, now());
+
+        foreach (['template-modern', 'template-classic'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+
+            foreach ([
+                route('public.superblogs.show', $superblog),
+                route('public.superblogs.articles.show', [$superblog, $article->published_slug]),
+            ] as $url) {
+                $header = Str::between($this->get($url)->assertOk()->getContent(), '<header', '</header>');
+                // Only for the look until readers have accounts: buttons that do nothing, not links to missing pages.
+                $this->assertMatchesRegularExpression('#<button type="button" aria-disabled="true" title="Kommer snart" data-account-link="login"[^>]*>Logga in</button>#', $header, "{$templateKey} {$url}");
+                $this->assertMatchesRegularExpression('#<button type="button" aria-disabled="true" title="Kommer snart" data-account-link="subscribe"[^>]*>Prenumerera</button>#', $header, "{$templateKey} {$url}");
+            }
+        }
     }
 
     public function test_unpublished_superblog_homepage_returns_not_found(): void
@@ -277,7 +358,9 @@ class PublicSuperblogTest extends TestCase
         // The preview adds a "Redigera" link to every shown article (the manual one appears twice: lead story and
         // "Mest lästa") and links articles to the preview article page; apart from that, the content must match.
         $this->assertSame(10, substr_count($previewMain[0], 'data-preview-edit-link'));
+        // The ad slot placeholder is drawn in the preview only.
         $previewAsPublic = preg_replace('/<a [^>]*data-preview-edit-link.*?<\/a>/s', '', $previewMain[0]);
+        $previewAsPublic = preg_replace('/\s*<aside aria-label="Annons".*?<\/aside>/s', '', $previewAsPublic);
         foreach ($articles as $article) {
             $previewAsPublic = str_replace(
                 route('admin.superblogs.preview.article', [$superblog, $article]),

@@ -1,4 +1,4 @@
-@props(['id', 'label', 'icon', 'count' => null, 'hasCurrent' => false, 'href' => null, 'current' => false])
+@props(['id', 'label', 'icon', 'count' => null, 'hasCurrent' => false, 'href' => null, 'current' => false, 'alert' => 0, 'alertLabel' => null])
 
 @php
     // Outline icons drawn with currentColor, so they follow the heading's colour in both admin modes.
@@ -33,8 +33,14 @@
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="size-4 shrink-0" xmlns="http://www.w3.org/2000/svg">{!! $iconPaths[$icon] !!}</svg>
                 <span class="flex-1 text-left">{{ $label }}</span>
             @endunless
+            @if ($alert > 0)
+                {{-- Something inside needs attention (e.g. accounts waiting for approval). Shown on the heading only
+                     while the group is closed; once open, the item inside shows the same badge. --}}
+                <span data-nav-alert class="rounded-full bg-studio-brand px-1.75 py-px text-[13px] font-bold text-studio-on-brand tabular-nums group-aria-expanded/toggle:hidden">{{ $alert }}@if ($alertLabel)<span class="sr-only"> {{ $alertLabel }}</span>@endif</span>
+            @endif
             @if ($count !== null)
-                <span class="rounded-full bg-studio-contrast/10 px-1.75 py-px text-[13px] font-semibold tabular-nums">{{ $count }}</span>
+                {{-- A plain, quiet number (how many magazines), not a pill, so it never reads as a notification. --}}
+                <span class="text-xs font-normal text-studio-side-muted tabular-nums opacity-80">{{ $count }}</span>
             @endif
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="size-2.5 shrink-0 opacity-60 transition-transform group-aria-expanded/toggle:rotate-90" xmlns="http://www.w3.org/2000/svg"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>

@@ -37,10 +37,11 @@
             <p class="px-2 pb-2 text-center font-logo text-[clamp(34px,5.4cqw,72px)] leading-none text-balance wrap-anywhere">
                 <a href="{{ $homeUrl }}" class="hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">{{ $siteName }}</a>
             </p>
-            <p class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t-4 border-b border-double border-line px-1 py-1.5 font-caps text-xs tracking-[.14em] uppercase @max-[640px]:justify-center @max-[640px]:text-[10px]">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t-4 border-b border-double border-line px-1 py-1.5 font-caps text-xs tracking-[.14em] uppercase @max-[640px]:justify-center @max-[640px]:text-[10px]">
                 <a href="{{ $homeUrl }}" class="hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">← Förstasidan</a>
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd[en den] D MMMM YYYY') }}</time>
-            </p>
+                <x-site-account-links variant="classic" />
+            </div>
         </header>
 
         <main>

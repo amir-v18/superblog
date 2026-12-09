@@ -44,7 +44,7 @@
 </head>
 <body @if ($isPreview ?? false) data-admin-preview-superblog-id="{{ $superblog->getKey() }}" @endif class="min-h-screen bg-desk px-5 pt-[22px] pb-[60px] font-body text-ink antialiased max-[640px]:p-0">
     {{-- Left out for now, since there is no data for them: weather and price boxes, volume number and founding
-         year, tagline, section menu, the strip of short news, ads, small ads and publisher details. --}}
+         year, tagline, section menu, small ads and publisher details. --}}
     {{-- Two kinds of breakpoints. The sheet cannot measure itself, so its own spacing and the desk around it follow
          the screen width; on phones the sheet is as wide as the screen, so both agree there. Everything inside
          follows the width of the sheet, at 1000 and 640 px. --}}
@@ -54,9 +54,13 @@
                  one line goes onto more lines of even length, and a single word wider than the sheet is broken, so the
                  page never scrolls sideways. --}}
             <h1 class="px-2 pt-1 pb-2 text-center font-logo text-[clamp(46px,8.2cqw,112px)] leading-none font-normal tracking-[-.01em] text-balance wrap-anywhere @max-[640px]:text-[clamp(44px,15cqw,64px)]"><span data-live-name>{{ $superblog->name }}</span></h1>
-            <p class="border-t-4 border-b border-double border-line px-1 py-1.5 text-center font-caps text-xs tracking-[.14em] uppercase @max-[640px]:text-[10px]">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t-4 border-b border-double border-line px-1 py-1.5 font-caps text-xs tracking-[.14em] uppercase @max-[640px]:justify-center @max-[640px]:text-[10px]">
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd[en den] D MMMM YYYY') }}</time>
-            </p>
+                <x-site-account-links variant="classic" />
+            </div>
+            @if ($isFirstPage)
+                <x-news-ticker :articles="$tickerArticles ?? collect()" :superblog="$superblog" :is-preview="$isPreview ?? false" variant="classic" class="px-1" />
+            @endif
         </header>
 
         <main>
@@ -165,6 +169,11 @@
                 </section>
                 @endif
             </div>
+            @endif
+
+            {{-- Between the top stories and the rows, on page 1 only. --}}
+            @if ($isFirstPage)
+                <x-ad-slot :is-preview="$isPreview ?? false" variant="classic" class="mt-[18px]" />
             @endif
 
             @if ($hasRows)

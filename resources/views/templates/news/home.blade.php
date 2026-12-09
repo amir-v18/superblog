@@ -36,15 +36,19 @@
     @include('templates.partials.head')
 </head>
 <body @if ($isPreview) data-admin-preview-superblog-id="{{ $superblog->getKey() }}" @endif class="flex min-h-screen flex-col bg-paper font-body leading-[1.4] text-ink antialiased">
-    {{-- Left out for now: section menu, "Logga in"/"Prenumerera", tagline, ads and newsletter. --}}
+    {{-- Left out for now: section menu, tagline and newsletter. "Logga in"/"Prenumerera" are only for the look (x-site-account-links). Ads have one slot (x-ad-slot). --}}
     <header>
-        {{-- The bar only holds the date, which is left out below 760 px, so the whole bar goes away there. --}}
-        <div class="flex justify-between border-b border-ink/14 py-2.5 text-[11px] tracking-[.1em] uppercase max-[760px]:hidden {{ $sidePadding }}">
-            <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+        {{-- The date on the left (left out below 760 px) and "Logga in"/"Prenumerera" on the right. --}}
+        <div class="flex items-center justify-between gap-4 border-b border-ink/14 py-1.5 text-[11px] tracking-[.1em] uppercase max-[760px]:justify-end {{ $sidePadding }}">
+            <time datetime="{{ now()->toDateString() }}" class="max-[760px]:hidden">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+            <x-site-account-links />
         </div>
         {{-- The magazine name is the page's single H1 until articles exist. The dot is decoration, so screen readers skip it.
              A single word wider than the screen is broken, here and in the footer, so the page never scrolls sideways. --}}
         <h1 class="pt-[26px] pb-[22px] text-center font-display text-[64px] leading-none font-semibold tracking-[-.045em] wrap-anywhere max-[760px]:pt-[18px] max-[760px]:pb-[14px] max-[760px]:text-[42px]"><span data-live-name>{{ $superblog->name }}</span><span aria-hidden="true" class="text-primary italic">.</span></h1>
+        @if ($articlePages->onFirstPage())
+            <x-news-ticker :articles="$tickerArticles ?? collect()" :superblog="$superblog" :is-preview="$isPreview" class="{{ $sidePadding }}" />
+        @endif
     </header>
 
     {{-- Section labels above the cards are left out, since there are no sections yet. --}}
@@ -125,6 +129,9 @@
             </div>
         </section>
         @endif
+
+        {{-- Between the top stories and the grid, on page 1 only. --}}
+        <x-ad-slot :is-preview="$isPreview" class="pt-[26px] {{ $sidePadding }}" />
 
         @if ($latestArticles->isNotEmpty() || $showStandIns)
         <section aria-labelledby="latest-heading" class="pt-[26px] pb-2.5 {{ $sidePadding }}">

@@ -20,7 +20,8 @@ class ClassicFrontPageTest extends TestCase
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
     /** Sample texts from the design that must never reach a real page. */
-    private const DESIGN_SAMPLES = ['5 kronor', 'Vädret', 'Pris', 'Årg.', 'Grundad', 'Prenumerera', 'Annons', 'Små annonser', 'Allmän Tidning', 'Budbäraren', 'Fortsättning', 'vår medarbetare'];
+    // "Prenumerera" is left out: the header has a real (for now inactive) button with that name (x-site-account-links).
+    private const DESIGN_SAMPLES = ['5 kronor', 'Vädret', 'Pris', 'Årg.', 'Grundad', 'Annons', 'Små annonser', 'Allmän Tidning', 'Budbäraren', 'Fortsättning', 'vår medarbetare'];
 
     public function test_articles_fill_the_lead_the_news_and_the_row_in_order(): void
     {
@@ -99,7 +100,8 @@ class ClassicFrontPageTest extends TestCase
         $this->assertSame(2, substr_count($row, 'grid grid-cols-4'));
         $this->assertSame(6, substr_count($row, '<article'));
         $this->assertStringNotContainsString('rounded-[3px] bg-ink/14', $row);
-        $this->assertStringNotContainsString('Story 10<', $firstPage);
+        // Story 10 is not in the rows; as a manual article it may still run in the "Aktuellt just nu" ticker.
+        $this->assertStringNotContainsString('Story 10<', $row);
         $this->assertStringContainsString('href="'.route('admin.superblogs.preview', [$superblog, 'sida' => 2]).'"', $firstPage);
 
         // Page 2 has no lead or side columns: its nine articles (10–18) fill rows of four.
@@ -318,6 +320,8 @@ class ClassicFrontPageTest extends TestCase
 
     private function assertNothingIsMadeUp(string $html): void
     {
+        // The ad slot is a labelled placeholder (x-ad-slot), not a made-up ad from the design, so it is left out here.
+        $html = preg_replace('/<aside aria-label="Annons".*?<\/aside>/s', '', $html);
         foreach (self::DESIGN_SAMPLES as $sample) {
             $this->assertStringNotContainsString($sample, $html);
         }

@@ -75,6 +75,19 @@ class ArticleDeletionTest extends TestCase
         $this->assertDatabaseHas('rss_sources', ['id' => $source->id, 'superblog_id' => $superblog->id]);
     }
 
+    public function test_the_editor_offers_a_confirmed_delete_for_the_article(): void
+    {
+        [$staff, $superblog] = $this->makeAssignedSuperblog();
+        $article = $this->makeArticle($superblog, 'Article opened in the editor');
+
+        $this->actingAs($staff)->get(route('admin.superblogs.articles.edit', [$superblog, $article]))
+            ->assertOk()
+            ->assertSee('data-open-dialog="delete-article"', false)
+            ->assertSee('<dialog id="delete-article"', false)
+            ->assertSeeInOrder(['Ta bort artikeln permanent?', 'Article opened in the editor', 'Avbryt', 'Ta bort permanent'])
+            ->assertSee('action="'.e(route('admin.superblogs.articles.destroy', [$superblog, $article, 'flik' => 'innehall'])).'"', false);
+    }
+
     public function test_unassigned_user_cannot_delete_an_article(): void
     {
         [$staff, $superblog] = $this->makeAssignedSuperblog();
