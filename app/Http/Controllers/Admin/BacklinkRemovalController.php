@@ -33,18 +33,13 @@ class BacklinkRemovalController extends Controller
             throw ValidationException::withMessages(['doman' => 'Ange en giltig domän, till exempel kund.se.']);
         }
 
-        ['cleaned' => $cleaned, 'withdrawn' => $withdrawn] = $remover->remove($request->user(), $host);
+        $cleaned = $remover->remove($request->user(), $host);
 
         $message = match (true) {
             $cleaned === 0 => "Inga länkar till {$host} hittades.",
-            $cleaned === 1 => "Länkarna till {$host} togs bort ur 1 artikel.",
-            default => "Länkarna till {$host} togs bort ur {$cleaned} artiklar.",
+            $cleaned === 1 => "Länkarna till {$host} togs bort ur 1 artikel. Texten finns kvar.",
+            default => "Länkarna till {$host} togs bort ur {$cleaned} artiklar. Texten finns kvar.",
         };
-        if ($withdrawn > 0) {
-            $message .= $withdrawn === 1
-                ? ' I 1 artikel kunde meningen med produktlänken inte tas bort, så den har satts som utkast. Se Varningar.'
-                : " I {$withdrawn} artiklar kunde meningen med produktlänken inte tas bort, så de har satts som utkast. Se Varningar.";
-        }
 
         return to_route('admin.backlinks.index')->with('status', $message);
     }

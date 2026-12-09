@@ -106,7 +106,7 @@ class ArticleController extends Controller
             'imageUrl' => null,
             'documentError' => null,
             'brandLink' => null,
-            'productLink' => null,
+            'customerLinks' => collect(),
         ]);
     }
 
@@ -150,6 +150,7 @@ class ArticleController extends Controller
                 $documents->storeOn($article, $document);
                 $article->save();
                 $this->syncArticleLinks($article, $links);
+                $this->syncCustomerLinks($article, $this->customerLinksInDocument($document));
                 $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents, $snapshots, $publishedOldPath);
 
                 return $article;
@@ -451,8 +452,6 @@ class ArticleController extends Controller
             }
         }
 
-        $productLink = $article->articleLinks->first(fn (ArticleLink $link): bool => in_array($link->type, ['product', 'service'], true));
-
         return view('admin.articles.edit', [
             'superblog' => $superblog,
             'article' => $article,
@@ -467,7 +466,8 @@ class ArticleController extends Controller
             'imageUrl' => $article->image ? route('admin.superblogs.articles.image', [$superblog, $article]) : null,
             'documentError' => $documentError,
             'brandLink' => old('links.brand') ? (object) old('links.brand') : $article->articleLinks->firstWhere('type', 'brand'),
-            'productLink' => old('links.product') ? (object) old('links.product') : $productLink,
+            // Shown as a list under Kundlänkar; app.js keeps it in step with the links in the text while editing.
+            'customerLinks' => $article->articleLinks->filter(fn (ArticleLink $link): bool => in_array($link->type, ['product', 'service'], true))->values(),
         ]);
     }
 
@@ -596,6 +596,7 @@ class ArticleController extends Controller
                     [$document, $imageChanged, $newPath, $oldPath] = $this->syncArticleImage($article, $document, $request->validated(), $imageProcessor);
                     $this->validateImageReferences($article, $document, $documents);
                     $documents->storeOn($article, $document);
+                    $customerLinks = $this->customerLinksInDocument($document);
                 } else {
                     if ($article->content_format !== ArticleContentFormat::LegacyHtml) {
                         throw ValidationException::withMessages(['document' => 'Artikeln måste sparas med det strukturerade innehållet från redigeraren. Ladda om sidan och försök igen.']);
@@ -617,8 +618,10 @@ class ArticleController extends Controller
                         [$document, $imageChanged, $newPath, $oldPath] = $this->syncArticleImage($article, $document, $request->validated(), $imageProcessor);
                         $this->validateImageReferences($article, $document, $documents);
                         $documents->storeOn($article, $document);
+                        $customerLinks = $this->customerLinksInDocument($document);
                     } else {
                         $article->content = $safeContent;
+                        $customerLinks = $this->customerLinksInHtml($safeContent);
                         [$imageChanged, $newPath, $oldPath] = $this->syncLegacyArticleImage($article, $request->validated(), $imageProcessor);
                     }
                 }
@@ -631,6 +634,7 @@ class ArticleController extends Controller
                 if ($links !== null) {
                     $this->syncArticleLinks($article, $links);
                 }
+                $this->syncCustomerLinks($article, $customerLinks);
 
                 $article->save();
                 $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents, $snapshots, $publishedOldPath);
@@ -763,9 +767,11 @@ class ArticleController extends Controller
         $filled = fn ($link): bool => $link && trim((string) $link->url) !== '' && trim((string) $link->anchor_text) !== '';
         $errors = [];
 
-        $product = $links->first(fn ($link): bool => in_array($link->type, ['product', 'service'], true));
-        if (! $filled($product) || ! collect($bodyHrefs)->contains(fn ($href): bool => CustomerUrl::same((string) $href, (string) $product->url))) {
-            $errors['links.product.url'] = 'Lägg till en produkt- eller tjänstelänk i texten innan artikeln publiceras: markera text och välj ”Infoga produktlänk”.';
+        // At least one customer link must be in the text; an article may have several.
+        $inText = $links->filter(fn ($link): bool => in_array($link->type, ['product', 'service'], true) && $filled($link))
+            ->contains(fn ($link): bool => collect($bodyHrefs)->contains(fn ($href): bool => CustomerUrl::same((string) $href, (string) $link->url)));
+        if (! $inText) {
+            $errors['links.product.url'] = 'Lägg till minst en kundlänk i texten innan artikeln publiceras: markera text och välj ”Infoga länk”.';
         }
 
         if (! $filled($links->firstWhere('type', 'brand'))) {
@@ -1150,45 +1156,129 @@ class ArticleController extends Controller
         return json_encode($document, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
-    /** @param array<string, array{url?: ?string, anchor_text?: ?string}> $links */
+    /** @param array<string, array{url?: ?string, anchor_text?: ?string}> $links  the brand link fields (Källor) */
     private function syncArticleLinks(Article $article, array $links): bool
     {
-        $changed = false;
+        if (! array_key_exists('brand', $links)) {
+            return false;
+        }
 
-        foreach (['brand' => ['brand'], 'product' => ['product', 'service']] as $key => $types) {
-            if (! array_key_exists($key, $links)) {
-                continue;
-            }
+        $url = trim((string) ($links['brand']['url'] ?? ''));
+        $anchorText = trim((string) ($links['brand']['anchor_text'] ?? ''));
+        $existing = $article->articleLinks()->where('type', 'brand')->first();
 
-            $values = $links[$key] ?? [];
-            $url = trim((string) ($values['url'] ?? ''));
-            $anchorText = trim((string) ($values['anchor_text'] ?? ''));
-            $existing = $article->articleLinks()->whereIn('type', $types)->first();
+        if ($url === '' && $anchorText === '') {
+            $existing?->delete();
 
-            if ($url === '' && $anchorText === '') {
-                if ($existing) {
-                    $existing->delete();
-                    $changed = true;
-                }
+            return $existing !== null;
+        }
 
-                continue;
-            }
+        if (! $existing) {
+            $article->articleLinks()->create(['type' => 'brand', 'url' => $url, 'anchor_text' => $anchorText]);
 
-            $type = $key === 'brand' ? 'brand' : ($existing?->type === 'service' ? 'service' : 'product');
-            if (! $existing) {
-                $article->articleLinks()->create(['type' => $type, 'url' => $url, 'anchor_text' => $anchorText]);
-                $changed = true;
+            return true;
+        }
 
-                continue;
-            }
+        if ($existing->url !== $url || $existing->anchor_text !== $anchorText) {
+            $existing->update(['url' => $url, 'anchor_text' => $anchorText]);
 
-            if ($existing->type !== $type || $existing->url !== $url || $existing->anchor_text !== $anchorText) {
-                $existing->update(['type' => $type, 'url' => $url, 'anchor_text' => $anchorText]);
-                $changed = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Every web link in the article text is a customer link (decided 9 December 2026): the editor has one "Infoga
+     * länk", and an article may hold several. The saved text is the source of truth, so the product ArticleLinks are
+     * kept equal to its links: one per distinct address and link text, in reading order.
+     *
+     * @param  list<array{url: string, anchor_text: string}>  $customerLinks
+     */
+    private function syncCustomerLinks(Article $article, array $customerLinks): void
+    {
+        $key = fn (string $url, string $anchorText): string => $url."\n".$anchorText;
+        $wanted = collect($customerLinks)->keyBy(fn (array $link): string => $key($link['url'], $link['anchor_text']));
+        $existing = $article->articleLinks()->whereIn('type', ['product', 'service'])->orderBy('id')->get();
+
+        foreach ($existing as $link) {
+            $linkKey = $key((string) $link->url, (string) $link->anchor_text);
+            if ($wanted->has($linkKey)) {
+                $wanted->forget($linkKey);
+            } else {
+                $link->delete();
             }
         }
 
-        return $changed;
+        foreach ($wanted as $link) {
+            $article->articleLinks()->create(['type' => 'product', ...$link]);
+        }
+    }
+
+    /**
+     * Links in a block document: neighbouring runs with the same address are one link (formatting splits runs).
+     *
+     * @param  array{blocks?: list<array<string, mixed>>}  $document
+     * @return list<array{url: string, anchor_text: string}>
+     */
+    private function customerLinksInDocument(array $document): array
+    {
+        $links = [];
+        foreach ($document['blocks'] ?? [] as $block) {
+            $runLists = isset($block['runs']) ? [$block['runs']] : array_map(fn (array $item): array => $item['runs'] ?? [], $block['items'] ?? []);
+            foreach ($runLists as $runs) {
+                $current = null;
+                foreach ([...$runs, ['text' => '']] as $run) {
+                    $href = isset($run['href']) ? (string) $run['href'] : null;
+                    if ($current !== null && $href === $current['url']) {
+                        $current['anchor_text'] .= (string) $run['text'];
+
+                        continue;
+                    }
+                    if ($current !== null) {
+                        $links[] = $current;
+                    }
+                    $current = $href !== null ? ['url' => $href, 'anchor_text' => (string) $run['text']] : null;
+                }
+            }
+        }
+
+        return $this->validCustomerLinks($links);
+    }
+
+    /** @return list<array{url: string, anchor_text: string}> links in sanitized legacy HTML */
+    private function customerLinksInHtml(string $html): array
+    {
+        preg_match_all('/<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1[^>]*>(.*?)<\/a>/is', $html, $matches, PREG_SET_ORDER);
+
+        return $this->validCustomerLinks(array_map(fn (array $match): array => [
+            'url' => html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            'anchor_text' => html_entity_decode(strip_tags($match[3]), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+        ], $matches));
+    }
+
+    /**
+     * Only web addresses are customer links (mailto: and relative links in older articles stay plain links).
+     *
+     * @param  list<array{url: string, anchor_text: string}>  $links
+     * @return list<array{url: string, anchor_text: string}>
+     */
+    private function validCustomerLinks(array $links): array
+    {
+        $valid = [];
+        foreach ($links as $link) {
+            $url = trim($link['url']);
+            $anchorText = trim(preg_replace('/\s+/u', ' ', $link['anchor_text']) ?? '');
+            if (! preg_match('#^https?://#i', $url) || $anchorText === '') {
+                continue;
+            }
+            if (mb_strlen($anchorText) > 255 || mb_strlen($url) > 2048) {
+                throw ValidationException::withMessages(['content' => 'En länk i texten är för lång: länktexten får ha högst 255 tecken och adressen högst 2 048.']);
+            }
+            $valid[] = ['url' => $url, 'anchor_text' => $anchorText];
+        }
+
+        return $valid;
     }
 
     private function articleForSuperblog(Superblog $superblog, Article $article, bool $lock = false): Article

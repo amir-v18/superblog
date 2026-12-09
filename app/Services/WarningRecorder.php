@@ -62,21 +62,8 @@ class WarningRecorder
         $this->resolve(Warning::TYPE_PUBLICATION_BLOCKED, articleId: $article->getKey());
     }
 
-    /** @param list<string> $anchors link texts of the product/service links whose sentence could not be removed */
-    public function backlinkCleanupFailed(Article $article, string $host, array $anchors, bool $wasPublished): void
-    {
-        $quoted = implode(', ', array_map(fn (string $anchor): string => '"'.$anchor.'"', $anchors));
-        $outcome = $wasPublished ? 'Artikeln har dragits tillbaka och är nu ett utkast.' : 'Artikeln är avmarkerad för publicering.';
-
-        $this->raise(
-            Warning::TYPE_BACKLINK_CLEANUP_FAILED,
-            Warning::SEVERITY_WARNING,
-            $article->superblog_id,
-            "Länkarna till {$host} togs bort, men meningen med produktlänken {$quoted} kunde inte tas bort automatiskt. {$outcome} Ta bort eller skriv om meningen och publicera igen.",
-            articleId: $article->getKey(),
-        );
-    }
-
+    // Backlink cleanup no longer fails (links are only unwrapped since 9 December 2026), so no new warnings of this
+    // type are raised; older open ones still close when their article is published again.
     public function backlinkCleanupResolved(Article $article): void
     {
         $this->resolve(Warning::TYPE_BACKLINK_CLEANUP_FAILED, articleId: $article->getKey());

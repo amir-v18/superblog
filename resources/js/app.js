@@ -583,17 +583,30 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     };
 
     const syncBacklinks = () => {
-        // The product link summary in Kundlänkar follows the hidden product fields.
-        const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
-        const productText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
-        const productCurrent = form.querySelector('[data-product-link-current]');
-        const productEmpty = form.querySelector('[data-product-link-empty]');
-        if (productCurrent) {
-            productCurrent.hidden = productUrl === '';
-            productCurrent.querySelector('[data-product-link-text]').textContent = productText;
-            productCurrent.querySelector('[data-product-link-url]').textContent = productUrl;
+        // Kundlänkar lists every web link in the text (each one is a customer link), once per address and text,
+        // the same way the server reads them when the article is saved.
+        const customerList = form.querySelector('[data-customer-link-list]');
+        const customerEmpty = form.querySelector('[data-customer-link-empty]');
+        if (customerList) {
+            const seen = new Set();
+            const items = [];
+            body.querySelectorAll('a[href]').forEach((anchor) => {
+                const url = anchor.getAttribute('href').trim();
+                const text = anchor.textContent.replace(/\s+/g, ' ').trim();
+                if (!/^https?:\/\//i.test(url) || text === '' || seen.has(`${url}\n${text}`)) return;
+                seen.add(`${url}\n${text}`);
+                const item = document.createElement('li');
+                item.className = 'wrap-break-word';
+                const address = document.createElement('span');
+                address.className = 'break-all text-studio-muted';
+                address.textContent = url;
+                item.append(`”${text}” → `, address);
+                items.push(item);
+            });
+            customerList.replaceChildren(...items);
+            customerList.hidden = items.length === 0;
+            if (customerEmpty) customerEmpty.hidden = items.length > 0;
         }
-        if (productEmpty) productEmpty.hidden = productUrl !== '';
 
         if (!backlinkPreview) {
             return;
@@ -897,7 +910,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         linkNotice.hidden = false;
     };
 
-    const insertLinkFromSelection = (type) => {
+    const insertLinkFromSelection = () => {
         const range = selectedRange();
         if (!range) {
             showLinkNotice('Markera först texten i artikeln som ska bli en länk.');
@@ -905,60 +918,49 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         }
 
         savedRange = range.cloneRange();
+        // Editing an existing link starts from its address; a new link starts empty.
         const selectedAnchor = Array.from(body.querySelectorAll('a')).find((anchor) => range.intersectsNode(anchor));
-        const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
-        const initialUrl = selectedAnchor?.getAttribute('href') ?? (type === 'product' ? productUrl : '');
-        openLinkPopover(type, range.toString().trim(), initialUrl, type === 'product' ? productUrl : '');
+        openLinkPopover(range.toString().trim(), selectedAnchor?.getAttribute('href') ?? '');
     };
 
-    // Inline panel instead of window.prompt(): shows the link text, validates in place and says when a new
-    // product link replaces the current one (an article has one product link).
+    // Inline panel instead of window.prompt(): shows the link text and validates in place. Every link is a customer
+    // link, and an article may have several, so a new link never replaces another one.
     const linkPopover = form.querySelector('[data-link-popover]');
-    let linkPopoverType = 'normal';
     let linkPopoverRange = null; // The selection the link is for, even if the user clicks into the text meanwhile.
 
     const closeLinkPopover = () => {
         if (!linkPopover || linkPopover.hidden) return;
         linkPopover.hidden = true;
-        const button = form.querySelector(`[data-article-insert-link="${linkPopoverType}"]`);
+        const button = form.querySelector('[data-article-insert-link]');
         if (button && !button.disabled) button.focus();
     };
 
-    const openLinkPopover = (type, text, initialUrl, currentProductUrl) => {
+    const openLinkPopover = (text, initialUrl) => {
         if (!linkPopover) return;
-        linkPopoverType = type;
         linkPopoverRange = savedRange?.cloneRange() ?? null;
-        linkPopover.querySelector('[data-link-popover-heading]').textContent = type === 'product' ? 'Infoga produktlänk' : 'Infoga länk';
+        linkPopover.querySelector('[data-link-popover-heading]').textContent = 'Infoga länk';
         linkPopover.querySelector('[data-link-popover-text]').textContent = text;
         const urlField = linkPopover.querySelector('[data-link-popover-url]');
         urlField.value = initialUrl;
-        urlField.placeholder = type === 'product' ? 'https://' : 'https://, mailto: eller /sökväg';
+        urlField.placeholder = 'https://';
         const error = linkPopover.querySelector('[data-link-popover-error]');
         error.hidden = true;
         error.textContent = '';
-        const replaces = linkPopover.querySelector('[data-link-popover-replaces]');
-        const productAnchorText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
-        const replacesCurrent = type === 'product' && currentProductUrl !== '' && productAnchorText !== text;
-        replaces.hidden = !replacesCurrent;
-        replaces.textContent = replacesCurrent
-            ? `Ersätter den nuvarande produktlänken ”${productAnchorText || currentProductUrl}” – en artikel har en produktlänk.`
-            : '';
         if (linkNotice) linkNotice.hidden = true;
         linkPopover.hidden = false;
         urlField.focus();
         urlField.select();
     };
 
-    const linkUrlError = (href, type) => {
+    const linkUrlError = (href) => {
         if (href === '') return 'Ange en webbadress.';
         if (href.length > 2048) return 'Länken får innehålla högst 2 048 tecken.';
         if (href.startsWith('//')) return 'Webbadresser som börjar med // är inte tillåtna.';
 
         let protocol = '';
         try { protocol = new URL(href, window.location.origin).protocol; } catch {}
-        const allowedProtocols = type === 'product' ? ['http:', 'https:'] : ['http:', 'https:', 'mailto:'];
-        if (!allowedProtocols.includes(protocol) || (type === 'product' && !/^https?:\/\//i.test(href))) {
-            return type === 'product' ? 'Produktlänkar måste börja med http eller https.' : 'Använd en http-, https-, mailto- eller relativ webbadress.';
+        if (!['http:', 'https:'].includes(protocol) || !/^https?:\/\//i.test(href)) {
+            return 'Länkar måste börja med http eller https.';
         }
 
         return null;
@@ -969,7 +971,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         const href = withUrlScheme(urlField.value);
         urlField.value = href;
         const error = linkPopover.querySelector('[data-link-popover-error]');
-        const message = linkUrlError(href, linkPopoverType);
+        const message = linkUrlError(href);
         if (message) {
             error.textContent = message;
             error.hidden = false;
@@ -979,7 +981,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
 
         linkPopover.hidden = true;
         savedRange = linkPopoverRange?.cloneRange() ?? savedRange;
-        if (insertSelectedLink(href, linkPopoverType)) {
+        if (insertSelectedLink(href)) {
             if (linkNotice) linkNotice.hidden = true;
             // Back to the text, with the cursor right after the new link.
             const cursor = savedRange?.cloneRange();
@@ -1004,7 +1006,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         }
     });
 
-    const insertSelectedLink = (href, type) => {
+    const insertSelectedLink = (href) => {
         const range = savedRange?.cloneRange() ?? null;
         if (!range || !body.contains(range.commonAncestorContainer) || !range.toString().trim()) {
             showLinkNotice('Markera först texten i artikeln som ska bli en länk.');
@@ -1012,43 +1014,20 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         }
 
         const selectedText = range.toString().trim();
-        if (type === 'product' && selectedText.length > 255) {
-            showLinkNotice('En produkt- eller tjänstelänk får innehålla högst 255 tecken.');
+        if (selectedText.length > 255) {
+            showLinkNotice('En länktext får innehålla högst 255 tecken.');
             return false;
         }
-        const productUrlField = form.querySelector('[data-editor-link-url="product"]');
-        const productTextField = form.querySelector('[data-editor-link-anchor="product"]');
-        const previousProductUrl = productUrlField?.value.trim() ?? '';
-        const selectedProductAnchor = Array.from(body.querySelectorAll('a')).some((anchor) => range.intersectsNode(anchor)
-            && (anchor.hasAttribute('data-article-product-link') || anchor.href === previousProductUrl));
         const fragment = range.extractContents();
 
         // A selected link is replaced rather than nested inside another anchor.
         fragment.querySelectorAll?.('a').forEach((anchor) => anchor.replaceWith(...anchor.childNodes));
         const anchor = document.createElement('a');
         anchor.href = href;
-        if (type === 'product') {
-            anchor.rel = 'sponsored';
-            anchor.dataset.articleProductLink = '';
-        }
+        anchor.rel = 'sponsored';
+        anchor.dataset.articleProductLink = '';
         anchor.append(fragment);
         range.insertNode(anchor);
-
-        if (type === 'product') {
-            if (productUrlField) productUrlField.value = href;
-            if (productTextField) productTextField.value = selectedText;
-            body.querySelectorAll('a[data-article-product-link]').forEach((existing) => {
-                if (existing !== anchor) existing.replaceWith(...existing.childNodes);
-            });
-            if (previousProductUrl && previousProductUrl !== href) {
-                body.querySelectorAll('a').forEach((existing) => {
-                    if (existing !== anchor && existing.href === previousProductUrl) existing.replaceWith(...existing.childNodes);
-                });
-            }
-        } else if (selectedProductAnchor) {
-            if (productUrlField) productUrlField.value = '';
-            if (productTextField) productTextField.value = '';
-        }
         syncBacklinks();
 
         const cursor = document.createRange();
@@ -1066,7 +1045,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     };
 
     insertLinkButtons.forEach((button) => {
-        button.addEventListener('click', () => insertLinkFromSelection(button.dataset.articleInsertLink));
+        button.addEventListener('click', () => insertLinkFromSelection());
     });
 
     document.addEventListener('selectionchange', () => {

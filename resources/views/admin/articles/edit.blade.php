@@ -93,8 +93,8 @@
                 <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2" role="toolbar" aria-label="Textformatering">
                     <button type="button" data-article-command="bold" class="article-editor-tool" aria-label="Fetstil"><strong>B</strong></button>
                     <button type="button" data-article-command="italic" class="article-editor-tool" aria-label="Kursiv"><em>I</em></button>
-                    <button type="button" data-article-insert-link="product" class="article-editor-tool" disabled>Infoga produktlänk</button>
-                    <button type="button" data-article-insert-link="normal" class="article-editor-tool" disabled>Infoga länk</button>
+                    {{-- One kind of link: every link in the text is a customer link, and an article may have several. --}}
+                    <button type="button" data-article-insert-link class="article-editor-tool" disabled>Infoga länk</button>
                     <label class="flex items-center gap-2 rounded-lg border border-studio-line px-3 py-2 text-sm" for="article-text-size">Textstorlek
                         <select id="article-text-size" data-article-text-size class="rounded border border-studio-line bg-studio-panel px-2 py-1">
                             <option value="small">Liten</option>
@@ -110,14 +110,13 @@
                     <button type="button" data-article-add-block="numbered" class="article-editor-tool">Numrerad lista</button>
                 </div>
 
-                {{-- Opened by "Infoga produktlänk" / "Infoga länk" for the selected text; the field has no name, so it is never submitted. --}}
+                {{-- Opened by "Infoga länk" for the selected text; the field has no name, so it is never submitted. --}}
                 <div data-link-popover role="group" aria-labelledby="link-popover-heading" hidden class="mb-4 rounded-lg border border-studio-line-bright bg-studio-panel p-4 shadow-lg">
                     <p id="link-popover-heading" data-link-popover-heading class="text-sm font-semibold"></p>
                     <p class="mt-1 text-sm text-studio-muted">Länktext: <q data-link-popover-text class="break-words text-studio-ink"></q></p>
                     <label for="link-popover-url" class="mt-3 block text-sm font-medium">Webbadress</label>
-                    <input id="link-popover-url" data-link-popover-url type="text" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error link-popover-replaces"
+                    <input id="link-popover-url" data-link-popover-url type="text" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error"
                            class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
-                    <p id="link-popover-replaces" data-link-popover-replaces hidden class="mt-2 break-words text-sm text-studio-warn-ink"></p>
                     <p id="link-popover-error" data-link-popover-error hidden role="alert" class="mt-2 text-sm text-studio-bad"></p>
                     <div class="mt-4 flex flex-wrap justify-end gap-3">
                         <button type="button" data-link-popover-cancel class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>
@@ -223,10 +222,9 @@
                 @endif
             </section>
 
-            {{-- Both customer links in one place: the product link is placed in the text with "Infoga produktlänk" and
-                 summarised here (app.js keeps the summary current); the brand link is edited here and shown under Källor. --}}
-            @php($productUrl = old('links.product.url', $productLink->url ?? ''))
-            @php($productAnchor = old('links.product.anchor_text', $productLink->anchor_text ?? ''))
+            {{-- The customer links: every link placed in the text with "Infoga länk" is listed here (app.js keeps the list
+                 current while editing; the server reads them from the saved text). The brand link is edited here and
+                 shown under Källor. --}}
             {{-- Only for going live: a published article can be updated without them (see ensureCustomerLinksArePresent). --}}
             @php($customerLinksRequired = $article->source_type !== 'rss' && $article->status !== 'published')
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading" @if ($customerLinksRequired) data-customer-links-required @endif>
@@ -235,14 +233,14 @@
                     <p class="mt-1 text-sm text-studio-muted">Krävs för att publicera.</p>
                 @endif
                 <div class="mt-4 max-w-xl space-y-5">
-                    <input type="hidden" name="links[product][url]" value="{{ $productUrl }}" data-editor-link-url="product">
-                    <input type="hidden" name="links[product][anchor_text]" value="{{ $productAnchor }}" data-editor-link-anchor="product">
                     <div>
-                        <h3 class="text-sm font-medium">Produkt- eller tjänstelänk <span class="font-normal text-studio-muted">(i texten)</span> @if ($customerLinksRequired)<span class="font-semibold text-studio-bad" aria-hidden="true">*</span>@endif</h3>
-                        <p data-product-link-current @if (! filled($productUrl)) hidden @endif class="mt-1 text-sm wrap-break-word">
-                            ”<span data-product-link-text>{{ $productAnchor }}</span>” → <span data-product-link-url class="break-all text-studio-muted">{{ $productUrl }}</span>
-                        </p>
-                        <p data-product-link-empty @if (filled($productUrl)) hidden @endif class="mt-1 text-sm text-studio-muted">Markera text och välj ”Infoga produktlänk”.</p>
+                        <h3 class="text-sm font-medium">Länkar i texten @if ($customerLinksRequired)<span class="font-semibold text-studio-bad" aria-hidden="true">*</span>@endif <span class="font-normal text-studio-muted">(minst en)</span></h3>
+                        <ul data-customer-link-list @if ($customerLinks->isEmpty()) hidden @endif class="mt-1.5 space-y-1 text-sm">
+                            @foreach ($customerLinks as $customerLink)
+                                <li class="wrap-break-word">”{{ $customerLink->anchor_text }}” → <span class="break-all text-studio-muted">{{ $customerLink->url }}</span></li>
+                            @endforeach
+                        </ul>
+                        <p data-customer-link-empty @if ($customerLinks->isNotEmpty()) hidden @endif class="mt-1 text-sm text-studio-muted">Markera text och välj ”Infoga länk”.</p>
                     </div>
                     <div class="space-y-3">
                     <h3 class="text-sm font-medium">Varumärkeslänk <span class="font-normal text-studio-muted">(under Källor)</span></h3>

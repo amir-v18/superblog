@@ -11,7 +11,7 @@
 
     <h1 class="text-3xl font-semibold tracking-tight">Ta bort kundlänkar</h1>
     <p class="mt-2 max-w-2xl text-studio-muted">
-        Tar bort länkar till domänen (med och utan www). Artiklarna finns kvar, men meningar med produktlänkar tas bort.
+        Tar bort länkar till domänen (med och utan www). Bara länken försvinner: artiklarna och texten i dem finns kvar.
     </p>
 
     <form method="GET" action="{{ route('admin.backlinks.index') }}" class="mt-8 flex flex-wrap items-end gap-3">
@@ -47,9 +47,6 @@
                                     @if ($finding['saved_links'] === 0 && $finding['text_links'] === 0 && $finding['live']) · bara i den publicerade versionen @endif
                                 </p>
                             </div>
-                            @if ($finding['product_links'] > 0)
-                                <span class="text-sm text-studio-pending">Meningen med produktlänken tas bort</span>
-                            @endif
                         </li>
                     @endforeach
                 </ul>
