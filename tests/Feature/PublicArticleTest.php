@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Template;
 use App\Models\User;
 use App\Support\DemoArticle;
+use App\Support\PublicSite;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
@@ -34,7 +35,10 @@ class PublicArticleTest extends TestCase
             ->assertSee('Database article title', false)
             ->assertDontSee('alert("not rendered")')
             ->assertDontSee('Publish now')
-            ->assertDontSee('Hämta nu');
+            ->assertDontSee('Hämta nu')
+            // A plain link leads back to the front page, as on Klassisk.
+            ->assertSee('href="'.PublicSite::homeUrl($superblog).'"', false)
+            ->assertSee('← Förstasidan');
     }
 
     public function test_ai_rewritten_article_byline_uses_saved_editor_name_instead_of_rss_author(): void

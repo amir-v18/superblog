@@ -27,6 +27,11 @@
 
     @include('templates.partials.article-meta')
 
+    {{-- Back to the front page, like the Klassisk article page; $homeUrl points at the preview while previewing. --}}
+    <p class="mb-4 font-body text-sm">
+        <a href="{{ $homeUrl ?? '#' }}" class="text-muted hover:text-primary hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">← Förstasidan</a>
+    </p>
+
     <div class="rounded-lg bg-paper p-6 font-body text-ink sm:p-10">
         <article>
             <header>

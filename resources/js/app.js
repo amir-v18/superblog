@@ -1502,6 +1502,11 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         form.requestSubmit(saveButton);
     });
 
+    // A confirmed deletion leaves the editor on purpose, so it skips the unsaved-changes warning.
+    document.addEventListener('submit', (event) => {
+        if (event.target instanceof HTMLFormElement && event.target.matches('[data-leaves-editor]')) submitting = true;
+    });
+
     window.addEventListener('beforeunload', (event) => {
         if (dirty && !submitting) {
             event.preventDefault();
