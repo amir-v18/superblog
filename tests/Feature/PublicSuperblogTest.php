@@ -236,6 +236,28 @@ class PublicSuperblogTest extends TestCase
         }
     }
 
+    public function test_the_front_page_ad_slot_is_a_placeholder_only_in_the_admin_preview_in_both_templates(): void
+    {
+        $admin = User::factory()->create(['approval_status' => 'approved', 'is_super_admin' => true]);
+        $superblog = $this->makeSuperblog('published', 'ad-slot', $admin);
+        foreach (range(1, 10) as $number) {
+            $this->makeArticle($superblog, "Ad slot story {$number}", 'rss', 'published', true, now()->subMinutes($number));
+        }
+
+        foreach (['template-modern', 'template-classic'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+
+            $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();
+            $preview->assertSee('<aside aria-label="Annons"', false)->assertSee('Annonsplats');
+            $this->assertSame(1, substr_count($preview->getContent(), 'data-ad-slot'), $templateKey);
+
+            // No ads exist yet, so the live page and later preview pages have no slot.
+            $this->get(route('public.superblogs.show', $superblog))->assertOk()->assertDontSee('data-ad-slot', false);
+            $this->actingAs($admin)->get(route('admin.superblogs.preview', [$superblog, 'sida' => 2]))
+                ->assertOk()->assertDontSee('data-ad-slot', false);
+        }
+    }
+
     public function test_unpublished_superblog_homepage_returns_not_found(): void
     {
         $superblog = $this->makeSuperblog('draft', 'offline-home');
@@ -315,7 +337,9 @@ class PublicSuperblogTest extends TestCase
         // The preview adds a "Redigera" link to every shown article (the manual one appears twice: lead story and
         // "Mest lästa") and links articles to the preview article page; apart from that, the content must match.
         $this->assertSame(10, substr_count($previewMain[0], 'data-preview-edit-link'));
+        // The ad slot placeholder is drawn in the preview only.
         $previewAsPublic = preg_replace('/<a [^>]*data-preview-edit-link.*?<\/a>/s', '', $previewMain[0]);
+        $previewAsPublic = preg_replace('/\s*<aside aria-label="Annons".*?<\/aside>/s', '', $previewAsPublic);
         foreach ($articles as $article) {
             $previewAsPublic = str_replace(
                 route('admin.superblogs.preview.article', [$superblog, $article]),

@@ -36,7 +36,7 @@
     @include('templates.partials.head')
 </head>
 <body @if ($isPreview) data-admin-preview-superblog-id="{{ $superblog->getKey() }}" @endif class="flex min-h-screen flex-col bg-paper font-body leading-[1.4] text-ink antialiased">
-    {{-- Left out for now: section menu, "Logga in"/"Prenumerera", tagline, ads and newsletter. --}}
+    {{-- Left out for now: section menu, "Logga in"/"Prenumerera", tagline and newsletter. Ads have one slot (x-ad-slot). --}}
     <header>
         {{-- The bar only holds the date, which is left out below 760 px, so the whole bar goes away there. --}}
         <div class="flex justify-between border-b border-ink/14 py-2.5 text-[11px] tracking-[.1em] uppercase max-[760px]:hidden {{ $sidePadding }}">
@@ -128,6 +128,9 @@
             </div>
         </section>
         @endif
+
+        {{-- Between the top stories and the grid, on page 1 only. --}}
+        <x-ad-slot :is-preview="$isPreview" class="pt-[26px] {{ $sidePadding }}" />
 
         @if ($latestArticles->isNotEmpty() || $showStandIns)
         <section aria-labelledby="latest-heading" class="pt-[26px] pb-2.5 {{ $sidePadding }}">

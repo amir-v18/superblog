@@ -44,7 +44,7 @@
 </head>
 <body @if ($isPreview ?? false) data-admin-preview-superblog-id="{{ $superblog->getKey() }}" @endif class="min-h-screen bg-desk px-5 pt-[22px] pb-[60px] font-body text-ink antialiased max-[640px]:p-0">
     {{-- Left out for now, since there is no data for them: weather and price boxes, volume number and founding
-         year, tagline, section menu, ads, small ads and publisher details. --}}
+         year, tagline, section menu, small ads and publisher details. --}}
     {{-- Two kinds of breakpoints. The sheet cannot measure itself, so its own spacing and the desk around it follow
          the screen width; on phones the sheet is as wide as the screen, so both agree there. Everything inside
          follows the width of the sheet, at 1000 and 640 px. --}}
@@ -168,6 +168,11 @@
                 </section>
                 @endif
             </div>
+            @endif
+
+            {{-- Between the top stories and the rows, on page 1 only. --}}
+            @if ($isFirstPage)
+                <x-ad-slot :is-preview="$isPreview ?? false" variant="classic" class="mt-[18px]" />
             @endif
 
             @if ($hasRows)
