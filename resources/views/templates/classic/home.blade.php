@@ -54,9 +54,10 @@
                  one line goes onto more lines of even length, and a single word wider than the sheet is broken, so the
                  page never scrolls sideways. --}}
             <h1 class="px-2 pt-1 pb-2 text-center font-logo text-[clamp(46px,8.2cqw,112px)] leading-none font-normal tracking-[-.01em] text-balance wrap-anywhere @max-[640px]:text-[clamp(44px,15cqw,64px)]"><span data-live-name>{{ $superblog->name }}</span></h1>
-            <p class="border-t-4 border-b border-double border-line px-1 py-1.5 text-center font-caps text-xs tracking-[.14em] uppercase @max-[640px]:text-[10px]">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t-4 border-b border-double border-line px-1 py-1.5 font-caps text-xs tracking-[.14em] uppercase @max-[640px]:justify-center @max-[640px]:text-[10px]">
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd[en den] D MMMM YYYY') }}</time>
-            </p>
+                <x-site-account-links variant="classic" />
+            </div>
             @if ($isFirstPage)
                 <x-news-ticker :articles="$tickerArticles ?? collect()" :superblog="$superblog" :is-preview="$isPreview ?? false" variant="classic" class="px-1" />
             @endif

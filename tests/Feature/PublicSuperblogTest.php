@@ -8,6 +8,7 @@ use App\Models\Template;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
 
@@ -255,6 +256,26 @@ class PublicSuperblogTest extends TestCase
             $this->get(route('public.superblogs.show', $superblog))->assertOk()->assertDontSee('data-ad-slot', false);
             $this->actingAs($admin)->get(route('admin.superblogs.preview', [$superblog, 'sida' => 2]))
                 ->assertOk()->assertDontSee('data-ad-slot', false);
+        }
+    }
+
+    public function test_every_template_header_has_inactive_logga_in_and_prenumerera_buttons(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'account-links');
+        $article = $this->makeArticle($superblog, 'Header story', 'manual', 'published', true, now());
+
+        foreach (['template-modern', 'template-classic'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+
+            foreach ([
+                route('public.superblogs.show', $superblog),
+                route('public.superblogs.articles.show', [$superblog, $article->published_slug]),
+            ] as $url) {
+                $header = Str::between($this->get($url)->assertOk()->getContent(), '<header', '</header>');
+                // Only for the look until readers have accounts: buttons that do nothing, not links to missing pages.
+                $this->assertMatchesRegularExpression('#<button type="button" aria-disabled="true" title="Kommer snart" data-account-link="login"[^>]*>Logga in</button>#', $header, "{$templateKey} {$url}");
+                $this->assertMatchesRegularExpression('#<button type="button" aria-disabled="true" title="Kommer snart" data-account-link="subscribe"[^>]*>Prenumerera</button>#', $header, "{$templateKey} {$url}");
+            }
         }
     }
 

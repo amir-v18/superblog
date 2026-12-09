@@ -41,6 +41,7 @@
                 <li><a href="#" class="hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-900">Guider</a></li>
                 <li><a href="#" class="hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-900">Om oss</a></li>
             </ul>
+            <x-site-account-links :variant="$themeName ? 'modern' : 'plain'" />
         </nav>
     </header>
 

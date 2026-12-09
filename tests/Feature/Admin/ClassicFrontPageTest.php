@@ -20,7 +20,8 @@ class ClassicFrontPageTest extends TestCase
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
     /** Sample texts from the design that must never reach a real page. */
-    private const DESIGN_SAMPLES = ['5 kronor', 'Vädret', 'Pris', 'Årg.', 'Grundad', 'Prenumerera', 'Annons', 'Små annonser', 'Allmän Tidning', 'Budbäraren', 'Fortsättning', 'vår medarbetare'];
+    // "Prenumerera" is left out: the header has a real (for now inactive) button with that name (x-site-account-links).
+    private const DESIGN_SAMPLES = ['5 kronor', 'Vädret', 'Pris', 'Årg.', 'Grundad', 'Annons', 'Små annonser', 'Allmän Tidning', 'Budbäraren', 'Fortsättning', 'vår medarbetare'];
 
     public function test_articles_fill_the_lead_the_news_and_the_row_in_order(): void
     {
