@@ -45,6 +45,9 @@
         {{-- The magazine name is the page's single H1 until articles exist. The dot is decoration, so screen readers skip it.
              A single word wider than the screen is broken, here and in the footer, so the page never scrolls sideways. --}}
         <h1 class="pt-[26px] pb-[22px] text-center font-display text-[64px] leading-none font-semibold tracking-[-.045em] wrap-anywhere max-[760px]:pt-[18px] max-[760px]:pb-[14px] max-[760px]:text-[42px]"><span data-live-name>{{ $superblog->name }}</span><span aria-hidden="true" class="text-primary italic">.</span></h1>
+        @if ($articlePages->onFirstPage())
+            <x-news-ticker :articles="$tickerArticles ?? collect()" :superblog="$superblog" :is-preview="$isPreview" class="{{ $sidePadding }}" />
+        @endif
     </header>
 
     {{-- Section labels above the cards are left out, since there are no sections yet. --}}

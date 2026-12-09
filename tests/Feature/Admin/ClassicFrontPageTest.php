@@ -99,7 +99,8 @@ class ClassicFrontPageTest extends TestCase
         $this->assertSame(2, substr_count($row, 'grid grid-cols-4'));
         $this->assertSame(6, substr_count($row, '<article'));
         $this->assertStringNotContainsString('rounded-[3px] bg-ink/14', $row);
-        $this->assertStringNotContainsString('Story 10<', $firstPage);
+        // Story 10 is not in the rows; as a manual article it may still run in the "Aktuellt just nu" ticker.
+        $this->assertStringNotContainsString('Story 10<', $row);
         $this->assertStringContainsString('href="'.route('admin.superblogs.preview', [$superblog, 'sida' => 2]).'"', $firstPage);
 
         // Page 2 has no lead or side columns: its nine articles (10–18) fill rows of four.

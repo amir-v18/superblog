@@ -11,6 +11,11 @@ class SuperblogHomeContent
     /** Articles per homepage page. Page 1 fills the template's front-page slots; later pages show a plain grid. */
     public const PER_PAGE = 9;
 
+    /** Manual articles in "Mest lästa"; once there are more, the next ones go to the "Aktuellt just nu" ticker. */
+    public const MOST_READ = 5;
+
+    public const TICKER = 10;
+
     public function for(Superblog $superblog): array
     {
         $articles = $superblog->articles();
@@ -55,7 +60,7 @@ class SuperblogHomeContent
         $manualArticles = $manualArticles
             ->orderByDesc('published_at')
             ->orderByDesc('id')
-            ->limit(5)
+            ->limit(self::MOST_READ + self::TICKER)
             ->with(['image', 'rssItem'])
             ->get();
 
@@ -63,11 +68,20 @@ class SuperblogHomeContent
             $manualArticles = $manualArticles->map(fn ($article) => $this->snapshots->apply($article));
         }
 
+        // Both lists hold manual articles only, newest first, and "Mest lästa" takes the first five. While they all fit
+        // there, the "Aktuellt just nu" ticker runs the same ones; once there are more, it runs only the ones that do
+        // not fit (decided 9 December 2026).
+        $tickerArticles = $manualArticles->count() > self::MOST_READ
+            ? $manualArticles->slice(self::MOST_READ)->values()
+            : $manualArticles;
+        $manualArticles = $manualArticles->take(self::MOST_READ)->values();
+
         return [
             'theme' => Theme::forSuperblog($superblog),
             'articles' => $articles,
             'articlePages' => $articlePages,
             'manualArticles' => $manualArticles,
+            'tickerArticles' => $tickerArticles,
         ];
     }
 

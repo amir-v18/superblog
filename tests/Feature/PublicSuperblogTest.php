@@ -159,9 +159,9 @@ class PublicSuperblogTest extends TestCase
         foreach (range(1, 9) as $number) {
             $this->assertStringContainsString(">Timeline article {$number}<", $html);
         }
-        // Article 10 is manual, so it may still appear in "Mest lästa"; 11 and 12 belong to page 2 only.
+        // Articles 10 and 12 are manual, so they may still appear in "Mest lästa" or the "Aktuellt just nu" ticker;
+        // RSS article 11 belongs to page 2 only.
         $this->assertStringNotContainsString('>Timeline article 11<', $html);
-        $this->assertStringNotContainsString('>Timeline article 12<', $html);
         $this->assertStringContainsString('<nav aria-label="Sidor"', $html);
         $this->assertStringContainsString('href="'.route('public.superblogs.show', [$superblog, 'sida' => 2]).'" rel="next"', $html);
         $this->assertStringContainsString('<span aria-current="page"', $html);
@@ -196,6 +196,44 @@ class PublicSuperblogTest extends TestCase
         $this->get(route('public.superblogs.show', [$superblog, 'sida' => 3]))->assertNotFound();
         // An invalid page number falls back to page 1.
         $this->get(route('public.superblogs.show', [$superblog, 'sida' => 'abc']))->assertOk()->assertSee('>Timeline article 1<', false);
+    }
+
+    public function test_the_aktuellt_just_nu_ticker_repeats_mest_lasta_until_it_overflows_in_both_templates(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'ticker-home');
+        $this->makeArticle($superblog, 'RSS story stays out of the ticker', 'rss', 'published', true, now()->addMinute());
+        foreach (range(1, 5) as $number) {
+            $this->makeArticle($superblog, "Most read {$number}", 'manual', 'published', true, now()->subMinutes($number));
+        }
+
+        // While all five fit in "Mest lästa", the ticker runs the same five.
+        $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
+        preg_match('/<section aria-labelledby="ticker-heading".*?<\/section>/s', $html, $match);
+        $this->assertNotEmpty($match);
+        foreach (range(1, 5) as $number) {
+            $this->assertStringContainsString("Most read {$number}<", $match[0]);
+        }
+        $this->assertStringNotContainsString('RSS story stays out of the ticker', $match[0]);
+
+        $this->makeArticle($superblog, 'Ticker story six', 'manual', 'published', true, now()->subMinutes(6));
+        $this->makeArticle($superblog, 'Ticker story seven', 'manual', 'published', true, now()->subMinutes(7));
+
+        foreach (['template-modern', 'template-classic'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+            $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
+
+            preg_match('/<section aria-labelledby="ticker-heading".*?<\/section>/s', $html, $match);
+            $this->assertNotEmpty($match, $templateKey);
+            $ticker = $match[0];
+            $this->assertStringContainsString('Aktuellt just nu', $ticker);
+            $this->assertStringContainsString('Ticker story six', $ticker);
+            $this->assertStringContainsString('Ticker story seven', $ticker);
+            $this->assertStringNotContainsString('Most read 5', $ticker);
+            $this->assertStringNotContainsString('RSS story stays out of the ticker', $ticker);
+            // The second copy only closes the loop: hidden from screen readers and skipped by the keyboard.
+            $this->assertSame(1, substr_count($ticker, 'aria-hidden="true" class="news-ticker-copy'));
+            $this->assertSame(2, substr_count($ticker, 'tabindex="-1"'));
+        }
     }
 
     public function test_unpublished_superblog_homepage_returns_not_found(): void
