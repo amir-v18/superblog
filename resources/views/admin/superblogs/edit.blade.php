@@ -147,7 +147,7 @@
                                         <div class="flex items-center justify-end gap-3">
                                             @if ($rssSource->is_active)
                                                 <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
-                                                    <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
+                                                    <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 1) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
                                                     <span class="text-[13px] text-studio-muted">artiklar</span>
                                                     <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
                                                 </div>

@@ -40,7 +40,7 @@ class RssFeedFetcher
      * fetch skipped over the daily cap (decided 9 December 2026). It is separate from the daily cap (decided
      * 7 December 2026): it neither follows nor counts toward it.
      */
-    public function fetch(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity = 5): int
+    public function fetch(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity = 1): int
     {
         if ($quantity < 1 || $quantity > self::MAX_ITEMS) {
             throw new InvalidArgumentException('RSS fetch quantity must be between 1 and '.self::MAX_ITEMS.'.');

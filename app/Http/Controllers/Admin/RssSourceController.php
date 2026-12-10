@@ -99,7 +99,7 @@ class RssSourceController extends Controller
         $rssSource = $this->sourceForSuperblog($superblog, $rssSource);
         $quantity = (int) ($request->validate([
             'quantity' => ['sometimes', 'required', 'integer', 'min:1', 'max:500'],
-        ])['quantity'] ?? 5);
+        ])['quantity'] ?? 1);
 
         try {
             $imported = $fetcher->fetch($rssSource, $rewriteDispatcher, $quantity);
