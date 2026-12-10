@@ -146,15 +146,28 @@
 
             {{-- "Mest lästa" is always there; while it has no articles, the live site says so in one line. --}}
             <section aria-labelledby="most-read-heading" @class(['grid', 'grid-cols-2 max-[1000px]:grid-cols-1' => $showMostReadPicture])>
-                @if ($showMostReadPicture)
-                    <div class="min-h-[560px] overflow-hidden max-[1000px]:min-h-[320px] {{ $mostReadFirst ? '' : $stripes }}">
-                        @if ($mostReadFirst?->image)
-                            <x-article-image :article="$mostReadFirst" :superblog="$superblog" :is-preview="$isPreview" class="size-full object-cover" />
-                        @elseif ($mostReadFirst)
-                            <x-infographic-placeholder :seed="$mostReadFirst->getKey()" />
-                        @else
-                            <span class="text-[11px] font-semibold tracking-[.12em] text-ink/60 uppercase">Bild</span>
-                        @endif
+                @if ($mostReadFirst)
+                    {{-- The picture of the first article in the list links to that article, like its title. The caption
+                         sits on a solid paper-colored box, so it is readable on any picture under every theme. The
+                         number is for the eye only; screen readers get the picture's alt text and the title. --}}
+                    <a href="{{ \App\Support\ArticlePage::url($superblog, $mostReadFirst, $isPreview) }}"
+                       class="group/picture relative isolate flex min-h-[560px] items-end overflow-hidden focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-primary max-[1000px]:min-h-[320px]">
+                        <div class="absolute inset-0 -z-10">
+                            @if ($mostReadFirst->image)
+                                <x-article-image :article="$mostReadFirst" :superblog="$superblog" :is-preview="$isPreview" class="size-full object-cover" />
+                            @else
+                                <x-infographic-placeholder :seed="$mostReadFirst->getKey()" />
+                            @endif
+                        </div>
+                        <div class="m-6 flex max-w-[calc(100%-3rem)] items-baseline gap-3 bg-paper px-4 py-3 text-ink max-[760px]:m-4 max-[760px]:max-w-[calc(100%-2rem)]">
+                            <span aria-hidden="true" class="text-[11px] font-bold text-primary">01</span>
+                            <span class="min-w-0 font-display text-[18px] leading-snug font-semibold wrap-anywhere group-hover/picture:underline underline-offset-4">{{ $mostReadFirst->title }}</span>
+                        </div>
+                    </a>
+                @elseif ($showMostReadPicture)
+                    {{-- Admin preview of an empty magazine: no article to link to yet. --}}
+                    <div class="min-h-[560px] max-[1000px]:min-h-[320px] {{ $stripes }}">
+                        <span class="text-[11px] font-semibold tracking-[.12em] text-ink/60 uppercase">Bild</span>
                     </div>
                 @endif
                 <div class="flex flex-col justify-center py-20 max-[760px]:py-14 {{ $sidePadding }}">

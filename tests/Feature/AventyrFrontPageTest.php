@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Models\User;
 use App\Support\ArticleContentDocument;
+use App\Support\ArticlePage;
 use App\Support\Theme;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -99,18 +100,28 @@ class AventyrFrontPageTest extends TestCase
         $mostRead = $this->part($this->preview($admin, $superblog), '<section aria-labelledby="most-read-heading"');
 
         $this->assertStringContainsString('Mest lästa artiklar just nu', $mostRead);
-        $this->assertTrue($this->inOrder($mostRead, ['>01<', 'Manual 1<', '>02<', 'Manual 2<', '>05<', 'Manual 5<']));
-        $this->assertSame(5, substr_count($mostRead, '<li'));
+        $list = $this->part($mostRead, '<ol');
+        $this->assertTrue($this->inOrder($list, ['>01<', 'Manual 1<', '>02<', 'Manual 2<', '>05<', 'Manual 5<']));
+        $this->assertSame(5, substr_count($list, '<li'));
         $this->assertStringNotContainsString('Manual 6', $mostRead);
-        $this->assertStringContainsString('src="'.route('admin.superblogs.articles.image', [$superblog, $first]).'"', $mostRead);
-        $this->assertStringContainsString('alt="En stig genom skogen"', $mostRead);
 
-        // Without a picture, the first article's chart stands in; no stripes on a page with articles.
+        // The picture is a link to article 01, by the same rules as its title: inside the preview here.
+        $picture = $this->picture($mostRead, route('admin.superblogs.preview.article', [$superblog, $first]));
+        $this->assertStringContainsString('src="'.route('admin.superblogs.articles.image', [$superblog, $first]).'"', $picture);
+        $this->assertStringContainsString('alt="En stig genom skogen"', $picture);
+
+        // The public page links to the public article.
+        $publicMostRead = $this->part($this->publicPage($superblog), '<section aria-labelledby="most-read-heading"');
+        $this->picture($publicMostRead, ArticlePage::url($superblog, $first->fresh(), false));
+
+        // Without a picture, the first article's chart stands in, with the same link and caption; no stripes on a
+        // page with articles.
         $first->image()->delete();
         $this->snapshotPublishedArticle($first->fresh());
         $mostRead = $this->part($this->preview($admin, $superblog), '<section aria-labelledby="most-read-heading"');
+        $picture = $this->picture($mostRead, route('admin.superblogs.preview.article', [$superblog, $first]));
         $this->assertStringNotContainsString('<img', $mostRead);
-        $this->assertStringContainsString('<svg viewBox="0 0 160 100"', $mostRead);
+        $this->assertStringContainsString('<svg viewBox="0 0 160 100"', $picture);
         $this->assertStringNotContainsString('repeating-linear-gradient', $mostRead);
     }
 
@@ -140,6 +151,8 @@ class AventyrFrontPageTest extends TestCase
         $mostRead = $this->part($html, '<section aria-labelledby="most-read-heading"');
         $this->assertSame(5, substr_count($mostRead, 'h-5 w-[80%] rounded-[3px] bg-ink/14'));
         $this->assertStringContainsString('repeating-linear-gradient', $mostRead);
+        // No article yet, so the picture stand-in links nowhere.
+        $this->assertStringNotContainsString('<a ', $mostRead);
         $this->assertStringContainsString('Publicerade manuella artiklar rullar här.', $html);
         $this->assertSame(1, substr_count($html, 'data-ad-slot'));
         $this->assertSame(1, substr_count($html, '<h1'));
@@ -331,6 +344,24 @@ class AventyrFrontPageTest extends TestCase
         $this->assertSame(1, preg_match('#'.preg_quote($opening, '#').'.*?</'.$tag.'>#s', $html, $match), "Missing {$opening}");
 
         return $match[0];
+    }
+
+    /**
+     * The picture beside "Mest lästa": one link to $href holding the picture and a caption with "01" (for the eye
+     * only) and the first article's title on a solid paper-colored box.
+     */
+    private function picture(string $mostRead, string $href): string
+    {
+        $picture = $this->part($mostRead, '<a href="'.$href.'"');
+
+        $this->assertStringContainsString('class="group/picture', $picture);
+        $this->assertStringContainsString('bg-paper px-4 py-3 text-ink', $picture);
+        $this->assertStringContainsString('<span aria-hidden="true" class="text-[11px] font-bold text-primary">01</span>', $picture);
+        $this->assertStringContainsString('>Manual 1</span>', $picture);
+        // The title's own link in the list goes to the same article, so there are exactly two.
+        $this->assertSame(2, substr_count($mostRead, 'href="'.$href.'"'));
+
+        return $picture;
     }
 
     /** @param  list<string>  $needles */
