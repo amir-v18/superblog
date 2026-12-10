@@ -66,8 +66,10 @@ class AventyrFrontPageTest extends TestCase
         $this->assertTrue($this->inOrder($large, ['Story 5<', 'min-[761px]:mt-24', 'Story 6<']));
         $this->assertSame(2, substr_count($large, '<article'));
 
-        // No article on the page is left out: the rest follow "Mest lästa".
+        // No article on the page is left out: the rest follow "Mest lästa" in the same cards, with a heading for
+        // screen readers only.
         $this->assertTrue($this->inOrder($html, ['most-read-heading', 'more-heading']));
+        $this->assertStringContainsString('<h2 id="more-heading" class="sr-only">Fler artiklar</h2>', $more);
         $this->assertTrue($this->inOrder($more, ['Story 7<', 'Story 8<', 'Story 9<']));
         $this->assertSame(3, substr_count($more, '<article'));
 
@@ -203,6 +205,42 @@ class AventyrFrontPageTest extends TestCase
         $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', [$superblog, 'sida' => 2]))->assertOk()->getContent();
         $this->assertStringNotContainsString('data-ad-slot', $preview);
         $this->assertStringNotContainsString('Tid · Författare', $preview);
+    }
+
+    public function test_every_page_holds_up_to_nine_articles_with_page_links_as_in_the_other_templates(): void
+    {
+        [, $superblog] = $this->aventyrMagazine('published');
+        // RSS articles, so none of them also appears in "Mest lästa" or the ticker (manual articles only).
+        foreach (range(1, 20) as $number) {
+            $this->makeArticle($superblog, "Story {$number}", Carbon::parse('2026-12-09 14:00')->subMinutes($number), source: 'rss');
+        }
+        $pages = [1 => range(1, 9), 2 => range(10, 18), 3 => [19, 20]];
+
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+
+            foreach ($pages as $page => $numbers) {
+                $html = $this->get(route('public.superblogs.show', [$superblog, 'sida' => $page]))->assertOk()->getContent();
+
+                foreach (range(1, 20) as $number) {
+                    $expected = in_array($number, $numbers, true) ? 1 : 0;
+                    $this->assertSame($expected, substr_count($html, ">Story {$number}<"), "{$templateKey} page {$page} Story {$number}");
+                }
+                $this->assertStringContainsString('<nav aria-label="Sidor"', $html, "{$templateKey} page {$page}");
+                $this->assertStringContainsString('<span aria-current="page" class="', $html, "{$templateKey} page {$page}");
+            }
+
+            $this->get(route('public.superblogs.show', [$superblog, 'sida' => 4]))->assertNotFound();
+        }
+
+        // Äventyr's later pages are one plain set of cards, without the front page's slots.
+        $older = $this->part($this->get(route('public.superblogs.show', [$superblog, 'sida' => 2]))->getContent(), '<section aria-labelledby="older-heading"');
+        $this->assertSame(9, substr_count($older, '<article'));
+        $this->assertStringContainsString('grid grid-cols-3', $older);
+
+        // Exactly nine articles fit on one page, so there are no page links.
+        $superblog->articles()->whereIn('title', ['Story 10', 'Story 11', 'Story 12', 'Story 13', 'Story 14', 'Story 15', 'Story 16', 'Story 17', 'Story 18', 'Story 19', 'Story 20'])->delete();
+        $this->assertStringNotContainsString('<nav aria-label="Sidor"', $this->publicPage($superblog));
     }
 
     public function test_a_long_magazine_name_can_break_in_the_heading_and_the_footer(): void

@@ -193,8 +193,10 @@
             </section>
 
             @if ($moreSlots > 0)
-                <section aria-labelledby="more-heading" class="border-t border-ink/30 py-20 max-[760px]:py-14 {{ $sidePadding }}">
-                    <h2 id="more-heading" class="mb-10 border-b border-ink pb-5 {{ $sectionHeading }}">Fler artiklar</h2>
+                {{-- The rest simply continue after "Mest lästa", without a heading of their own on screen. A heading
+                     that only screen readers get keeps their titles from reading as part of "Mest lästa". --}}
+                <section aria-labelledby="more-heading" class="pt-4 pb-20 max-[760px]:pb-14 {{ $sidePadding }}">
+                    <h2 id="more-heading" class="sr-only">Fler artiklar</h2>
                     <div class="{{ $cardGrid }}">
                         @for ($slot = 0; $slot < $moreSlots; $slot++)
                             <x-aventyr.card :article="$more->get($slot)" :superblog="$superblog" :is-preview="$isPreview" />
