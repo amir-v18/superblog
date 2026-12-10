@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\ArticleRewriteServiceUnavailableException;
 use App\Models\Article;
 use App\Services\ArticleRewriteService;
+use App\Services\RssAutoPublisher;
 use App\Services\WarningRecorder;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleWorkingFingerprint;
@@ -139,6 +140,9 @@ class RewriteRssArticle implements ShouldQueue
                 GenerateArticleImage::queueFor($article, $fingerprints);
             }
         });
+
+        // Only does something when the article already had an image; otherwise the image job publishes it.
+        app(RssAutoPublisher::class)->publishIfReady($this->articleId);
     }
 
     public function failed(?Throwable $exception): void

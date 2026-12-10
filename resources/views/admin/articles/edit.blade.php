@@ -135,7 +135,7 @@
                             </div>
                             <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink opacity-45">
                                 <label for="article-author-name">Av</label>
-                                <input id="article-author-name" name="author_name" type="text" maxlength="255" value="{{ old('author_name', $article->author_name ?? ($article->rssItem?->author ?? ($isCreating ? auth()->user()->name : ''))) }}" placeholder="Redaktörens namn" aria-label="Artikelns författarnamn" class="min-w-10 max-w-full field-sizing-content border-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink outline-none focus:border-primary focus:ring-0">
+                                <input id="article-author-name" name="author_name" type="text" maxlength="255" value="{{ old('author_name', $article->author_name ?? ($isCreating ? $superblog->editorialByline() : '')) }}" placeholder="{{ $superblog->editorialByline() }}" aria-label="Artikelns författarnamn" class="min-w-10 max-w-full field-sizing-content border-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink outline-none focus:border-primary focus:ring-0">
                                 <span>Skapad: {{ ($article->created_at ?? now())->locale('sv')->isoFormat('D MMM YYYY') }}</span>
                             </div>
                         </header>

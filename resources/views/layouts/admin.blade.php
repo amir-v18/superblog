@@ -111,14 +111,13 @@
                 @php
                     $canManageStaff = Gate::allows('manage-staff');
                     $canManageTemplates = Gate::allows('viewAny', App\Models\Template::class);
-                    $canManageAppSettings = Gate::allows('manage-settings');
                 @endphp
-                @if ($canManageStaff || $canManageTemplates || $canManageAppSettings)
+                @if ($canManageStaff || $canManageTemplates)
                     <div class="mt-3">
                         <x-admin.nav-group id="administration" label="Administration" icon="settings"
                                            :alert="$canManageStaff ? $sidebarPendingStaff : 0"
                                            :alert-label="$sidebarPendingStaff === 1 ? 'konto väntar på godkännande' : 'konton väntar på godkännande'"
-                                           :has-current="request()->routeIs('admin.staff.*', 'admin.templates.*', 'admin.settings.*')">
+                                           :has-current="request()->routeIs('admin.staff.*', 'admin.templates.*')">
                             @if ($canManageStaff)
                                 <a href="{{ route('admin.staff.index') }}" @if (request()->routeIs('admin.staff.*')) aria-current="page" @endif class="{{ $navSubItemClasses }}">
                                     <span class="flex-1">Personal</span>
@@ -129,9 +128,6 @@
                             @endif
                             @if ($canManageTemplates)
                                 <a href="{{ route('admin.templates.index') }}" @if (request()->routeIs('admin.templates.*')) aria-current="page" @endif class="{{ $navSubItemClasses }}">Mallar</a>
-                            @endif
-                            @if ($canManageAppSettings)
-                                <a href="{{ route('admin.settings.edit') }}" @if (request()->routeIs('admin.settings.*')) aria-current="page" @endif class="{{ $navSubItemClasses }}">Inställningar</a>
                             @endif
                         </x-admin.nav-group>
                     </div>

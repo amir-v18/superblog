@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\ArticleContentFormat;
-use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\RssItem;
 use App\Models\RssSource;
@@ -37,8 +36,9 @@ class RssFeedFetcher
     ) {}
 
     /**
-     * Manual fetch ("Hämta nu"): imports up to $quantity new items in feed order. It is separate from the daily
-     * cap (decided 7 December 2026): it neither follows nor counts toward it.
+     * Manual fetch ("Hämta nu"): imports up to $quantity items, newest first: new ones and ones an earlier scheduled
+     * fetch skipped over the daily cap (decided 9 December 2026). It is separate from the daily cap (decided
+     * 7 December 2026): it neither follows nor counts toward it.
      */
     public function fetch(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, int $quantity = 5): int
     {
@@ -50,7 +50,8 @@ class RssFeedFetcher
     }
 
     /**
-     * Scheduled fetch: imports the newest new items up to what is left of today's cap for this source (one shared cap). Every other new
+     * Scheduled fetch: imports the newest new items up to what is left of the magazine's daily cap, which all of its
+     * feeds share (decided 9 December 2026). Every other new
      * item is saved as skipped (snapshot only, no article, no AI) so later runs never import it as a backlog.
      * Existing items are never touched, so an article an editor deleted is not recreated.
      *
@@ -61,16 +62,21 @@ class RssFeedFetcher
         return $this->withWarnings($rssSource, fn (): array => $this->fetchFeed($rssSource, $rewriteDispatcher, null));
     }
 
-    /** Scheduled imports (not skipped items) since midnight Swedish time. */
-    public static function scheduledImportsToday(RssSource $rssSource): int
+    /** Scheduled imports (not skipped items) across the magazine's feeds since midnight Swedish time. */
+    public static function scheduledImportsToday(Superblog $superblog): int
     {
-        $dayStart = CarbonImmutable::now(self::CAP_TIMEZONE)->startOfDay()->setTimezone(config('app.timezone'));
-
-        return $rssSource->rssItems()
+        return RssItem::query()
+            ->whereIn('rss_source_id', $superblog->rssSources()->select('id'))
             ->where('fetched_via', 'scheduled')
             ->whereNull('skipped_at')
-            ->where('created_at', '>=', $dayStart)
+            ->where('created_at', '>=', self::capDayStart())
             ->count();
+    }
+
+    /** Midnight Swedish time today, in the application's timezone: the daily cap's day starts here. */
+    public static function capDayStart(): CarbonImmutable
+    {
+        return CarbonImmutable::now(self::CAP_TIMEZONE)->startOfDay()->setTimezone(config('app.timezone'));
     }
 
     /**
@@ -164,16 +170,16 @@ class RssFeedFetcher
         $items = $this->parse($body);
         $scheduled = $quantity === null;
 
-        if ($scheduled) {
-            // Newest first; items without a date go last, otherwise feed order is kept (usort is stable).
-            usort($items, fn (array $a, array $b): int => ($b['published_at']?->getTimestamp() ?? PHP_INT_MIN) <=> ($a['published_at']?->getTimestamp() ?? PHP_INT_MIN));
-        }
+        // Newest first, for scheduled fetches and Hämta nu alike; items without a date go last, otherwise feed
+        // order is kept (usort is stable).
+        usort($items, fn (array $a, array $b): int => ($b['published_at']?->getTimestamp() ?? PHP_INT_MIN) <=> ($a['published_at']?->getTimestamp() ?? PHP_INT_MIN));
 
         return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity, $scheduled): array {
             // Lock in the same order as article creation so concurrent fetches share slug allocation safely.
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($rssSource->superblog_id);
             $lockedSource = $lockedSuperblog->rssSources()->whereKey($rssSource->getKey())->lockForUpdate()->firstOrFail();
-            $limit = $scheduled ? max(0, AppSetting::rssDailyLimit() - self::scheduledImportsToday($lockedSource)) : $quantity;
+            $limit = $scheduled ? max(0, $lockedSuperblog->rss_daily_limit - self::scheduledImportsToday($lockedSuperblog)) : $quantity;
+            $dayStart = self::capDayStart();
             $imported = 0;
             $skipped = 0;
             $articlesQueued = 0;
@@ -196,8 +202,25 @@ class RssFeedFetcher
                     }
                 })->first();
 
-                if ($rssItem && ($scheduled || $rssItem->skipped_at !== null)) {
-                    continue;
+                if ($rssItem && $scheduled) {
+                    // Room left in today's cap, for example after an admin raised it, takes posts skipped earlier the
+                    // same day (decided 10 December 2026). Posts skipped on earlier days stay skipped, so the cap
+                    // never turns into a backlog; Hämta nu can still take them.
+                    if ($rssItem->skipped_at === null || $rssItem->skipped_at->lt($dayStart) || $imported >= $limit || $rssItem->article()->exists()) {
+                        continue;
+                    }
+                    $rssItem->forceFill(['skipped_at' => null])->save();
+                    $imported++;
+                }
+
+                // Hämta nu also takes a post an earlier scheduled fetch skipped over the daily cap (decided
+                // 9 December 2026). Scheduled fetches never do, so the cap does not turn into a backlog.
+                if ($rssItem && $rssItem->skipped_at !== null) {
+                    if ($rssItem->article()->exists()) {
+                        continue; // An editor already made an article from it by hand.
+                    }
+                    $rssItem->forceFill(['skipped_at' => null, 'fetched_via' => 'manual'])->save();
+                    $imported++;
                 }
 
                 if (! $rssItem) {

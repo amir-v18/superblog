@@ -43,7 +43,7 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('Infoga länk')
             ->assertSee('Artikelbild')
             ->assertSee('name="author_name"', false)
-            ->assertSee('value="'.$staff->name.'"', false)
+            ->assertSee('value="Redaktionen på '.e($superblog->name).'"', false)
             ->assertSee('Skapad:')
             ->assertSee('data-editor-body', false)
             ->assertSee('data-theme="techenspraket"', false)
@@ -126,7 +126,7 @@ class ManualArticleCreationTest extends TestCase
             ->assertSessionHas('status', 'Utkastet har skapats.');
 
         $this->assertSame($superblog->id, $article->superblog_id);
-        $this->assertSame($staff->name, $article->author_name);
+        $this->assertSame('Redaktionen på '.$superblog->name, $article->author_name, 'An empty byline becomes the magazine\'s editorial team.');
         $this->assertSame('manual', $article->source_type);
         $this->assertSame('draft', $article->status);
         $this->assertNull($article->rss_item_id);

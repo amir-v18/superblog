@@ -75,6 +75,8 @@ class ArticleImageGenerationTest extends TestCase
     public function test_a_rewritten_article_waits_for_its_image_before_it_can_be_published(): void
     {
         [$admin, $superblog, $article] = $this->rewrittenRssArticle();
+        // The editor publishes by hand here; automatic publishing has its own tests below.
+        $superblog->update(['auto_publish_rss' => false]);
         $this->actingAs($admin);
 
         $this->getJson(route('admin.superblogs.articles.ai-status', $superblog))
@@ -105,6 +107,66 @@ class ArticleImageGenerationTest extends TestCase
         [, $superblog, $pending] = $this->rewrittenRssArticle();
         $pending->image()->create(['path' => 'articles/own.jpg', 'filename' => 'own.jpg', 'mime_type' => 'image/jpeg', 'alt_text' => 'Own photo']);
         $this->assertNull($pending->fresh()->ai_image_status, 'An own image replaces the pending automatic one.');
+    }
+
+    public function test_an_rss_article_publishes_itself_once_its_text_and_image_are_ready(): void
+    {
+        [, $superblog, $article] = $this->rewrittenRssArticle();
+        $this->assertTrue($superblog->auto_publish_rss, 'On by default.');
+        $this->assertSame('draft', $article->status, 'The text alone is not enough: the image comes first.');
+
+        $this->runImageJob($article);
+
+        $article->refresh();
+        $this->assertSame('published', $article->status);
+        $this->assertNotNull($article->published_at);
+        $this->assertSame('A rewritten title', $article->published_snapshot['title']);
+        $this->assertTrue($article->published_snapshot['image']['ai_generated']);
+    }
+
+    public function test_an_rss_article_stays_a_draft_when_automatic_publishing_is_off_or_its_image_failed(): void
+    {
+        [, $superblog, $article] = $this->rewrittenRssArticle();
+        $superblog->update(['auto_publish_rss' => false]);
+        $this->runImageJob($article);
+        $this->assertSame('draft', $article->fresh()->status);
+        $this->assertNotNull($article->fresh()->image, 'The image is still made.');
+
+        $this->imageStatus = 403;
+        [, , $failed] = $this->rewrittenRssArticle();
+        $job = $this->imageJobFor($failed);
+        try {
+            $job->handle(app(ArticleImageService::class), app(ArticleContentDocument::class), app(ArticleWorkingFingerprint::class));
+        } catch (\Throwable $exception) {
+            $job->failed($exception);
+        }
+        $this->assertSame('failed', $failed->fresh()->ai_image_status);
+        $this->assertSame('draft', $failed->fresh()->status, 'Without its image an editor decides.');
+    }
+
+    public function test_an_rss_article_that_already_has_an_image_publishes_right_after_its_rewrite(): void
+    {
+        [, $superblog] = $this->superblog();
+        $source = $superblog->rssSources()->create(['name' => 'News', 'url' => 'https://news.example/'.Str::uuid(), 'is_active' => true]);
+        $item = $source->rssItems()->create(['title' => 'Source title', 'url' => 'https://news.example/'.Str::uuid(), 'content' => 'Original facts.']);
+        $article = $superblog->articles()->create([
+            'rss_item_id' => $item->getKey(), 'title' => 'Source title', 'slug' => 'source-'.Str::uuid(),
+            'content' => '<p>Original facts.</p>', 'source_type' => 'rss', 'status' => 'draft', 'is_selected_for_publication' => false,
+        ]);
+        $article->image()->create(['path' => 'articles/own.jpg', 'filename' => 'own.jpg', 'mime_type' => 'image/jpeg', 'alt_text' => 'Own photo']);
+        app(ArticleRewriteDispatcher::class)->queue($article);
+        $article->refresh();
+        $this->mock(ArticleRewriteProvider::class)->shouldReceive('rewrite')->andReturn([
+            'title' => 'A rewritten title',
+            'introduction' => 'A faithful introduction that is long enough to be published as a teaser.',
+            'sections' => [['heading' => 'A section', 'paragraphs' => ['Details.'], 'bullet_items' => [], 'numbered_items' => [], 'subsections' => []]],
+        ]);
+
+        (new RewriteRssArticle((int) $article->getKey(), (string) $article->ai_job_token, app(ArticleWorkingFingerprint::class)->for($article)))
+            ->handle(app(ArticleRewriteService::class), app(ArticleContentDocument::class), app(ArticleWorkingFingerprint::class));
+
+        $this->assertSame('published', $article->fresh()->status);
+        Queue::assertNotPushed(GenerateArticleImage::class);
     }
 
     public function test_the_job_never_replaces_an_image_or_overwrites_an_edit_made_after_queueing(): void

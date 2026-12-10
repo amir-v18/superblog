@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\ArticleImageException;
 use App\Models\Article;
 use App\Services\ArticleImageService;
+use App\Services\RssAutoPublisher;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleWorkingFingerprint;
 use Illuminate\Bus\Queueable;
@@ -122,7 +123,12 @@ class GenerateArticleImage implements ShouldQueue
 
         if (! $stored) {
             Storage::disk('article_media')->delete($path);
+
+            return;
         }
+
+        // An RSS article with its text and image ready publishes itself when the magazine allows it.
+        app(RssAutoPublisher::class)->publishIfReady($this->articleId);
     }
 
     public function failed(?Throwable $exception): void

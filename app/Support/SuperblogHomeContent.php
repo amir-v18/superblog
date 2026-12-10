@@ -71,6 +71,10 @@ class SuperblogHomeContent
         // Both lists hold manual articles only, newest first, and "Mest lästa" takes the first five. While they all fit
         // there, the "Aktuellt just nu" ticker runs the same ones; once there are more, it runs only the ones that do
         // not fit (decided 9 December 2026).
+        // The cards show the magazine's byline for articles without their own, without a query per card.
+        $articles->each(fn ($article) => $article->setRelation('superblog', $superblog));
+        $manualArticles->each(fn ($article) => $article->setRelation('superblog', $superblog));
+
         $tickerArticles = $manualArticles->count() > self::MOST_READ
             ? $manualArticles->slice(self::MOST_READ)->values()
             : $manualArticles;

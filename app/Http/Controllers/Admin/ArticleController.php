@@ -20,10 +20,10 @@ use App\Support\ArticleContentStructure;
 use App\Support\ArticleDuplicator;
 use App\Support\ArticleHtmlSanitizer;
 use App\Support\ArticleImageProcessor;
+use App\Support\ArticlePublicationCheck;
 use App\Support\ArticlePublicationPlan;
 use App\Support\ArticlePublicationSnapshot;
 use App\Support\ArticleSlug;
-use App\Support\CustomerUrl;
 use App\Support\LegacyArticleDocumentConverter;
 use App\Support\SuperblogPublishingReadiness;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -43,7 +43,7 @@ use Throwable;
 class ArticleController extends Controller
 {
     /** Shortest introduction a published article may have; it is also the meta description. */
-    public const MIN_INTRODUCTION_LENGTH = 50;
+    public const MIN_INTRODUCTION_LENGTH = ArticlePublicationCheck::MIN_INTRODUCTION_LENGTH;
 
     public function index(Request $request): View
     {
@@ -74,7 +74,7 @@ class ArticleController extends Controller
             'status' => 'draft',
             'source_type' => 'manual',
             'is_selected_for_publication' => true,
-            'author_name' => request()->user()->name,
+            'author_name' => $superblog->editorialByline(),
         ]);
         $editorDocument = $this->oldDocument($documents) ?? [
             'version' => ArticleContentDocument::VERSION,
@@ -120,7 +120,7 @@ class ArticleController extends Controller
         ArticlePublicationSnapshot $snapshots,
     ): RedirectResponse {
         $validated = $request->validated();
-        $authorName = trim((string) ($validated['author_name'] ?? '')) ?: $request->user()->name;
+        $authorName = trim((string) ($validated['author_name'] ?? '')) ?: $superblog->editorialByline();
         $publishAfterSave = $request->boolean('publish_after_save');
         $document = $this->decodeSubmittedDocument($validated['document'], $documents, $request->hasFile('image'));
         $links = $validated['links'] ?? [];
@@ -227,7 +227,7 @@ class ArticleController extends Controller
         Gate::authorize('manageArticles', $superblog);
         $canPublishSuperblog = Gate::allows('update', $superblog);
 
-        [$published, $updated, $withdrawn, $sitePublished, $cleanup, $skippedArticles] = DB::transaction(function () use ($superblog, $publishingReadiness, $canPublishSuperblog, $htmlSanitizer, $contentStructure, $documents, $publicationPlan, $snapshots): array {
+        [$published, $updated, $withdrawn, $sitePublished, $cleanup, $skippedArticles] = DB::transaction(function () use ($superblog, $publishingReadiness, $canPublishSuperblog, $publicationPlan, $snapshots): array {
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($superblog->getKey());
             $plan = $publicationPlan->for($lockedSuperblog, $canPublishSuperblog, lock: true);
 
@@ -246,7 +246,7 @@ class ArticleController extends Controller
 
             foreach ($articlesToPublish as $article) {
                 try {
-                    $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
+                    $this->ensureArticleCanBePublished($article);
                     if ($plan['to_publish']->contains('id', $article->getKey())) {
                         $publishableIds[] = $article->getKey();
                     } else {
@@ -526,14 +526,14 @@ class ArticleController extends Controller
     ): RedirectResponse {
         Gate::authorize('manageArticles', $superblog);
 
-        $oldImagePath = DB::transaction(function () use ($superblog, $article, $htmlSanitizer, $contentStructure, $documents, $snapshots): ?string {
+        $oldImagePath = DB::transaction(function () use ($superblog, $article, $snapshots): ?string {
             $article = $this->articleForSuperblog($superblog, $article, lock: true);
 
             if ($article->status !== 'draft') {
                 throw ValidationException::withMessages(['status' => 'Endast utkast kan publiceras.']);
             }
 
-            $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
+            $this->ensureArticleCanBePublished($article);
 
             return $snapshots->publish($article);
         });
@@ -685,7 +685,7 @@ class ArticleController extends Controller
         // The save just above may have added, replaced or removed the image and links; the relations loaded
         // when the request began are stale, and the snapshot must match the saved body.
         $article->load(['image', 'articleLinks']);
-        $this->ensureArticleCanBePublished($article, $htmlSanitizer, $contentStructure, $documents);
+        $this->ensureArticleCanBePublished($article);
         $oldImagePath = $snapshots->publish($article);
     }
 
@@ -696,13 +696,9 @@ class ArticleController extends Controller
         }
     }
 
-    private function ensureValidContentStructure(Article $article, string $content, ArticleContentStructure $contentStructure): void
+    private function ensureArticleCanBePublished(Article $article): void
     {
-        $message = $contentStructure->error($content);
-
-        if ($message !== null) {
-            throw ValidationException::withMessages(['content' => 'Artikel ”'.$article->title.'”: '.$message]);
-        }
+        app(ArticlePublicationCheck::class)->ensure($article);
     }
 
     /** Copy the saved version into a new manual draft and open it in the editor. */
@@ -715,107 +711,6 @@ class ArticleController extends Controller
 
         return to_route('admin.superblogs.articles.edit', [$superblog, $copy])
             ->with('status', 'Kopian har skapats som ett utkast. Ändra den och spara.');
-    }
-
-    private function ensureArticleCanBePublished(
-        Article $article,
-        ArticleHtmlSanitizer $htmlSanitizer,
-        ArticleContentStructure $contentStructure,
-        ArticleContentDocument $documents,
-    ): void {
-        if ($article->source_type === 'rss' && ! in_array($article->ai_status, ['not_required', 'ready'], true)) {
-            throw ValidationException::withMessages(['ai' => 'Artikeln kan inte publiceras innan AI-omskrivningen är klar.']);
-        }
-
-        // An image the editor added in this same save replaces the pending automatic one.
-        if ($article->aiPipelineStatus() === 'image' && ! $article->image()->exists()) {
-            throw ValidationException::withMessages(['ai' => 'AI-bilden skapas fortfarande. Vänta en stund och försök igen.']);
-        }
-
-        if ($article->content_format === ArticleContentFormat::BlocksV1) {
-            $document = $documents->readFrom($article);
-            $this->validateImageReferences($article, $document ?? [], $documents);
-            $this->ensureIntroductionIsLongEnough(app(ArticleContentHtmlRenderer::class)->introductionText($document ?? []));
-            $this->ensureCustomerLinksArePresent($article, $this->documentHrefs($document ?? []));
-
-            return;
-        }
-
-        $safeContent = $htmlSanitizer->sanitize($article->content);
-        $this->ensureSanitizedContentHasText($safeContent, $htmlSanitizer);
-        $this->ensureValidContentStructure($article, $safeContent, $contentStructure);
-        $this->ensureIntroductionIsLongEnough($htmlSanitizer->firstParagraphText($safeContent));
-        preg_match_all('/<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1/i', $safeContent, $matches);
-        $this->ensureCustomerLinksArePresent($article, array_map(fn (string $href): string => html_entity_decode($href, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $matches[2]));
-    }
-
-    /**
-     * Manual articles are customer content: they need a brand link (Källor) and a product/service link placed in
-     * the text before they go live (decided 4 December 2026). Checked on every path that takes an article live.
-     * An article that is already live may be updated without them, for example after a customer's links were
-     * removed: it stays published until someone withdraws it (decided 7 December 2026).
-     *
-     * @param  list<string>  $bodyHrefs
-     */
-    private function ensureCustomerLinksArePresent(Article $article, array $bodyHrefs): void
-    {
-        if ($article->source_type !== 'manual' || $article->status === 'published') {
-            return;
-        }
-
-        $links = $article->articleLinks()->get();
-        $filled = fn ($link): bool => $link && trim((string) $link->url) !== '' && trim((string) $link->anchor_text) !== '';
-        $errors = [];
-
-        // At least one customer link must be in the text; an article may have several.
-        $inText = $links->filter(fn ($link): bool => in_array($link->type, ['product', 'service'], true) && $filled($link))
-            ->contains(fn ($link): bool => collect($bodyHrefs)->contains(fn ($href): bool => CustomerUrl::same((string) $href, (string) $link->url)));
-        if (! $inText) {
-            $errors['links.product.url'] = 'Lägg till minst en kundlänk i texten innan artikeln publiceras: markera text och välj ”Infoga länk”.';
-        }
-
-        if (! $filled($links->firstWhere('type', 'brand'))) {
-            $errors['links.brand.url'] = 'Ange varumärkets webbadress och länktext under Kundlänkar innan artikeln publiceras.';
-        }
-
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
-        }
-    }
-
-    /**
-     * @param  array{version?: int, blocks?: list<array<string, mixed>>}  $document
-     * @return list<string>
-     */
-    private function documentHrefs(array $document): array
-    {
-        $hrefs = [];
-        foreach ($document['blocks'] ?? [] as $block) {
-            $runs = $block['runs'] ?? [];
-            foreach ($block['items'] ?? [] as $item) {
-                $runs = [...$runs, ...($item['runs'] ?? [])];
-            }
-            foreach ($runs as $run) {
-                if (isset($run['href'])) {
-                    $hrefs[] = (string) $run['href'];
-                }
-            }
-        }
-
-        return $hrefs;
-    }
-
-    /**
-     * The introduction becomes the meta description and the card teaser, so a published article needs a real one
-     * (decided 3 December 2026). Checked on every publication path, including updates of live articles.
-     */
-    private function ensureIntroductionIsLongEnough(string $introduction): void
-    {
-        $length = mb_strlen(trim(preg_replace('/\s+/u', ' ', $introduction) ?? ''));
-
-        if ($length < self::MIN_INTRODUCTION_LENGTH) {
-            throw ValidationException::withMessages(['introduction' => 'Inledningen måste vara minst '.self::MIN_INTRODUCTION_LENGTH." tecken innan artikeln publiceras (nu {$length})."]);
-        }
     }
 
     /** @return array{version: int, blocks: list<array<string, mixed>>} */
