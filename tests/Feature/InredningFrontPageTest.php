@@ -34,7 +34,7 @@ class InredningFrontPageTest extends TestCase
             'description' => 'Salong',
             'theme' => 'papper',
             'site' => 'templates.inredning',
-            'article_view' => 'templates.news.article',
+            'article_view' => 'templates.inredning.article',
         ]]);
     }
 
