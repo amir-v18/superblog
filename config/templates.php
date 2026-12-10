@@ -46,6 +46,14 @@ return [
             'article_view' => 'templates.rutor.article',
         ],
 
+        'template-aventyr' => [
+            'name' => 'Äventyr',
+            'description' => 'Omslag i full bredd, höga artikelkort och mest läst bredvid en stor bild.',
+            'theme' => 'skog',
+            'site' => 'templates.aventyr',
+            'article_view' => 'templates.aventyr.article',
+        ],
+
     ],
 
 ];

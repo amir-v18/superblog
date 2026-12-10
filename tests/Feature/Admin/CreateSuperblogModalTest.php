@@ -147,6 +147,31 @@ class CreateSuperblogModalTest extends TestCase
         $this->assertSame(3, substr_count($form, 'data-theme='));
     }
 
+    public function test_the_aventyr_card_follows_rutor_in_its_own_theme(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        // Created first and alphabetically first, so only the registry can put it last.
+        $aventyr = $this->makeTemplate('Aaa Äventyr', 'aventyr');
+        $rutor = $this->makeTemplate('Rutor', 'rutor');
+        $classic = $this->makeTemplate('Klassisk tidning', 'classic');
+        $modern = $this->makeTemplate('Modern magasin', 'modern');
+
+        $form = $this->modalForm($admin);
+
+        $this->assertSame(4, substr_count($form, 'name="template_id"'));
+        $this->assertTrue(
+            strpos($form, 'value="'.$modern->id.'"') < strpos($form, 'value="'.$classic->id.'"')
+            && strpos($form, 'value="'.$classic->id.'"') < strpos($form, 'value="'.$rutor->id.'"')
+            && strpos($form, 'value="'.$rutor->id.'"') < strpos($form, 'value="'.$aventyr->id.'"'),
+        );
+        // Modern stays the preselected default.
+        $this->assertStringContainsString('value="'.$modern->id.'" required checked', $form);
+        $this->assertStringNotContainsString('value="'.$aventyr->id.'" required checked', $form);
+        $this->assertStringContainsString('Omslag i full bredd, höga artikelkort och mest läst bredvid en stor bild.', $form);
+        $this->assertStringContainsString('data-theme="skog"', $form);
+        $this->assertSame(4, substr_count($form, 'data-theme='));
+    }
+
     public function test_descriptions_come_from_the_registry_and_a_missing_one_gets_no_empty_line(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
@@ -211,6 +236,7 @@ class CreateSuperblogModalTest extends TestCase
             'Klassisk' => [$this->makeTemplate('Klassisk tidning', 'classic'), 'budbararen'],
             'Modern' => [$this->makeTemplate('Modern magasin', 'modern'), 'bondebladet'],
             'Rutor' => [$this->makeTemplate('Rutor', 'rutor'), 'neutral'],
+            'Äventyr' => [$this->makeTemplate('Äventyr', 'aventyr'), 'skog'],
             // Not in config/templates.php, so it has no theme of its own.
             'Egen' => [$this->makeTemplate('Egen mall', 'egen-mall'), Theme::DEFAULT],
         ];
@@ -274,6 +300,7 @@ class CreateSuperblogModalTest extends TestCase
             'modern' => 'template-modern',
             'classic' => 'template-classic',
             'rutor' => 'template-rutor',
+            'aventyr' => 'template-aventyr',
             default => null,
         };
 

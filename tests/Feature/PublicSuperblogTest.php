@@ -87,7 +87,7 @@ class PublicSuperblogTest extends TestCase
         ]);
         $rss = $this->snapshotPublishedArticle($rss);
 
-        foreach (['template-modern', 'template-classic', 'template-rutor'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $html = $this->get(route('public.superblogs.show', $superblog))
                 ->assertOk()
@@ -220,7 +220,7 @@ class PublicSuperblogTest extends TestCase
         $this->makeArticle($superblog, 'Ticker story six', 'manual', 'published', true, now()->subMinutes(6));
         $this->makeArticle($superblog, 'Ticker story seven', 'manual', 'published', true, now()->subMinutes(7));
 
-        foreach (['template-modern', 'template-classic', 'template-rutor'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
 
@@ -246,7 +246,7 @@ class PublicSuperblogTest extends TestCase
             $this->makeArticle($superblog, "Ad slot story {$number}", 'rss', 'published', true, now()->subMinutes($number));
         }
 
-        foreach (['template-modern', 'template-classic', 'template-rutor'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
 
             $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();
@@ -296,20 +296,23 @@ class PublicSuperblogTest extends TestCase
         $this->assertSame('', trim(Blade::render('<x-ad-slot :is-preview="false" variant="framed" />')));
     }
 
-    public function test_modern_and_classic_headers_have_inactive_logga_in_and_prenumerera_buttons_and_rutor_has_none(): void
+    public function test_modern_and_classic_headers_have_inactive_logga_in_and_prenumerera_buttons_and_the_new_templates_have_none(): void
     {
         $superblog = $this->makeSuperblog('published', 'account-links');
         $article = $this->makeArticle($superblog, 'Header story', 'manual', 'published', true, now());
 
-        // Rutor has no reader buttons at all (decided December 2026), so nothing hints at accounts that do not exist.
-        $superblog->template->forceFill(['seed_key' => 'template-rutor'])->save();
-        foreach ([
-            route('public.superblogs.show', $superblog),
-            route('public.superblogs.articles.show', [$superblog, $article->published_slug]),
-        ] as $url) {
-            $html = $this->get($url)->assertOk()->getContent();
-            $this->assertStringNotContainsString('data-account-link', $html, $url);
-            $this->assertStringNotContainsString('Prenumerera', $html, $url);
+        // Rutor and Äventyr have no reader buttons at all (decided December 2026), so nothing hints at accounts that
+        // do not exist.
+        foreach (['template-rutor', 'template-aventyr'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+            foreach ([
+                route('public.superblogs.show', $superblog),
+                route('public.superblogs.articles.show', [$superblog, $article->published_slug]),
+            ] as $url) {
+                $html = $this->get($url)->assertOk()->getContent();
+                $this->assertStringNotContainsString('data-account-link', $html, "{$templateKey} {$url}");
+                $this->assertStringNotContainsString('Prenumerera', $html, "{$templateKey} {$url}");
+            }
         }
 
         foreach (['template-modern', 'template-classic'] as $templateKey) {

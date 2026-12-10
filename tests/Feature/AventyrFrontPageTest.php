@@ -23,20 +23,6 @@ class AventyrFrontPageTest extends TestCase
 {
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Until the template is in config/templates.php, the test adds it the same way.
-        config(['templates.list.template-aventyr' => [
-            'name' => 'Äventyr',
-            'description' => 'Omslag',
-            'theme' => 'skog',
-            'site' => 'templates.aventyr',
-            'article_view' => 'templates.aventyr.article',
-        ]]);
-    }
-
     public function test_articles_fill_the_cover_the_latest_the_large_stories_and_the_rest_in_order(): void
     {
         [$admin, $superblog] = $this->aventyrMagazine('published');

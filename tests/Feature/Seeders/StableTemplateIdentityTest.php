@@ -198,6 +198,7 @@ class StableTemplateIdentityTest extends TestCase
         $this->assertDatabaseHas('templates', ['seed_key' => 'template-modern']);
         $this->assertDatabaseHas('templates', ['seed_key' => 'template-classic']);
         $this->assertDatabaseHas('templates', ['seed_key' => 'template-rutor', 'name' => 'Rutor', 'is_active' => true]);
+        $this->assertDatabaseHas('templates', ['seed_key' => 'template-aventyr', 'name' => 'Äventyr', 'is_active' => true]);
     }
 
     private function insertLegacyTemplate(int $id, string $name, string $slug, bool $active, ?string $seedKey = null): void

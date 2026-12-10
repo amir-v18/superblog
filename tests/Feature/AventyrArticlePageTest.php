@@ -23,20 +23,6 @@ class AventyrArticlePageTest extends TestCase
 {
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Until the template is in config/templates.php, the test adds it the same way.
-        config(['templates.list.template-aventyr' => [
-            'name' => 'Äventyr',
-            'description' => 'Omslag',
-            'theme' => 'skog',
-            'site' => 'templates.aventyr',
-            'article_view' => 'templates.aventyr.article',
-        ]]);
-    }
-
     public function test_a_published_rss_article_has_the_aventyr_page_with_its_seo_byline_and_sources(): void
     {
         [, $superblog] = $this->aventyrMagazine('published');

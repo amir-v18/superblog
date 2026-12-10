@@ -104,7 +104,7 @@ class PublicSiteTemplateTest extends TestCase
             'content_modified_at' => $modifiedAt,
         ])->save();
 
-        foreach (['template-modern', 'template-classic', 'template-rutor'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $content = $this->get(route('public.superblogs.show', $superblog))
                 ->assertOk()
@@ -128,7 +128,7 @@ class PublicSiteTemplateTest extends TestCase
         $superblog = $this->publishedMagazine('template-modern');
         $this->makeArticle($superblog, 'New story', now());
 
-        foreach (['template-modern', 'template-classic', 'template-rutor'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $this->get(route('public.superblogs.show', $superblog))
                 ->assertOk()
