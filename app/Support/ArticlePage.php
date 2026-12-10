@@ -48,6 +48,28 @@ class ArticlePage
         ]);
     }
 
+    /**
+     * The article's introduction as plain text, for front-page cards: the first paragraph, found the same way as
+     * the article page's description, but without its 160-character limit.
+     * It reads the article exactly as passed. The front page of a published magazine has already applied the
+     * published snapshot to its articles, so the live page and the preview get the published introduction, never
+     * a later draft. A document that cannot be read gives an empty string instead of breaking the front page.
+     */
+    public function introduction(Article $article): string
+    {
+        if ($article->content_format === ArticleContentFormat::BlocksV1) {
+            try {
+                $document = $this->documents->readFrom($article);
+            } catch (ValidationException) {
+                return '';
+            }
+
+            return $document === null ? '' : $this->renderer->introductionText($document);
+        }
+
+        return $this->htmlSanitizer->firstParagraphText($this->htmlSanitizer->sanitize((string) $article->content));
+    }
+
     /** @param  array<string, mixed>  $snapshot */
     private function articleViewData(Article $article, array $snapshot, ?string $imageUrl): array
     {
