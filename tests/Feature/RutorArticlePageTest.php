@@ -23,20 +23,6 @@ class RutorArticlePageTest extends TestCase
 {
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Until the template is in config/templates.php, the test adds it the same way.
-        config(['templates.list.template-rutor' => [
-            'name' => 'Rutor',
-            'description' => 'Rutnät',
-            'theme' => 'neutral',
-            'site' => 'templates.rutor',
-            'article_view' => 'templates.rutor.article',
-        ]]);
-    }
-
     public function test_a_published_rss_article_has_the_rutor_page_with_its_seo_byline_and_sources(): void
     {
         [, $superblog] = $this->rutorMagazine('published');

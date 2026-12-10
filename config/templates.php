@@ -24,8 +24,7 @@ return [
             // A name from Theme::NAMES, or null for none. It draws the template's thumbnail, is saved as a new
             // magazine's starting theme and is shown for a magazine that has no saved theme.
             'theme' => 'bondebladet',
-            // The folder of the site's views (home.blade.php and so on). Not the same thing as the
-            // database column "layout", which is the older generic page layout and does not pick the site.
+            // The folder of the site's views (home.blade.php and so on).
             'site' => 'templates.news',
             // The view of one article page.
             'article_view' => 'templates.news.article',
@@ -37,6 +36,14 @@ return [
             'theme' => 'budbararen',
             'site' => 'templates.classic',
             'article_view' => 'templates.classic.article',
+        ],
+
+        'template-rutor' => [
+            'name' => 'Rutor',
+            'description' => 'Rutnät med stor huvudartikel, nyhetsband i färg och mest läst i ett mörkt band.',
+            'theme' => 'neutral',
+            'site' => 'templates.rutor',
+            'article_view' => 'templates.rutor.article',
         ],
 
     ],

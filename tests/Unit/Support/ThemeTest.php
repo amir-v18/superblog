@@ -13,6 +13,7 @@ class ThemeTest extends TestCase
         // Unsaved models: only the stable key is read, so no database is needed.
         $this->assertSame('bondebladet', Theme::forTemplate($this->templateWithKey('template-modern')));
         $this->assertSame('budbararen', Theme::forTemplate($this->templateWithKey('template-classic')));
+        $this->assertSame('neutral', Theme::forTemplate($this->templateWithKey('template-rutor')));
 
         // Unknown keys get the grey fallback; editable slugs have no effect.
         $this->assertNull(Theme::forTemplate($this->templateWithKey('template-unknown', 'modern')));
