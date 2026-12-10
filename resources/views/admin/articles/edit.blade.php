@@ -273,6 +273,8 @@
             </section>
 
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">
+                {{-- Leaves without saving; the browser's unsaved-changes warning still asks first when there are edits. --}}
+                <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" data-cancel-article class="mr-auto rounded-lg px-5 py-3 text-sm font-semibold text-studio-muted hover:bg-studio-panel hover:text-studio-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Avbryt</a>
                 {{-- A published article can also be saved privately: the live version stays until it is published. --}}
                 <button type="submit" data-save-article class="rounded-lg border border-studio-line px-5 py-3 text-sm font-semibold text-studio-ink hover:bg-studio-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->status === 'published' ? 'Spara ändringar' : 'Spara utkast' }}</button>
                 <button type="submit" name="publish_after_save" value="1" data-save-publish-article class="rounded-lg bg-studio-brand px-5 py-3 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara och publicera</button>
