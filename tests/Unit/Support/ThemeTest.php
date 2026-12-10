@@ -39,6 +39,25 @@ class ThemeTest extends TestCase
         $this->assertSame('techenspraket', Theme::forTemplate($this->templateWithKey('template-modern', 'renamed-slug')));
     }
 
+    public function test_every_theme_defines_every_value_and_has_a_label(): void
+    {
+        // Every theme can be picked for every template, so a value missing from one block would leave some
+        // template without a color or font under that theme.
+        $css = file_get_contents(resource_path('css/app.css'));
+        $keys = ['paper', 'white', 'ink', 'muted', 'primary', 'deep', 'line', 'pale', 'accent', 'display', 'body', 'logo'];
+
+        foreach (Theme::NAMES as $name) {
+            $this->assertMatchesRegularExpression("/\\[data-theme='{$name}'\\] \\{([^}]*)\\}/", $css, "Theme block missing: {$name}");
+            preg_match("/\\[data-theme='{$name}'\\] \\{([^}]*)\\}/", $css, $block);
+
+            foreach ($keys as $key) {
+                $this->assertMatchesRegularExpression("/--{$key}:/", $block[1], "Theme {$name} does not set --{$key}");
+            }
+
+            $this->assertArrayHasKey($name, Theme::LABELS);
+        }
+    }
+
     private function templateWithKey(string $key, ?string $slug = null): Template
     {
         $template = new Template;

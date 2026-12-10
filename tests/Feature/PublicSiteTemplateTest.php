@@ -185,6 +185,37 @@ class PublicSiteTemplateTest extends TestCase
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]));
     }
 
+    public function test_the_modern_template_renders_with_the_neutral_forest_and_paper_themes(): void
+    {
+        $this->assertRendersWithTheNewThemes('template-modern', 'templates.news');
+    }
+
+    public function test_the_classic_template_renders_with_the_neutral_forest_and_paper_themes(): void
+    {
+        $this->assertRendersWithTheNewThemes('template-classic', 'templates.classic');
+    }
+
+    private function assertRendersWithTheNewThemes(string $templateKey, string $site): void
+    {
+        $superblog = $this->publishedMagazine($templateKey);
+        $this->makeArticle($superblog, 'Lead story', now());
+        $article = $superblog->articles()->firstOrFail();
+
+        foreach (['neutral', 'skog', 'papper'] as $theme) {
+            $superblog->update(['settings' => ['theme' => ['name' => $theme]]]);
+
+            $this->get(route('public.superblogs.show', $superblog))
+                ->assertOk()
+                ->assertViewIs($site.'.home')
+                ->assertSee('data-theme="'.$theme.'"', false);
+
+            $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
+                ->assertOk()
+                ->assertViewIs($site.'.article')
+                ->assertSee('data-theme="'.$theme.'"', false);
+        }
+    }
+
     public function test_an_unpublished_classic_magazine_is_not_found(): void
     {
         $superblog = $this->publishedMagazine('template-classic');

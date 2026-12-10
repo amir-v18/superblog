@@ -47,6 +47,25 @@ class SuperblogThemeTest extends TestCase
         $this->assertSame('budbararen', $superblog->fresh()->settings['theme']['name']);
     }
 
+    public function test_the_neutral_forest_and_paper_themes_are_offered_and_saved(): void
+    {
+        $admin = $this->makeUser(approved: true, superAdmin: true);
+        $superblog = $this->makeSuperblog($admin);
+
+        $this->actingAs($admin)->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'utseende']))
+            ->assertSeeInOrder(['Budbäraren', 'Neutral', 'Skog', 'Papper'])
+            ->assertSee('value="neutral"', false)
+            ->assertSee('value="skog"', false)
+            ->assertSee('value="papper"', false);
+
+        foreach (['neutral', 'skog', 'papper'] as $theme) {
+            $this->put(route('admin.superblogs.theme.update', $superblog), ['theme' => $theme])
+                ->assertSessionHasNoErrors();
+
+            $this->assertSame($theme, $superblog->fresh()->settings['theme']['name']);
+        }
+    }
+
     public function test_an_invalid_theme_is_rejected(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
