@@ -26,8 +26,9 @@ class LongMagazineNameTest extends TestCase
     public function test_the_classic_front_page_breaks_a_long_name(): void
     {
         foreach (self::NAMES as $name) {
-            [$admin, $superblog] = $this->magazine('classic', $name);
-            $html = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk()->getContent();
+            [$admin, $superblog] = $this->magazine('template-classic', $name);
+            $html = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))
+                ->assertOk()->assertViewIs('templates.classic.home')->getContent();
 
             $h1 = $this->openingTag($html, '<h1');
             $this->assertStringContainsString('wrap-anywhere', $h1, $name);
@@ -40,8 +41,9 @@ class LongMagazineNameTest extends TestCase
     public function test_the_modern_front_page_breaks_a_long_name(): void
     {
         foreach (self::NAMES as $name) {
-            [$admin, $superblog] = $this->magazine('modern', $name);
-            $html = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk()->getContent();
+            [$admin, $superblog] = $this->magazine('template-modern', $name);
+            $html = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))
+                ->assertOk()->assertViewIs('templates.news.home')->getContent();
 
             $this->assertStringContainsString('wrap-anywhere', $this->openingTag($html, '<h1'), $name);
             $this->assertStringContainsString('wrap-anywhere', $this->openingTag($html, '<footer', '<p'), $name);
@@ -51,7 +53,7 @@ class LongMagazineNameTest extends TestCase
 
     public function test_the_dashboard_card_breaks_a_long_name_and_keeps_its_status(): void
     {
-        [$admin, $superblog] = $this->magazine('modern', self::NAMES[1]);
+        [$admin, $superblog] = $this->magazine('template-modern', self::NAMES[1]);
 
         $html = $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->getContent();
 
@@ -59,10 +61,12 @@ class LongMagazineNameTest extends TestCase
     }
 
     /** @return array{0: User, 1: Superblog} */
-    private function magazine(string $slug, string $name): array
+    private function magazine(string $seedKey, string $name): array
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
-        $template = Template::firstOrCreate(['name' => $slug], ['is_active' => true]);
+        // The template is chosen by its seed_key; without one the magazine silently falls back to Modern.
+        $template = Template::firstWhere('seed_key', $seedKey)
+            ?? Template::forceCreate(['name' => $seedKey, 'seed_key' => $seedKey, 'is_active' => true]);
         $superblog = $admin->superblogs()->create([
             'template_id' => $template->id,
             'name' => $name,
