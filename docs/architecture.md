@@ -54,11 +54,13 @@ Status: implemented. The central host comes from `config('app.central_host')` (`
 
 Templates are a fixed code-backed catalog. Admins cannot create or delete templates. An admin may rename an existing template and change its active checkbox. The name is unique. Inactive templates are not offered to new Superblogs, but existing Superblogs keep their selected template and remain editable.
 
+Several templates are allowed (decided December 2026). The catalog in `config/templates.php` has five, in the order of the "Nytt magasin" cards: `template-modern` (Modern magasin, views in `templates/news`), `template-classic` (Klassisk tidning, `templates/classic`), `template-rutor` (Rutor, `templates/rutor`), `template-aventyr` (Äventyr, `templates/aventyr`) and `template-inredning` (Inredning, `templates/inredning`). There are six themes in `App\Support\Theme::NAMES`: `bondebladet`, `techenspraket`, `budbararen`, `neutral`, `skog` and `papper`. Every theme can be picked for every template.
+
 Each template has an immutable internal key that is not displayed or editable in the admin UI. Code uses this key to select the homepage view, article view, theme defaults, and seed record. The editable name must never identify implementation behavior.
 
 The intended persisted template data is an internal key, unique name, active state, ID, and timestamps. Template presentation behavior belongs in the code registry. The old slug, description, generic public layout, and settings columns were dropped on 8 December 2026 (`2026_12_08_000004`); a template's description now lives in the registry. Existing rows must be explicitly mapped to keys; do not guess identity from editable names or slugs. Preserve inactive templates already assigned to existing Superblogs.
 
-The template default remains code-controlled (`template-modern`).
+The template default remains code-controlled (`template-modern`, confirmed in December 2026 when Rutor, Äventyr and Inredning were added).
 
 A Superblog's template is selected during creation and cannot be changed afterward. The editor displays the assigned template as read-only information. Updates may omit `template_id`; if a request includes it, it must match the existing assignment. This keeps existing assignments valid even after their template becomes inactive.
 
@@ -314,7 +316,7 @@ Every publication path saves the public-facing fields and `published_slug` to th
 
 The public request host resolves the Superblog by its exact current configured domain. The homepage is at `/`; an article is at `/articles/{article-slug}`. The public controller verifies that the Superblog is published and scopes article lookup to it. An article from another Superblog, a draft/withdrawn article, or an article without a first-publication date and published snapshot returns 404. A body image block that does not match the article's own (published) image is left out when rendering instead of returning 404 for the whole article (decided 7 December 2026, after a save-and-publish bug produced such a mismatch). An Innehåll selection edit alone does not change the live version; withdrawal takes effect when pending publication changes are applied.
 
-Admin preview uses the same template views/content rules, but may render selected drafts for an offline Superblog. Preview routes stay authenticated and authorized and are never exposed as public routes. The homepage shows the combined chronological timeline, nine articles per page (`?sida=N`, with numbered page links that work without JavaScript). Page 1 fills the template's front-page positions first; later pages show only a grid of older articles. A page past the last one returns 404. The manual-only “Mest lästa artiklar just nu” sidebar remains separate from that timeline. Page 1 of both templates has one horizontal ad slot (728 × 90, 320 × 100 on phones) between the top stories and the article grid. There is no ad provider yet, so it is a placeholder shown only in the admin preview (decided 9 December 2026).
+Admin preview uses the same template views/content rules, but may render selected drafts for an offline Superblog. Preview routes stay authenticated and authorized and are never exposed as public routes. The homepage shows the combined chronological timeline, nine articles per page (`?sida=N`, with numbered page links that work without JavaScript). Page 1 fills the template's front-page positions first; later pages show only a grid of older articles. A page past the last one returns 404. The manual-only “Mest lästa artiklar just nu” sidebar remains separate from that timeline. Page 1 of every template has one horizontal ad slot (728 × 90, 320 × 100 on phones) between the top stories and the article grid. There is no ad provider yet, so it is a placeholder shown only in the admin preview (decided 9 December 2026).
 
 Status: the admin preview has its own authorized, noindexed article page (`admin.superblogs.preview.article`) that follows the preview homepage's rules: the published snapshot for a published Superblog, otherwise the working version of a selected article. Preview article links stay inside the preview and each preview article has an editor link; public article links open in the same tab, and article pages link back to their Superblog's homepage (the preview homepage inside the preview). Verified with SQLite feature tests only, not in a browser.
 
@@ -370,7 +372,7 @@ These notes should be refreshed when major workflow milestones ship. The target 
 
 * OpenAI is the current text rewrite provider. The code also supports Anthropic and Gemini, selectable with `ARTICLE_REWRITE_PROVIDER` without workflow changes. Image generation uses OpenAI by default and also supports Gemini with `ARTICLE_IMAGE_PROVIDER` (decided 7 December 2026).
 * Deployment uses Laravel Forge on AWS, which the company already uses (decided 3 December 2026). The Forge setup for the queue worker, the scheduler cron (`schedule:run` every minute, needed for scheduled RSS fetching) and the magazines' domains and certificates remains open. The central admin hostname is primarily `www.pressverket.se` and must remain configurable (see Section 2).
-* Confirm the default template choice when the template registry/default is next changed; keep the default code-controlled.
+* The default template is decided: `template-modern`, confirmed in December 2026 when the registry grew to five templates. It stays code-controlled.
 
 ## 13. Architectural boundaries
 

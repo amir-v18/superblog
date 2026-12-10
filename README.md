@@ -93,6 +93,20 @@ DDEV also shows the project URL with:
 ddev describe
 ```
 
+## New templates in production
+
+No migration creates template rows; `TemplateSeeder` does. In the Forge deploy script, add this line directly after `$FORGE_PHP artisan migrate --force`:
+
+```sh
+$FORGE_PHP artisan db:seed --class='Database\Seeders\TemplateSeeder' --force
+```
+
+- The code comes before the seeding: the seeder reads `config/templates.php`, and a template row must never exist without its views. Deploying the views and the registry entry in the same deploy, before this line runs, keeps that order.
+- If the script caches the configuration (`config:cache` or `optimize`), run that before the seeder line. A stale cache hides the new registry entry from both the seeder and the site.
+- The seeder only creates rows that are missing, so it is safe on every deploy. It never changes existing names or active states. A new row is active, and offered to new magazines, at once.
+- The seeder stops if any template row lacks a `seed_key`, which also stops the deploy. Before adding the line, check that every row in the production database has one.
+- `--force` is needed because Laravel asks for confirmation before seeding in production.
+
 ## Developer accounts and super-admin access
 
 After migrating a fresh local database, create your own initial account with the interactive, CLI-only command:
