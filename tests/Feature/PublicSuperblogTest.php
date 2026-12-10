@@ -8,6 +8,7 @@ use App\Models\Template;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Str;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
@@ -257,6 +258,42 @@ class PublicSuperblogTest extends TestCase
             $this->actingAs($admin)->get(route('admin.superblogs.preview', [$superblog, 'sida' => 2]))
                 ->assertOk()->assertDontSee('data-ad-slot', false);
         }
+    }
+
+    public function test_the_band_ticker_runs_its_titles_in_a_strip_of_the_primary_color(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'band-ticker');
+        $article = $this->makeArticle($superblog, 'Band story', 'manual', 'published', true, now());
+
+        $ticker = Blade::render(
+            '<x-news-ticker :articles="$articles" :superblog="$superblog" variant="band" />',
+            ['articles' => collect([$article]), 'superblog' => $superblog],
+        );
+
+        $this->assertStringContainsString('bg-primary text-paper', $ticker);
+        $this->assertStringContainsString('Aktuellt just nu', $ticker);
+        $this->assertSame(2, substr_count($ticker, 'Band story<'));
+        $this->assertSame(1, substr_count($ticker, 'aria-hidden="true" class="news-ticker-copy'));
+        $this->assertStringContainsString('focus-visible:outline-paper', $ticker);
+
+        // Empty: left out on the live page, explained in the preview.
+        $empty = ['articles' => collect(), 'superblog' => $superblog];
+        $this->assertSame('', trim(Blade::render('<x-news-ticker :articles="$articles" :superblog="$superblog" variant="band" />', $empty)));
+        $this->assertStringContainsString(
+            'Publicerade manuella artiklar rullar här.',
+            Blade::render('<x-news-ticker :articles="$articles" :superblog="$superblog" :is-preview="true" variant="band" />', $empty),
+        );
+    }
+
+    public function test_the_framed_ad_slot_is_a_placeholder_only_in_the_admin_preview(): void
+    {
+        $preview = Blade::render('<x-ad-slot :is-preview="true" variant="framed" />');
+
+        $this->assertStringContainsString('<aside aria-label="Annons" class="flex justify-center border-y border-ink bg-pale p-3 md:p-5">', $preview);
+        $this->assertSame(1, substr_count($preview, 'data-ad-slot'));
+        $this->assertStringContainsString('Annonsplats', $preview);
+
+        $this->assertSame('', trim(Blade::render('<x-ad-slot :is-preview="false" variant="framed" />')));
     }
 
     public function test_every_template_header_has_inactive_logga_in_and_prenumerera_buttons(): void
