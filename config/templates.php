@@ -54,6 +54,14 @@ return [
             'article_view' => 'templates.aventyr.article',
         ],
 
+        'template-inredning' => [
+            'name' => 'Inredning',
+            'description' => 'Lugnt magasin med centrerad huvudartikel, numrerade artiklar och mest läst i ett mörkt band.',
+            'theme' => 'papper',
+            'site' => 'templates.inredning',
+            'article_view' => 'templates.inredning.article',
+        ],
+
     ],
 
 ];

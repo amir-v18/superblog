@@ -15,6 +15,7 @@ class ThemeTest extends TestCase
         $this->assertSame('budbararen', Theme::forTemplate($this->templateWithKey('template-classic')));
         $this->assertSame('neutral', Theme::forTemplate($this->templateWithKey('template-rutor')));
         $this->assertSame('skog', Theme::forTemplate($this->templateWithKey('template-aventyr')));
+        $this->assertSame('papper', Theme::forTemplate($this->templateWithKey('template-inredning')));
 
         // Unknown keys get the grey fallback; editable slugs have no effect.
         $this->assertNull(Theme::forTemplate($this->templateWithKey('template-unknown', 'modern')));

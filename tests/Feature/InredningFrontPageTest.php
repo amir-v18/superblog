@@ -24,20 +24,6 @@ class InredningFrontPageTest extends TestCase
 {
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Until the template is in config/templates.php, the test adds it the same way.
-        config(['templates.list.template-inredning' => [
-            'name' => 'Inredning',
-            'description' => 'Salong',
-            'theme' => 'papper',
-            'site' => 'templates.inredning',
-            'article_view' => 'templates.inredning.article',
-        ]]);
-    }
-
     public function test_articles_fill_the_lead_the_next_stories_and_the_rest_in_order(): void
     {
         [$admin, $superblog] = $this->inredningMagazine('published');

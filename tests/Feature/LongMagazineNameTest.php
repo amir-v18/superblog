@@ -77,6 +77,19 @@ class LongMagazineNameTest extends TestCase
         }
     }
 
+    public function test_the_inredning_front_page_breaks_a_long_name(): void
+    {
+        foreach (self::NAMES as $name) {
+            [$admin, $superblog] = $this->magazine('template-inredning', $name);
+            $html = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))
+                ->assertOk()->assertViewIs('templates.inredning.home')->getContent();
+
+            $this->assertStringContainsString('wrap-anywhere', $this->openingTag($html, '<h1'), $name);
+            $this->assertStringContainsString('wrap-anywhere', $this->openingTag($html, '<footer', '<p'), $name);
+            $this->assertStringContainsString('wrap-anywhere', $this->openingTag($html, '<footer', '<small'), $name);
+        }
+    }
+
     public function test_the_dashboard_card_breaks_a_long_name_and_keeps_its_status(): void
     {
         [$admin, $superblog] = $this->magazine('template-modern', self::NAMES[1]);

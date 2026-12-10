@@ -87,7 +87,7 @@ class PublicSuperblogTest extends TestCase
         ]);
         $rss = $this->snapshotPublishedArticle($rss);
 
-        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $html = $this->get(route('public.superblogs.show', $superblog))
                 ->assertOk()
@@ -220,7 +220,7 @@ class PublicSuperblogTest extends TestCase
         $this->makeArticle($superblog, 'Ticker story six', 'manual', 'published', true, now()->subMinutes(6));
         $this->makeArticle($superblog, 'Ticker story seven', 'manual', 'published', true, now()->subMinutes(7));
 
-        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
 
@@ -246,7 +246,7 @@ class PublicSuperblogTest extends TestCase
             $this->makeArticle($superblog, "Ad slot story {$number}", 'rss', 'published', true, now()->subMinutes($number));
         }
 
-        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
 
             $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();
@@ -301,9 +301,9 @@ class PublicSuperblogTest extends TestCase
         $superblog = $this->makeSuperblog('published', 'account-links');
         $article = $this->makeArticle($superblog, 'Header story', 'manual', 'published', true, now());
 
-        // Rutor and Äventyr have no reader buttons at all (decided December 2026), so nothing hints at accounts that
-        // do not exist.
-        foreach (['template-rutor', 'template-aventyr'] as $templateKey) {
+        // Rutor, Äventyr and Inredning have no reader buttons at all (decided December 2026), so nothing hints at
+        // accounts that do not exist.
+        foreach (['template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             foreach ([
                 route('public.superblogs.show', $superblog),

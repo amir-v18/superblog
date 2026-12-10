@@ -23,20 +23,6 @@ class InredningArticlePageTest extends TestCase
 {
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // Until the template is in config/templates.php, the test adds it the same way.
-        config(['templates.list.template-inredning' => [
-            'name' => 'Inredning',
-            'description' => 'Salong',
-            'theme' => 'papper',
-            'site' => 'templates.inredning',
-            'article_view' => 'templates.inredning.article',
-        ]]);
-    }
-
     public function test_a_published_rss_article_has_the_inredning_page_with_its_seo_byline_and_sources(): void
     {
         [, $superblog] = $this->inredningMagazine('published');
