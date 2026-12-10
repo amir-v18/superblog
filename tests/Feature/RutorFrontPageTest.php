@@ -33,7 +33,7 @@ class RutorFrontPageTest extends TestCase
             'description' => 'Rutnät',
             'theme' => 'neutral',
             'site' => 'templates.rutor',
-            'article_view' => 'templates.news.article',
+            'article_view' => 'templates.rutor.article',
         ]]);
     }
 
@@ -205,6 +205,8 @@ class RutorFrontPageTest extends TestCase
         $this->storeIntroduction($article, 'Den publicerade ingressen.');
         $this->snapshotPublishedArticle($article->fresh());
         $this->storeIntroduction($article->fresh(), 'Ett opublicerat utkast.');
+        // The working version really holds the draft, so the page below has a draft it could wrongly show.
+        $this->assertStringContainsString('opublicerat utkast', $article->fresh()->content);
 
         foreach ([$this->publicPage($superblog), $this->preview($admin, $superblog)] as $html) {
             $lead = $this->part($html, '<article class="group/card relative flex flex-col overflow-hidden bg-deep');
