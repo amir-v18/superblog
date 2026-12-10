@@ -90,7 +90,9 @@
                     </div>
                 </div>
 
-                <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2" role="toolbar" aria-label="Textformatering">
+                {{-- Sticky inside the editor card only: it follows the text while you scroll and stops at the card's end,
+                     so it never covers the image or customer link sections below. --}}
+                <div class="sticky top-3 z-20 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2 shadow-sm" role="toolbar" aria-label="Textformatering">
                     <button type="button" data-article-command="bold" class="article-editor-tool" aria-label="Fetstil"><strong>B</strong></button>
                     <button type="button" data-article-command="italic" class="article-editor-tool" aria-label="Kursiv"><em>I</em></button>
                     {{-- One kind of link: every link in the text is a customer link, and an article may have several. --}}
@@ -189,7 +191,7 @@
                         <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="{{ $imageButtonClasses }}">
                             {{-- Shown while app.js marks the button aria-busy. --}}
                             <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
-                            <span data-image-button-label>{{ $image ? 'Generera en ny bild' : 'Generera bild med AI' }}</span>
+                            <span data-image-button-label>{{ $image ? 'Generera ny bild med AI' : 'Generera bild med AI' }}</span>
                         </button>
                     </div>
                 </div>

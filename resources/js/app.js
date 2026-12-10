@@ -1498,7 +1498,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             busyStatus: 'Skapar bild… Det kan ta upp till en minut.',
             okStatus: '✓ Bilden är klar och visas under inledningen. Spara för att behålla den.',
             failStatus: 'Bilden kunde inte skapas.',
-            doneLabel: 'Generera en ny bild',
+            doneLabel: 'Generera ny bild med AI',
         });
     });
 
