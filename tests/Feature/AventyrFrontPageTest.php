@@ -33,7 +33,7 @@ class AventyrFrontPageTest extends TestCase
             'description' => 'Omslag',
             'theme' => 'skog',
             'site' => 'templates.aventyr',
-            'article_view' => 'templates.news.article',
+            'article_view' => 'templates.aventyr.article',
         ]]);
     }
 
