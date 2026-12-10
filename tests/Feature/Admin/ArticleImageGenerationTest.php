@@ -30,6 +30,12 @@ class ArticleImageGenerationTest extends TestCase
 
     private int $imageStatus = 200;
 
+    /** @var list<array<string, mixed>> what the fake Pexels search returns */
+    private array $pexelsPhotos = [];
+
+    /** @var list<array<string, mixed>> what the fake Pixabay search returns */
+    private array $pixabayHits = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -38,11 +44,22 @@ class ArticleImageGenerationTest extends TestCase
         config([
             'services.article_images.provider' => 'openai',
             'services.article_images.providers.openai.api_key' => 'test-key',
+            // Real keys in a local .env must not reach the tests; each test sets the keys it needs.
+            'services.stock_photos.pexels.api_key' => null,
+            'services.stock_photos.pixabay.api_key' => null,
         ]);
         // One closure fake: a second Http::fake() would not replace it.
-        Http::fake(fn () => $this->imageStatus === 200
-            ? Http::response(['data' => [['b64_json' => base64_encode($this->png())]]])
-            : Http::response(['error' => ['message' => 'nope', 'param' => $this->imageStatus === 400 ? 'model' : null]], $this->imageStatus));
+        Http::fake(function ($request) {
+            $host = parse_url($request->url(), PHP_URL_HOST);
+
+            return match (true) {
+                $host === 'api.pexels.com' => Http::response(['photos' => $this->pexelsPhotos]),
+                $request->url() !== 'https://pixabay.com/api/' && str_starts_with($request->url(), 'https://pixabay.com/api/') => Http::response(['hits' => $this->pixabayHits]),
+                in_array($host, ['images.pexels.com', 'pixabay.com', 'cdn.example'], true) => Http::response($this->png(), 200, ['Content-Type' => 'image/png']),
+                $this->imageStatus === 200 => Http::response(['data' => [['b64_json' => base64_encode($this->png())]]]),
+                default => Http::response(['error' => ['message' => 'nope', 'param' => $this->imageStatus === 400 ? 'model' : null]], $this->imageStatus),
+            };
+        });
     }
 
     public function test_a_finished_rewrite_queues_an_illustration_that_lands_after_the_introduction(): void
@@ -82,7 +99,7 @@ class ArticleImageGenerationTest extends TestCase
         $this->getJson(route('admin.superblogs.articles.ai-status', $superblog))
             ->assertJsonPath('articles.0.status', 'image')
             ->assertJsonPath('has_active', true);
-        $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))->assertSee('AI skapar bild…');
+        $this->get(route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))->assertSee('Hämtar bild…');
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]))->assertSessionHasErrors('ai');
         $this->assertSame('draft', $article->fresh()->status);
 
@@ -271,6 +288,103 @@ class ArticleImageGenerationTest extends TestCase
             ->assertSee('AI-genererad bild');
     }
 
+    public function test_the_job_uses_a_pexels_photo_with_its_credit_before_making_an_ai_image(): void
+    {
+        config(['services.stock_photos.pexels.api_key' => 'pexels-key', 'services.stock_photos.pixabay.api_key' => 'pixabay-key']);
+        $this->pexelsPhotos = [$this->pexelsPhoto()];
+        [, $superblog, $article] = $this->rewrittenRssArticle();
+        $this->assertSame('autumn archipelago ferry', $article->image_search_query, 'The rewrite stores its English search words.');
+
+        $this->runImageJob($article);
+
+        $image = $article->fresh()->image;
+        $this->assertFalse($image->ai_generated);
+        $this->assertSame(['Pexels', 'https://www.pexels.com/photo/ferry-123/', 'Anna Berg', 'https://www.pexels.com/@anna'], [$image->source_name, $image->source_url, $image->credit_name, $image->credit_url]);
+        $this->assertSame('A ferry in the archipelago', $image->alt_text);
+        $this->assertSame('pexels-photo.jpg', $image->filename);
+        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://api.pexels.com/v1/search')
+            && $request['query'] === 'autumn archipelago ferry' && $request['locale'] === 'en-US' && $request->header('Authorization') === ['pexels-key']);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'openai.com') || str_contains($request->url(), 'pixabay.com/api'));
+
+        // Published automatically, with the credit under the photo and no AI label.
+        $this->assertSame('published', $article->fresh()->status);
+        $superblog->update(['status' => 'published']);
+        $this->get(route('public.superblogs.articles.show', [$superblog, $article->fresh()]))->assertOk()
+            ->assertSee('<small data-photo-credit>Foto: Pexels</small>', false)
+            ->assertDontSee('Anna Berg')
+            ->assertDontSee('AI-genererad bild');
+    }
+
+    public function test_pixabay_is_tried_when_pexels_finds_nothing_and_ai_when_neither_does(): void
+    {
+        config(['services.stock_photos.pexels.api_key' => 'pexels-key', 'services.stock_photos.pixabay.api_key' => 'pixabay-key']);
+        $this->pixabayHits = [['pageURL' => 'https://pixabay.com/photos/ferry-42/', 'largeImageURL' => 'https://pixabay.com/get/ferry.jpg', 'user' => 'Olle', 'user_id' => 7, 'tags' => 'ferry, sea']];
+        [, , $article] = $this->rewrittenRssArticle();
+        $this->runImageJob($article);
+        $image = $article->fresh()->image;
+        $this->assertSame(['Pixabay', 'Olle', 'https://pixabay.com/users/Olle-7/'], [$image->source_name, $image->credit_name, $image->credit_url]);
+
+        // Nothing found anywhere, or a download from an unknown host: the AI illustration as before.
+        $this->pixabayHits = [];
+        $this->pexelsPhotos = [array_replace_recursive($this->pexelsPhoto(), ['src' => ['large2x' => 'https://cdn.example/elsewhere.jpg']])];
+        [, , $fallback] = $this->rewrittenRssArticle();
+        $this->runImageJob($fallback);
+        $this->assertTrue($fallback->fresh()->image->ai_generated);
+        $this->assertNull($fallback->fresh()->image->source_name);
+        Http::assertNotSent(fn ($request) => $request->url() === 'https://cdn.example/elsewhere.jpg');
+    }
+
+    public function test_hitta_fri_bild_returns_a_photo_with_its_credit_and_saving_keeps_the_credit(): void
+    {
+        [$admin, $superblog] = $this->superblog();
+        $this->actingAs($admin)->postJson(route('admin.superblogs.articles.find-image', $superblog), ['title' => 'Hösten i skärgården'])
+            ->assertUnprocessable()->assertJsonPath('message', fn (string $message) => str_contains($message, 'Pexels eller Pixabay saknas'));
+
+        config(['services.stock_photos.pexels.api_key' => 'pexels-key']);
+        $this->postJson(route('admin.superblogs.articles.find-image', $superblog), ['title' => 'Hösten i skärgården'])
+            ->assertUnprocessable()->assertJsonPath('message', 'Ingen passande fri bild hittades. Prova att generera en med AI i stället.');
+        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://api.pexels.com/v1/search') && $request['query'] === 'Hösten i skärgården' && $request['locale'] === 'sv-SE');
+
+        $this->pexelsPhotos = [$this->pexelsPhoto()];
+        $response = $this->postJson(route('admin.superblogs.articles.find-image', $superblog), ['title' => 'Hösten i skärgården', 'query' => 'autumn ferry'])
+            ->assertOk()->assertJsonPath('filename', 'pexels-photo.jpg')->assertJsonPath('credit.credit_name', 'Anna Berg')->assertJsonPath('credit.source_name', 'Pexels');
+        $this->assertNotFalse(imagecreatefromstring(base64_decode($response->json('image'))));
+        $this->assertDatabaseCount('media', 0);
+
+        $this->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Photo story',
+            'document' => json_encode(['version' => 1, 'blocks' => [
+                ['id' => (string) Str::uuid(), 'type' => 'introduction', 'runs' => [['text' => 'An introduction that is long enough to be published as a teaser.']]],
+            ]], JSON_THROW_ON_ERROR),
+            'image' => UploadedFile::fake()->image('pexels-photo.jpg', 1200, 800),
+            'image_alt_text' => 'A ferry',
+            'image_source_name' => 'Pexels',
+            'image_source_url' => 'https://www.pexels.com/photo/ferry-123/',
+            'image_credit_name' => 'Anna Berg',
+            'image_credit_url' => 'https://www.pexels.com/@anna',
+        ])->assertRedirect();
+        $image = Article::query()->where('title', 'Photo story')->firstOrFail()->image;
+        $this->assertSame(['Pexels', 'Anna Berg'], [$image->source_name, $image->credit_name]);
+
+        // An unknown source or an unsafe address is refused.
+        $this->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Bad credit', 'document' => json_encode(['version' => 1, 'blocks' => []], JSON_THROW_ON_ERROR),
+            'image_source_name' => 'Google', 'image_credit_url' => 'javascript:alert(1)',
+        ])->assertSessionHasErrors(['image_source_name', 'image_credit_url']);
+    }
+
+    /** @return array<string, mixed> */
+    private function pexelsPhoto(): array
+    {
+        return [
+            'url' => 'https://www.pexels.com/photo/ferry-123/',
+            'photographer' => 'Anna Berg',
+            'photographer_url' => 'https://www.pexels.com/@anna',
+            'alt' => 'A ferry in the archipelago',
+            'src' => ['large2x' => 'https://images.pexels.com/photos/123/ferry.jpeg?w=1880'],
+        ];
+    }
+
     /** @return array{0: User, 1: Superblog, 2: Article} */
     private function rewrittenRssArticle(): array
     {
@@ -292,6 +406,7 @@ class ArticleImageGenerationTest extends TestCase
         $this->mock(ArticleRewriteProvider::class)->shouldReceive('rewrite')->andReturn([
             'title' => 'A rewritten title',
             'introduction' => 'A faithful introduction that is long enough to be published as a teaser.',
+            'image_keywords' => '  autumn   archipelago ferry ',
             'sections' => [['heading' => 'A section', 'paragraphs' => ['Details.'], 'bullet_items' => [], 'numbered_items' => [], 'subsections' => []]],
         ]);
         (new RewriteRssArticle((int) $article->getKey(), (string) $article->ai_job_token, app(ArticleWorkingFingerprint::class)->for($article)))

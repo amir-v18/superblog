@@ -177,6 +177,7 @@ class ArticleRewriteProviderAdaptersTest extends TestCase
         return [
             'title' => 'Rewritten title',
             'introduction' => 'A faithful introduction.',
+            'image_keywords' => 'space telescope night sky',
             'sections' => [[
                 'heading' => 'Details',
                 'paragraphs' => ['Source details.'],

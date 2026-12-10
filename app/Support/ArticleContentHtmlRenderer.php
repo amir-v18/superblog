@@ -144,6 +144,10 @@ class ArticleContentHtmlRenderer
                 // Readers must be able to tell an illustration from a news photo.
                 $caption .= ($caption !== '' ? ' ' : '').'<small data-ai-image-label>AI-genererad bild</small>';
             }
+            $credit = PhotoCredit::html($media);
+            if ($credit !== '') {
+                $caption .= ($caption !== '' ? ' ' : '').$credit;
+            }
             if ($caption !== '') {
                 $html .= '<figcaption>'.$caption.'</figcaption>';
             }

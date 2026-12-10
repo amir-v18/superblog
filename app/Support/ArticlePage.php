@@ -76,6 +76,7 @@ class ArticlePage
             'src' => $imageUrl,
             'alt' => (string) $article->image->alt_text,
             'ai_generated' => (bool) $article->image->ai_generated,
+            'credit_html' => PhotoCredit::html($article->image),
         ] : null;
 
         if ($article->content_format === ArticleContentFormat::BlocksV1) {

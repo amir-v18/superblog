@@ -179,16 +179,28 @@
                     <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild
                         <span data-ai-image-badge @if (! $image?->ai_generated) hidden @endif class="ml-2 rounded-full bg-studio-pill px-2 py-0.5 text-xs font-medium text-studio-muted">AI-genererad bild</span>
                     </h2>
-                    <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="group inline-flex rounded-lg border border-studio-line bg-studio-contrast/5 px-3 py-2 text-sm font-medium hover:bg-studio-contrast/10 items-center gap-2 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">
-                        {{-- Shown while app.js marks the button aria-busy. --}}
-                        <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
-                        <span data-generate-image-label>{{ $image ? 'Generera en ny bild' : 'Generera bild med AI' }}</span>
-                    </button>
+                    @php($imageButtonClasses = 'group inline-flex rounded-lg border border-studio-line bg-studio-contrast/5 px-3 py-2 text-sm font-medium hover:bg-studio-contrast/10 items-center gap-2 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand')
+                    <div class="flex flex-wrap gap-2">
+                        {{-- A royalty-free photo first (Pexels, then Pixabay), with the AI rewrite's English search words when there are any. --}}
+                        <button type="button" data-find-image data-url="{{ route('admin.superblogs.articles.find-image', $superblog) }}" data-search-query="{{ $article->image_search_query }}" class="{{ $imageButtonClasses }}">
+                            <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
+                            <span data-image-button-label>{{ $image ? 'Hitta en annan fri bild' : 'Hitta fri bild' }}</span>
+                        </button>
+                        <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="{{ $imageButtonClasses }}">
+                            {{-- Shown while app.js marks the button aria-busy. --}}
+                            <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
+                            <span data-image-button-label>{{ $image ? 'Generera en ny bild' : 'Generera bild med AI' }}</span>
+                        </button>
+                    </div>
                 </div>
                 <input type="hidden" name="image_ai_generated" value="0" data-image-ai-generated-field>
+                {{-- Filled by "Hitta fri bild" and sent with that file; app.js empties them for any other new image. --}}
+                @foreach (['source_name', 'source_url', 'credit_name', 'credit_url'] as $creditField)
+                    <input type="hidden" name="image_{{ $creditField }}" value="" data-image-credit-field="{{ $creditField }}">
+                @endforeach
                 <p data-generate-image-status aria-live="polite" class="mt-2 text-[13px] text-studio-muted" @if (! in_array($article->ai_image_status, ['queued', 'processing', 'failed'], true)) hidden @endif>
                     @if (in_array($article->ai_image_status, ['queued', 'processing'], true))
-                        En AI-bild skapas automatiskt. Ladda om sidan om en stund innan du byter bild.
+                        En bild hämtas automatiskt: en fri bild om det finns, annars en AI-bild. Ladda om sidan om en stund innan du byter bild.
                     @elseif ($article->ai_image_status === 'failed')
                         {{ $article->ai_image_error ?: 'Den automatiska bilden kunde inte skapas.' }}
                     @endif
@@ -201,7 +213,11 @@
                             <span class="inline-flex items-center gap-2"><span aria-hidden="true" class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"></span>Skapar bild…</span>
                         </div>
                     </div>
-                    <figcaption class="mt-1.5 text-[13px] text-studio-muted">Visas under inledningen.</figcaption>
+                    <figcaption class="mt-1.5 text-[13px] text-studio-muted">
+                        Visas under inledningen.
+                        {{-- The credit readers see under a royalty-free photo. --}}
+                        <span data-image-credit class="block" @if (! $image?->source_name) hidden @endif>{!! \App\Support\PhotoCredit::html($image) !!}</span>
+                    </figcaption>
                 </figure>
                 @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-start">

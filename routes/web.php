@@ -132,6 +132,8 @@ Route::domain(PublicSite::centralHost())->group(function () {
                     Route::post('/', [ArticleController::class, 'store'])->name('store');
                     Route::post('generate-image', [ArticleImageController::class, 'generate'])
                         ->middleware('throttle:6,1')->name('generate-image');
+                    Route::post('find-image', [ArticleImageController::class, 'find'])
+                        ->middleware('throttle:20,1')->name('find-image');
                     Route::put('selection', [ArticleController::class, 'updateSelection'])->name('selection.update');
                     Route::post('publication', [ArticleController::class, 'publishSelected'])->name('publish-selected');
                     Route::get('ai-status', [ArticleController::class, 'rewriteStatuses'])->name('ai-status');

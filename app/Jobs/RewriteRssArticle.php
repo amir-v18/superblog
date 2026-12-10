@@ -133,6 +133,7 @@ class RewriteRssArticle implements ShouldQueue
                 'ai_processing_started_at' => null,
                 'is_selected_for_publication' => true,
                 'status' => 'draft',
+                'image_search_query' => ($rewrite['image_keywords'] ?? '') !== '' ? $rewrite['image_keywords'] : null,
             ])->save();
 
             // The text is ready on its own; an illustration follows in a separate job when there is no image yet.

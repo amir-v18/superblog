@@ -3,10 +3,12 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\Article;
+use App\Models\Media;
 use App\Models\Superblog;
 use App\Support\CustomerUrl;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
 
 class SaveArticleRequest extends FormRequest
 {
@@ -100,6 +102,11 @@ class SaveArticleRequest extends FormRequest
             ],
             'image_decorative' => ['sometimes', 'boolean'],
             'image_ai_generated' => ['sometimes', 'boolean'],
+            // The credit of a royalty-free photo from "Hitta fri bild".
+            'image_source_name' => ['sometimes', 'nullable', 'string', Rule::in(Media::PHOTO_SOURCES)],
+            'image_source_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'url:http,https'],
+            'image_credit_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'image_credit_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'url:http,https'],
             'remove_image' => ['sometimes', 'boolean'],
             // Customer links in the text are read from the article itself (ArticleController::customerLinksIn), so
             // only the brand link has fields.

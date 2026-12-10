@@ -853,6 +853,7 @@ class ArticleController extends Controller
                 'alt_text' => $altText,
                 // Set by the editor's "Generera bild"; a file the user picks clears it.
                 'ai_generated' => (bool) ($input['image_ai_generated'] ?? false),
+                ...$this->photoCredit($input),
             ];
 
             try {
@@ -938,6 +939,7 @@ class ArticleController extends Controller
                 'mime_type' => $processedImage['mime_type'],
                 'alt_text' => (bool) ($input['image_decorative'] ?? false) ? '' : trim((string) ($input['image_alt_text'] ?? '')),
                 'ai_generated' => (bool) ($input['image_ai_generated'] ?? false),
+                ...$this->photoCredit($input),
             ];
             try {
                 $media ? $media->update($attributes) : $article->image()->create($attributes);
@@ -963,6 +965,27 @@ class ArticleController extends Controller
     }
 
     /** @return array{0: string, 1: array{contents: string, extension: string, mime_type: string}} */
+    /**
+     * The credit of a photo filled in by "Hitta fri bild" (sent with the file); empty for any other new image, so a
+     * file the user picks never carries someone else's credit.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{source_name: ?string, source_url: ?string, credit_name: ?string, credit_url: ?string}
+     */
+    private function photoCredit(array $input): array
+    {
+        $source = $input['image_source_name'] ?? null;
+        $isPhoto = in_array($source, Media::PHOTO_SOURCES, true) && ! ($input['image_ai_generated'] ?? false);
+        $value = fn (string $key): ?string => $isPhoto && trim((string) ($input[$key] ?? '')) !== '' ? trim((string) $input[$key]) : null;
+
+        return [
+            'source_name' => $isPhoto ? $source : null,
+            'source_url' => $value('image_source_url'),
+            'credit_name' => $value('image_credit_name'),
+            'credit_url' => $value('image_credit_url'),
+        ];
+    }
+
     private function storeProcessedImage(Article $article, UploadedFile $file, ArticleImageProcessor $imageProcessor): array
     {
         $processed = $imageProcessor->process($file);

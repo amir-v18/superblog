@@ -6,9 +6,15 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['article_id', 'path', 'filename', 'mime_type', 'alt_text', 'ai_generated'])]
+#[Fillable(['article_id', 'path', 'filename', 'mime_type', 'alt_text', 'ai_generated', 'source_name', 'source_url', 'credit_name', 'credit_url'])]
 class Media extends Model
 {
+    /** Royalty-free photo services an image may come from; their photos carry a credit line. */
+    public const PHOTO_SOURCES = ['Pexels', 'Pixabay'];
+
+    /** The photo's credit fields, empty for uploads and AI images. */
+    public const CREDIT_FIELDS = ['source_name', 'source_url', 'credit_name', 'credit_url'];
+
     protected static function booted(): void
     {
         // Any image on the article settles a pending or failed automatic illustration (the job then skips the

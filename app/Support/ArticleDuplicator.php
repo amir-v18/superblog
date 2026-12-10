@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\ArticleContentFormat;
 use App\Models\Article;
+use App\Models\Media;
 use App\Models\Superblog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -61,6 +62,7 @@ class ArticleDuplicator
                         'mime_type' => $sourceImage->mime_type,
                         'alt_text' => $sourceImage->alt_text,
                         'ai_generated' => $sourceImage->ai_generated,
+                        ...$sourceImage->only(Media::CREDIT_FIELDS),
                     ]);
 
                     $this->pointImageBlockAt($copy, (int) $sourceImage->getKey(), (int) $image->getKey());

@@ -1324,6 +1324,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     });
 
     let fillingGeneratedImage = false;
+    let foundPhotoCredit = null;
 
     // tone: 'muted' while working, 'ok' when done, 'bad' on errors.
     const showGenerateImageStatus = (message, tone = 'muted') => {
@@ -1360,6 +1361,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         // A file the user picks is theirs; only a generated one carries the AI label.
         if (aiGeneratedField) aiGeneratedField.value = fillingGeneratedImage && file ? '1' : '0';
         if (aiImageBadge) aiImageBadge.hidden = !(fillingGeneratedImage && file);
+        setPhotoCredit(file ? foundPhotoCredit : null);
         if (!file) return;
         removeImageField.value = '0';
         syncThumbnail();
@@ -1377,31 +1379,34 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         syncFields();
     });
 
-    generateImageButton?.addEventListener('click', async () => {
-        syncFields();
-        const titleText = (titleField?.value ?? title.textContent ?? '').trim();
-        if (titleText === '') {
-            showGenerateImageStatus('Skriv en rubrik innan du genererar en bild.', 'bad');
-            return;
-        }
-        // A second click must not silently throw away the image the first one made.
-        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en ny AI-bild. Vill du fortsätta?')) {
-            return;
-        }
-        const introduction = (body.querySelector('[data-block-type="introduction"] [data-editor-text]')?.textContent
-            ?? body.textContent ?? '').trim().slice(0, 2000);
+    const findImageButton = form.querySelector('[data-find-image]');
+    const creditFields = form.querySelectorAll('[data-image-credit-field]');
+    const imageCredit = form.querySelector('[data-image-credit]');
+    // The credit travels with the found file in hidden fields and is shown under the thumbnail; any other new
+    // image (an upload, an AI image or none) clears it, so a file never carries someone else's credit.
+    const setPhotoCredit = (credit) => {
+        creditFields.forEach((field) => { field.value = credit?.[field.dataset.imageCreditField] ?? ''; });
+        if (!imageCredit) return;
+        imageCredit.hidden = !credit;
+        imageCredit.textContent = credit ? `Foto: ${credit.source_name}` : '';
+    };
 
-        const generateImageLabel = generateImageButton.querySelector('[data-generate-image-label]');
-        const idleLabel = generateImageLabel?.textContent ?? '';
-        generateImageButton.disabled = true;
-        generateImageButton.setAttribute('aria-busy', 'true');
-        if (generateImageLabel) generateImageLabel.textContent = 'Skapar bild…';
-        showGenerateImageStatus('Skapar bild… Det kan ta upp till en minut.');
+    // "Hitta fri bild" and "Generera bild med AI" both fetch an image and put it in the image field like an
+    // upload; nothing is stored until the article is saved.
+    const fillImageFrom = async (button, { kind, body: requestBody, busyLabel, busyStatus, okStatus, failStatus, doneLabel }) => {
+        const label = button.querySelector('[data-image-button-label]');
+        const idleLabel = label?.textContent ?? '';
+        const otherButtons = [findImageButton, generateImageButton].filter((other) => other && other !== button);
+        button.disabled = true;
+        otherButtons.forEach((other) => { other.disabled = true; });
+        button.setAttribute('aria-busy', 'true');
+        if (label) label.textContent = busyLabel;
+        showGenerateImageStatus(busyStatus);
         syncThumbnail({ loading: true });
-        let generated = false;
+        let filled = false;
 
         try {
-            const response = await fetch(generateImageButton.dataset.url, {
+            const response = await fetch(button.dataset.url, {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
@@ -1409,13 +1414,13 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')?.value ?? '',
                 },
-                body: JSON.stringify({ title: titleText, introduction }),
+                body: JSON.stringify(requestBody),
             });
             const result = await response.json().catch(() => null);
             if (!response.ok || !result?.image) {
                 const message = response.status === 429
                     ? 'För många bilder på kort tid. Vänta en minut och försök igen.'
-                    : result?.message ?? 'Bilden kunde inte skapas. Försök igen.';
+                    : result?.message ?? failStatus;
                 showGenerateImageStatus(message, 'bad');
                 return;
             }
@@ -1429,22 +1434,72 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             if (imageAltText) imageAltText.value = result.alt_text;
             if (imageDecorative) imageDecorative.checked = false;
 
-            fillingGeneratedImage = true;
+            fillingGeneratedImage = kind === 'ai';
+            foundPhotoCredit = kind === 'photo' ? (result.credit ?? null) : null;
             try {
                 imageInput.dispatchEvent(new Event('change', { bubbles: true }));
             } finally {
                 fillingGeneratedImage = false;
+                foundPhotoCredit = null;
             }
-            generated = true;
-            showGenerateImageStatus('✓ Bilden är klar och visas under inledningen. Spara för att behålla den.', 'ok');
+            filled = true;
+            showGenerateImageStatus(okStatus, 'ok');
         } catch {
-            showGenerateImageStatus('Bilden kunde inte skapas. Kontrollera anslutningen och försök igen.', 'bad');
+            showGenerateImageStatus(`${failStatus} Kontrollera anslutningen och försök igen.`, 'bad');
         } finally {
             syncThumbnail();
-            generateImageButton.disabled = false;
-            generateImageButton.removeAttribute('aria-busy');
-            if (generateImageLabel) generateImageLabel.textContent = generated ? 'Generera en ny bild' : idleLabel;
+            button.disabled = false;
+            otherButtons.forEach((other) => { other.disabled = false; });
+            button.removeAttribute('aria-busy');
+            if (label) label.textContent = filled ? doneLabel : idleLabel;
         }
+    };
+
+    const imageRequestTitle = (action) => {
+        syncFields();
+        const titleText = (titleField?.value ?? title.textContent ?? '').trim();
+        if (titleText === '') {
+            showGenerateImageStatus(`Skriv en rubrik innan du ${action}.`, 'bad');
+            return null;
+        }
+        return titleText;
+    };
+
+    findImageButton?.addEventListener('click', async () => {
+        const titleText = imageRequestTitle('söker efter en bild');
+        if (titleText === null) return;
+        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en fri bild. Vill du fortsätta?')) {
+            return;
+        }
+        await fillImageFrom(findImageButton, {
+            kind: 'photo',
+            body: { title: titleText, query: findImageButton.dataset.searchQuery ?? '' },
+            busyLabel: 'Söker bild…',
+            busyStatus: 'Söker en fri bild hos Pexels och Pixabay…',
+            okStatus: '✓ En fri bild visas under inledningen, med fotografens namn. Spara för att behålla den.',
+            failStatus: 'Ingen bild kunde hämtas.',
+            doneLabel: 'Hitta en annan fri bild',
+        });
+    });
+
+    generateImageButton?.addEventListener('click', async () => {
+        const titleText = imageRequestTitle('genererar en bild');
+        if (titleText === null) return;
+        // A second click must not silently throw away the image the first one made.
+        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en ny AI-bild. Vill du fortsätta?')) {
+            return;
+        }
+        const introduction = (body.querySelector('[data-block-type="introduction"] [data-editor-text]')?.textContent
+            ?? body.textContent ?? '').trim().slice(0, 2000);
+        await fillImageFrom(generateImageButton, {
+            kind: 'ai',
+            body: { title: titleText, introduction },
+            busyLabel: 'Skapar bild…',
+            busyStatus: 'Skapar bild… Det kan ta upp till en minut.',
+            okStatus: '✓ Bilden är klar och visas under inledningen. Spara för att behålla den.',
+            failStatus: 'Bilden kunde inte skapas.',
+            doneLabel: 'Generera en ny bild',
+        });
     });
 
     removeImageButton?.addEventListener('click', () => {
@@ -1456,6 +1511,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         if (imageInput) imageInput.value = '';
         if (aiGeneratedField) aiGeneratedField.value = '0';
         if (aiImageBadge) aiImageBadge.hidden = true;
+        setPhotoCredit(null);
         syncImageAltRequirement();
         syncRemoveImageButton();
         syncThumbnail();

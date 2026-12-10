@@ -6,6 +6,7 @@ use App\Exceptions\ArticleImageException;
 use App\Models\Article;
 use App\Services\ArticleImageService;
 use App\Services\RssAutoPublisher;
+use App\Services\StockPhotoService;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleWorkingFingerprint;
 use Illuminate\Bus\Queueable;
@@ -18,7 +19,8 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Adds an AI illustration to an RSS article after its rewrite. Never replaces an existing image, and skips the
+ * Adds an image to an RSS article after its rewrite: a royalty-free photo from Pexels or Pixabay when one is found
+ * (decided 10 December 2026), otherwise an AI illustration. Never replaces an existing image, and skips the
  * article if anyone changed it after the job was queued, so editor work is never overwritten.
  */
 class GenerateArticleImage implements ShouldQueue
@@ -42,8 +44,10 @@ class GenerateArticleImage implements ShouldQueue
         self::dispatch((int) $article->getKey(), $fingerprints->for($article))->afterCommit();
     }
 
-    public function handle(ArticleImageService $images, ArticleContentDocument $documents, ArticleWorkingFingerprint $fingerprints): void
+    public function handle(ArticleImageService $images, ArticleContentDocument $documents, ArticleWorkingFingerprint $fingerprints, ?StockPhotoService $stockPhotos = null): void
     {
+        $stockPhotos ??= app(StockPhotoService::class);
+
         $article = DB::transaction(function () use ($fingerprints): ?Article {
             $article = Article::query()->lockForUpdate()->find($this->articleId);
             if (! $article || ! in_array($article->ai_image_status, ['queued', 'processing'], true)) {
@@ -67,7 +71,10 @@ class GenerateArticleImage implements ShouldQueue
         }
 
         try {
-            $generated = $images->generate($article->title, $images->introductionFor($article));
+            // The rewrite's English search words when there are any, otherwise the Swedish title.
+            $query = (string) $article->image_search_query;
+            $generated = $stockPhotos->find($query !== '' ? $query : $article->title, $query !== '' ? 'en' : 'sv', $article->title)
+                ?? $images->generate($article->title, $images->introductionFor($article));
         } catch (Throwable $exception) {
             Article::query()->whereKey($this->articleId)->where('ai_image_status', 'processing')->update(['ai_image_status' => 'queued']);
             throw $exception;
@@ -94,10 +101,14 @@ class GenerateArticleImage implements ShouldQueue
 
                 $media = $article->image()->create([
                     'path' => $path,
-                    'filename' => 'ai-illustration.'.$generated['extension'],
+                    'filename' => ($generated['source_name'] ? Str::lower($generated['source_name']).'-photo.' : 'ai-illustration.').$generated['extension'],
                     'mime_type' => $generated['mime_type'],
                     'alt_text' => $generated['alt_text'],
-                    'ai_generated' => true,
+                    'ai_generated' => $generated['ai_generated'],
+                    'source_name' => $generated['source_name'],
+                    'source_url' => $generated['source_url'] ?: null,
+                    'credit_name' => $generated['credit_name'],
+                    'credit_url' => $generated['credit_url'] ?: null,
                 ]);
 
                 $document = $documents->readFrom($article);

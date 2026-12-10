@@ -63,6 +63,14 @@ return [
     ],
 
     // AI illustrations for articles. Same keys as the text rewrite; switch with ARTICLE_IMAGE_PROVIDER.
+    // Royalty-free photos are searched before an AI illustration is made: Pexels first, then Pixabay. A service
+    // without a key is skipped.
+    'stock_photos' => [
+        'timeout' => (int) env('STOCK_PHOTO_TIMEOUT', 8),
+        'pexels' => ['api_key' => env('PEXELS_API_KEY')],
+        'pixabay' => ['api_key' => env('PIXABAY_API_KEY')],
+    ],
+
     'article_images' => [
         'provider' => env('ARTICLE_IMAGE_PROVIDER', 'openai'),
         'providers' => [

@@ -16,7 +16,7 @@ class ArticleRewriteService
         private readonly ArticleContentDocument $documents,
     ) {}
 
-    /** @return array{title: string, document: array{version: int, blocks: list<array<string, mixed>>}} */
+    /** @return array{title: string, image_keywords: string, document: array{version: int, blocks: list<array<string, mixed>>}} */
     public function rewrite(string $sourceTitle, string $sourceHtml): array
     {
         $plainText = trim(html_entity_decode(strip_tags($this->htmlSanitizer->sanitize($sourceHtml)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
@@ -52,6 +52,8 @@ class ArticleRewriteService
 
         return [
             'title' => $title,
+            // English search words for a royalty-free photo; empty when the provider gave none.
+            'image_keywords' => Str::limit(trim(preg_replace('/\s+/u', ' ', (string) ($output['image_keywords'] ?? '')) ?? ''), 100, ''),
             'document' => $this->documents->validate(['version' => ArticleContentDocument::VERSION, 'blocks' => $blocks]),
         ];
     }
