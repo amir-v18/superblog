@@ -18,7 +18,7 @@ class BacklinkRemovalTest extends TestCase
 {
     use CreatesPublishedArticleSnapshots, CreatesSuperblogs, RefreshDatabase;
 
-    public function test_product_sentences_and_customer_links_are_removed_from_the_working_and_live_versions(): void
+    public function test_customer_links_are_unwrapped_in_the_working_and_live_versions_and_their_sentences_stay(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
@@ -45,15 +45,16 @@ class BacklinkRemovalTest extends TestCase
         ]);
 
         $this->actingAs($admin)->get(route('admin.backlinks.index', ['doman' => 'https://KUND.se/något']))
-            ->assertOk()->assertSee('1 artikel länkar')->assertSee('Meningen med produktlänken tas bort');
+            ->assertOk()->assertSee('i 1 artikel')->assertSee('Bara länken försvinner');
 
         $this->delete(route('admin.backlinks.destroy'), ['doman' => 'kund.se'])
             ->assertRedirect(route('admin.backlinks.index'))
-            ->assertSessionHas('status', 'Länkarna till kund.se togs bort ur 1 artikel.');
+            ->assertSessionHas('status', 'Länkarna till kund.se togs bort ur 1 artikel. Texten finns kvar.');
 
         $article->refresh();
         $paragraphs = $this->paragraphTexts($article->content);
-        $this->assertSame('Första meningen stannar. Sista meningen stannar.', $paragraphs[1]);
+        // Only the link goes: the sentence with the customer link stays (decided 9 December 2026).
+        $this->assertSame('Första meningen stannar. Köp Mjuka lampan i dag. Sista meningen stannar.', $paragraphs[1]);
         $this->assertSame('Läs mer hos leverantören och hos grannen och butiken.', $paragraphs[2]);
         $this->assertStringNotContainsString('//kund.se', $article->content);
         $this->assertStringNotContainsString('www.kund.se', $article->content, 'www is the same customer.');
@@ -70,38 +71,14 @@ class BacklinkRemovalTest extends TestCase
         $this->assertSame(0, Warning::query()->count());
     }
 
-    public function test_a_brand_or_common_word_left_in_the_text_does_not_withdraw_the_article(): void
-    {
-        $admin = $this->makeUser(approved: true, superAdmin: true);
-        $superblog = $this->makeSuperblog($admin);
-        $article = $this->publishedArticle($superblog, [
-            $this->block('introduction', [$this->textRun('Kund AB har länge gjort lampor för svenska hem och kontor.')]),
-            $this->block('heading', [$this->textRun('Hur känns det att jobba här')]) + ['level' => 2],
-            $this->block('paragraph', [$this->textRun('Det '), $this->textRun('känns', 'https://kund.se/jobb'), $this->textRun(' bra.')]),
-        ], [
-            ['type' => 'brand', 'url' => 'https://kund.se', 'anchor_text' => 'Kund AB'],
-            ['type' => 'product', 'url' => 'https://kund.se/jobb', 'anchor_text' => 'känns'],
-        ]);
-
-        $this->actingAs($admin)->delete(route('admin.backlinks.destroy'), ['doman' => 'kund.se'])
-            ->assertSessionHas('status', 'Länkarna till kund.se togs bort ur 1 artikel.');
-
-        // The product sentence is gone; the brand name and the same word in the heading are ordinary text.
-        $article->refresh();
-        $this->assertSame(['Kund AB har länge gjort lampor för svenska hem och kontor.', 'Hur känns det att jobba här'], $this->paragraphTexts($article->content));
-        $this->assertSame('published', $article->status);
-        $this->assertSame([], $article->published_snapshot['article_links']);
-        $this->assertSame(0, Warning::query()->count());
-    }
-
-    public function test_a_product_sentence_that_cannot_be_removed_withdraws_the_article_until_republished(): void
+    public function test_a_formatted_legacy_link_is_unwrapped_and_the_article_stays_live_without_a_warning(): void
     {
         $admin = $this->makeUser(approved: true, superAdmin: true);
         $superblog = $this->makeSuperblog($admin);
         $article = $superblog->articles()->create([
             'title' => 'Formaterad artikel',
             'slug' => 'formaterad-artikel',
-            'content' => '<p>Intro.</p><p>Köp <strong>nu</strong> <a href="https://kund.se/x">Lampan X</a> i dag.</p>',
+            'content' => '<p>Intro.</p><p>Köp <strong>nu</strong> <a href="https://kund.se/x">Lampan <em>X</em></a> i dag.</p><p>Se <a href="https://kund.se">kundens sida</a> också.</p>',
             'content_format' => ArticleContentFormat::LegacyHtml,
             'source_type' => 'manual',
             'status' => 'published',
@@ -112,39 +89,15 @@ class BacklinkRemovalTest extends TestCase
         $article = $this->snapshotPublishedArticle($article->fresh());
 
         $this->actingAs($admin)->delete(route('admin.backlinks.destroy'), ['doman' => 'kund.se'])
-            ->assertSessionHas('status', 'Länkarna till kund.se togs bort ur 1 artikel. I 1 artikel kunde meningen med produktlänken inte tas bort, så den har satts som utkast. Se Varningar.');
+            ->assertSessionHas('status', 'Länkarna till kund.se togs bort ur 1 artikel. Texten finns kvar.');
 
+        // Unwrapping cannot fail, so the article keeps its state and no warning is raised.
         $article->refresh();
-        $this->assertStringNotContainsString('href', $article->content);
-        $this->assertSame('draft', $article->status);
-        $this->assertFalse($article->is_selected_for_publication);
-        $this->assertSame('2026-12-01', $article->published_at->toDateString());
-
-        $warning = Warning::query()->sole();
-        $this->assertSame(Warning::TYPE_BACKLINK_CLEANUP_FAILED, $warning->type);
-        $this->assertStringContainsString('"Lampan X"', $warning->message);
-
-        $article->update(['status' => 'published']);
-        $this->assertNotNull($warning->fresh()->resolved_at);
-    }
-
-    public function test_a_product_sentence_in_legacy_html_is_removed_and_other_links_are_unwrapped(): void
-    {
-        $admin = $this->makeUser(approved: true, superAdmin: true);
-        $superblog = $this->makeSuperblog($admin);
-        $article = $superblog->articles()->create([
-            'title' => 'Äldre artikel',
-            'slug' => 'aldre-artikel',
-            'content' => '<p>Intro stannar. Prova <a href="https://kund.se/x">Lampan X</a> redan nu. Slut.</p><p>Se <a href="https://kund.se">kundens sida</a> också.</p>',
-            'content_format' => ArticleContentFormat::LegacyHtml,
-            'source_type' => 'manual',
-            'status' => 'draft',
-        ]);
-        $article->articleLinks()->create(['type' => 'product', 'url' => 'https://kund.se/x', 'anchor_text' => 'Lampan X']);
-
-        $this->actingAs($admin)->delete(route('admin.backlinks.destroy'), ['doman' => 'kund.se'])->assertSessionHas('status');
-
-        $this->assertSame('<p>Intro stannar. Slut.</p><p>Se kundens sida också.</p>', $article->fresh()->content);
+        $this->assertSame('<p>Intro.</p><p>Köp <strong>nu</strong> Lampan <em>X</em> i dag.</p><p>Se kundens sida också.</p>', $article->content);
+        $this->assertSame($article->content, $article->published_snapshot['content']);
+        $this->assertSame('published', $article->status);
+        $this->assertTrue($article->is_selected_for_publication);
+        $this->assertSame(0, $article->articleLinks()->count());
         $this->assertSame(0, Warning::query()->count());
     }
 

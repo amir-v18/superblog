@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
 use Tests\Concerns\CreatesSuperblogs;
 use Tests\TestCase;
 
-/** Manual articles need both customer links before they are published; drafts can be saved without them. */
+/** Manual articles need a brand link and a link in the text before they are published; drafts can be saved without them. */
 class CustomerLinkPublicationTest extends TestCase
 {
     use CreatesSuperblogs, RefreshDatabase;
@@ -39,19 +39,19 @@ class CustomerLinkPublicationTest extends TestCase
         $this->assertSame('draft', $article->fresh()->status);
     }
 
-    public function test_the_product_link_must_be_placed_in_the_text(): void
+    public function test_a_link_in_the_text_is_required(): void
     {
         [$admin, $superblog] = $this->magazine();
 
         $this->actingAs($admin)->post(route('admin.superblogs.articles.store', $superblog), [
-            'title' => 'Produktlänk saknas i texten',
+            'title' => 'Ingen länk i texten',
             'document' => $this->document(),
             'links' => $this->links(),
             'publish_after_save' => '1',
         ])->assertSessionHasErrors(['links.product.url'])->assertSessionDoesntHaveErrors(['links.brand.url']);
     }
 
-    public function test_a_manual_article_with_both_customer_links_is_published(): void
+    public function test_a_manual_article_with_a_brand_link_and_a_link_in_the_text_is_published(): void
     {
         [$admin, $superblog] = $this->magazine();
 
@@ -62,38 +62,73 @@ class CustomerLinkPublicationTest extends TestCase
             'publish_after_save' => '1',
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('published', Article::query()->sole()->status);
+        $article = Article::query()->sole();
+        $this->assertSame('published', $article->status);
+        // The link in the text was saved as a customer link, with its own link text.
+        $this->assertSame(
+            [['type' => 'product', 'url' => 'https://kund.example.test/produkt', 'anchor_text' => 'Produkten']],
+            $article->articleLinks()->where('type', 'product')->get(['type', 'url', 'anchor_text'])->toArray(),
+        );
     }
 
-    public function test_customer_links_match_regardless_of_scheme_www_and_trailing_slash(): void
+    public function test_every_link_in_the_text_is_a_customer_link_and_an_article_may_have_several(): void
     {
         [$admin, $superblog] = $this->magazine();
+        $document = fn (array $links): string => json_encode(['version' => 1, 'blocks' => [
+            ['id' => (string) Str::uuid(), 'type' => 'introduction', 'runs' => [['text' => self::INTRODUCTION]]],
+            ['id' => (string) Str::uuid(), 'type' => 'paragraph', 'runs' => $links],
+        ]], JSON_THROW_ON_ERROR);
 
         $this->actingAs($admin)->post(route('admin.superblogs.articles.store', $superblog), [
-            'title' => 'Med olika stavningar',
-            'document' => $this->document(withProductLink: true, productHref: 'http://WWW.kund.example.test/produkt/'),
-            'links' => [
-                'brand' => ['url' => 'www.kund.example.test', 'anchor_text' => 'Kund AB'],
-                'product' => ['url' => 'kund.example.test/produkt', 'anchor_text' => 'Produkten'],
-            ],
+            'title' => 'Flera länkar',
+            'document' => $document([
+                ['text' => 'Prova '],
+                // Formatting splits one link into several runs; it is still one link.
+                ['text' => 'den mjuka ', 'href' => 'https://kund.example.test/lampa'],
+                ['text' => 'lampan', 'href' => 'https://kund.example.test/lampa', 'marks' => ['bold']],
+                ['text' => ' eller '],
+                ['text' => 'stolen', 'href' => 'https://annan-kund.example.test/stol'],
+                ['text' => '.'],
+            ]),
+            'links' => $this->links(),
             'publish_after_save' => '1',
         ])->assertSessionHasNoErrors();
 
         $article = Article::query()->sole();
         $this->assertSame('published', $article->status);
-        $this->assertEqualsCanonicalizing(
-            ['https://www.kund.example.test', 'https://kund.example.test/produkt'],
-            $article->articleLinks()->pluck('url')->all(),
-        );
-        $this->assertStringContainsString('rel="sponsored"', $this->get(route('admin.superblogs.articles.edit', [$superblog, $article]))->getContent());
+        $this->assertSame([
+            ['url' => 'https://kund.example.test/lampa', 'anchor_text' => 'den mjuka lampan'],
+            ['url' => 'https://annan-kund.example.test/stol', 'anchor_text' => 'stolen'],
+        ], $article->articleLinks()->where('type', 'product')->orderBy('id')->get(['url', 'anchor_text'])->toArray());
+        // Both render as sponsored links.
+        $editor = $this->get(route('admin.superblogs.articles.edit', [$superblog, $article]))->getContent();
+        $this->assertStringContainsString('href="https://kund.example.test/lampa" rel="sponsored"', $editor);
+        $this->assertStringContainsString('href="https://annan-kund.example.test/stol" rel="sponsored"', $editor);
 
-        // The path still matters: another page on the same site is not the product link.
-        $this->post(route('admin.superblogs.articles.store', $superblog), [
-            'title' => 'Annan sida',
-            'document' => $this->document(withProductLink: true, productHref: 'https://kund.example.test/annan'),
-            'links' => $this->links(),
+        // Removing a link from the text removes its customer link on the next save.
+        $this->put(route('admin.superblogs.articles.update', [$superblog, $article]), [
+            'title' => 'Flera länkar',
+            'document' => $document([
+                ['text' => 'Prova '],
+                ['text' => 'stolen', 'href' => 'https://annan-kund.example.test/stol'],
+                ['text' => '.'],
+            ]),
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(['https://annan-kund.example.test/stol'], $article->articleLinks()->where('type', 'product')->pluck('url')->all());
+    }
+
+    public function test_the_brand_link_field_accepts_an_address_without_https(): void
+    {
+        [$admin, $superblog] = $this->magazine();
+
+        $this->actingAs($admin)->post(route('admin.superblogs.articles.store', $superblog), [
+            'title' => 'Utan https',
+            'document' => $this->document(withProductLink: true),
+            'links' => ['brand' => ['url' => 'www.kund.example.test', 'anchor_text' => 'Kund AB']],
             'publish_after_save' => '1',
-        ])->assertSessionHasErrors(['links.product.url']);
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('https://www.kund.example.test', Article::query()->sole()->articleLinks()->where('type', 'brand')->value('url'));
     }
 
     public function test_innehall_batch_publication_skips_a_manual_article_without_customer_links(): void
@@ -161,7 +196,6 @@ class CustomerLinkPublicationTest extends TestCase
     {
         return [
             'brand' => ['url' => 'https://kund.example.test', 'anchor_text' => 'Kund AB'],
-            'product' => ['url' => 'https://kund.example.test/produkt', 'anchor_text' => 'Produkten'],
         ];
     }
 

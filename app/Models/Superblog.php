@@ -10,9 +10,29 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'template_id', 'name', 'domain', 'description', 'settings', 'status'])]
+#[Fillable(['user_id', 'template_id', 'name', 'domain', 'description', 'settings', 'status', 'rss_fetch_interval_minutes', 'rss_daily_limit', 'auto_publish_rss'])]
 class Superblog extends Model
 {
+    public const MIN_RSS_FETCH_INTERVAL = 15;
+
+    public const MAX_RSS_FETCH_INTERVAL = 1440;
+
+    public const DEFAULT_RSS_DAILY_LIMIT = 5;
+
+    public const MAX_RSS_DAILY_LIMIT = 500;
+
+    /** New magazines: scheduled fetching off, five articles a day, RSS articles publish themselves. */
+    protected $attributes = [
+        'rss_daily_limit' => self::DEFAULT_RSS_DAILY_LIMIT,
+        'auto_publish_rss' => true,
+    ];
+
+    /** The byline shown when an article has none, and the default for new manual articles. */
+    public function editorialByline(): string
+    {
+        return 'Redaktionen på '.$this->name;
+    }
+
     /**
      * The public routes bind {superblog:domain} to the request host: PublicSite::resolve() finds the exact saved
      * domain, redirects a www/non-www twin and refuses the central host. Admin routes keep binding by id.
@@ -28,6 +48,9 @@ class Superblog extends Model
     {
         return [
             'settings' => 'array',
+            'rss_fetch_interval_minutes' => 'integer',
+            'rss_daily_limit' => 'integer',
+            'auto_publish_rss' => 'boolean',
         ];
     }
 

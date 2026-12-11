@@ -147,7 +147,7 @@
                                         <div class="flex items-center justify-end gap-3">
                                             @if ($rssSource->is_active)
                                                 <div class="mr-auto flex min-w-0 flex-wrap items-center gap-2">
-                                                    <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 5) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
+                                                    <input id="fetch-quantity-{{ $rssSource->id }}" form="fetch-{{ $rssSource->id }}" name="quantity" type="number" min="1" max="500" value="{{ old('quantity', 1) }}" aria-label="Hämta högst antal artiklar för {{ $rssSource->name }}" class="w-16 rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line">
                                                     <span class="text-[13px] text-studio-muted">artiklar</span>
                                                     <button type="submit" form="fetch-{{ $rssSource->id }}" data-pending-text="Hämtar…" class="rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-semibold hover:border-studio-line-hover studio-focus-ring disabled:opacity-60">↻ Hämta nu</button>
                                                 </div>
@@ -163,6 +163,60 @@
                             </ul>
                         @endif
                     </section>
+
+                    @php
+                        $presets = \App\Http\Controllers\Admin\SuperblogAutomationController::INTERVAL_PRESETS;
+                        $interval = $superblog->rss_fetch_interval_minutes;
+                        $selectedInterval = $old('rss_interval', $interval === null ? 'off' : (array_key_exists($interval, $presets) ? (string) $interval : 'custom'));
+                        $customInterval = $old('rss_interval_custom', $interval !== null && ! array_key_exists($interval, $presets) ? $interval : '');
+                        $autoPublish = (bool) $old('auto_publish_rss', $superblog->auto_publish_rss);
+                        $fieldClasses = 'rounded-md border border-studio-line bg-studio-bg px-2 py-1.5 text-sm text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand studio-light:border-studio-field-line';
+                    @endphp
+                    {{-- This magazine's own automation; every magazine has its own (decided 9 December 2026). --}}
+                    <form method="POST" action="{{ route('admin.superblogs.automation.update', $superblog) }}" aria-labelledby="automation-heading" class="group mt-2 flex flex-col gap-4 rounded-[10px] border border-studio-line p-4">
+                        @csrf
+                        @method('PUT')
+                        <div>
+                            <h2 id="automation-heading" class="text-[15px] font-semibold">Automatik</h2>
+                            <p class="mt-0.5 text-[13px] leading-normal text-studio-muted">Gäller bara {{ $superblog->name }}. Varje ny artikel skrivs om av AI och kostar krediter.</p>
+                        </div>
+
+                        <div>
+                            <label for="rss_interval" class="block text-[13px] font-semibold">Hämta nya artiklar</label>
+                            <select id="rss_interval" name="rss_interval" class="mt-1.5 w-full {{ $fieldClasses }}">
+                                <option value="off" @selected($selectedInterval === 'off')>Av, bara med Hämta nu</option>
+                                @foreach ($presets as $minutes => $label)
+                                    <option value="{{ $minutes }}" @selected($selectedInterval === (string) $minutes)>{{ $label }}</option>
+                                @endforeach
+                                <option value="custom" @selected($selectedInterval === 'custom')>Anpassat…</option>
+                            </select>
+                            {{-- Shown only while "Anpassat" is chosen (CSS :has, no JS); ignored for the other choices. --}}
+                            <label class="mt-2 hidden items-center gap-2 text-[13px] text-studio-muted group-has-[option[value=custom]:checked]:flex">
+                                Var
+                                <input name="rss_interval_custom" type="number" inputmode="numeric" min="15" max="1440" step="1" value="{{ $customInterval }}" aria-label="Anpassat intervall i minuter" class="w-20 {{ $fieldClasses }}">
+                                minut (15–1 440)
+                            </label>
+                        </div>
+
+                        <div>
+                            <label for="rss_daily_limit" class="block text-[13px] font-semibold">Max nya artiklar per dygn</label>
+                            <input id="rss_daily_limit" name="rss_daily_limit" type="number" inputmode="numeric" min="1" max="{{ \App\Models\Superblog::MAX_RSS_DAILY_LIMIT }}" step="1" required value="{{ $old('rss_daily_limit', $superblog->rss_daily_limit) }}" aria-describedby="rss-daily-limit-help" class="mt-1.5 w-20 {{ $fieldClasses }}">
+                            <p id="rss-daily-limit-help" class="mt-1 text-[13px] text-studio-muted">Totalt för magasinets alla flöden, nyaste först. Gäller inte Hämta nu.</p>
+                        </div>
+
+                        {{-- relative: the sr-only checkbox is absolute and must stay inside the scrolling panel, or it stretches the page. --}}
+                        <label class="relative flex items-start gap-3">
+                            <input type="hidden" name="auto_publish_rss" value="0">
+                            <input type="checkbox" name="auto_publish_rss" value="1" role="switch" @checked($autoPublish) aria-describedby="auto-publish-help" class="peer sr-only">
+                            <span aria-hidden="true" class="relative mt-0.5 h-5 w-[34px] shrink-0 rounded-full bg-studio-switch-off transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-studio-brand peer-checked:after:translate-x-3.5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-studio-brand"></span>
+                            <span class="text-[13px]">
+                                <span class="block font-semibold">Publicera RSS-artiklar automatiskt</span>
+                                <span id="auto-publish-help" class="block text-studio-muted">När AI har skrivit om artikeln och skapat bilden. Manuella artiklar publicerar du alltid själv.</span>
+                            </span>
+                        </label>
+
+                        <x-admin.button class="self-start">Spara inställningar</x-admin.button>
+                    </form>
                 @elseif ($tab === 'innehall')
                     <section aria-labelledby="articles-heading" data-ai-status-poll-url="{{ route('admin.superblogs.articles.ai-status', $superblog) }}" data-ai-status-active="{{ $hasActiveAiRewrites ? 'true' : 'false' }}">
                         <h2 id="articles-heading" class="text-lg font-semibold">Innehåll</h2>

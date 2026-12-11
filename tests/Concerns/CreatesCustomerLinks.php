@@ -6,7 +6,8 @@ use App\Models\Article;
 use Illuminate\Support\Str;
 
 /**
- * Manual articles need a brand link and a product link that is placed in the body before they can be published.
+ * Manual articles need a brand link and at least one customer link in the body before they can be published. The
+ * editor form only posts the brand link; customer links are read from the links in the text.
  */
 trait CreatesCustomerLinks
 {
@@ -14,21 +15,19 @@ trait CreatesCustomerLinks
 
     private const CUSTOMER_PRODUCT_URL = 'https://kund.example.test/produkt';
 
-    /** @return array{brand: array{url: string, anchor_text: string}, product: array{url: string, anchor_text: string}} */
+    /** @return array{brand: array{url: string, anchor_text: string}} the link fields the editor form posts */
     private function customerLinks(): array
     {
         return [
             'brand' => ['url' => self::CUSTOMER_BRAND_URL, 'anchor_text' => 'Kundens varumärke'],
-            'product' => ['url' => self::CUSTOMER_PRODUCT_URL, 'anchor_text' => 'Kundens produkt'],
         ];
     }
 
     private function addCustomerLinks(Article $article): Article
     {
-        $links = $this->customerLinks();
         $article->articleLinks()->createMany([
-            ['type' => 'brand', ...$links['brand']],
-            ['type' => 'product', ...$links['product']],
+            ['type' => 'brand', ...$this->customerLinks()['brand']],
+            ['type' => 'product', 'url' => self::CUSTOMER_PRODUCT_URL, 'anchor_text' => 'Kundens produkt'],
         ]);
 
         return $article;

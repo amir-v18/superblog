@@ -3,10 +3,12 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\Article;
+use App\Models\Media;
 use App\Models\Superblog;
 use App\Support\CustomerUrl;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
 
 class SaveArticleRequest extends FormRequest
 {
@@ -36,7 +38,7 @@ class SaveArticleRequest extends FormRequest
             return;
         }
 
-        foreach (['brand', 'product'] as $key) {
+        foreach (['brand'] as $key) {
             if (is_array($links[$key] ?? null) && is_string($links[$key]['url'] ?? null)) {
                 $links[$key]['url'] = CustomerUrl::withScheme($links[$key]['url']);
             }
@@ -100,14 +102,18 @@ class SaveArticleRequest extends FormRequest
             ],
             'image_decorative' => ['sometimes', 'boolean'],
             'image_ai_generated' => ['sometimes', 'boolean'],
+            // The credit of a royalty-free photo from "Hitta fri bild".
+            'image_source_name' => ['sometimes', 'nullable', 'string', Rule::in(Media::PHOTO_SOURCES)],
+            'image_source_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'url:http,https'],
+            'image_credit_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'image_credit_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'url:http,https'],
             'remove_image' => ['sometimes', 'boolean'],
-            'links' => ['sometimes', 'array:brand,product'],
+            // Customer links in the text are read from the article itself (ArticleController::customerLinksIn), so
+            // only the brand link has fields.
+            'links' => ['sometimes', 'array:brand'],
             'links.brand' => ['sometimes', 'array:url,anchor_text'],
             'links.brand.url' => ['nullable', 'required_with:links.brand.anchor_text', 'url:http,https', 'max:2048'],
             'links.brand.anchor_text' => ['nullable', 'required_with:links.brand.url', 'string', 'max:255'],
-            'links.product' => ['sometimes', 'array:url,anchor_text'],
-            'links.product.url' => ['nullable', 'required_with:links.product.anchor_text', 'url:http,https', 'max:2048'],
-            'links.product.anchor_text' => ['nullable', 'required_with:links.product.url', 'string', 'max:255'],
         ];
     }
 
@@ -146,13 +152,6 @@ class SaveArticleRequest extends FormRequest
             'links.brand.anchor_text.required_with' => 'Ange länktext för varumärket.',
             'links.brand.anchor_text.string' => 'Varumärkets länktext måste vara text.',
             'links.brand.anchor_text.max' => 'Varumärkets länktext får innehålla högst 255 tecken.',
-            'links.product.array' => 'Produktlänken har ett ogiltigt format.',
-            'links.product.url.required_with' => 'Ange webbadressen till produkten eller tjänsten.',
-            'links.product.url.url' => 'Ange en giltig webbadress som börjar med http eller https.',
-            'links.product.url.max' => 'Produktens webbadress får innehålla högst 2 048 tecken.',
-            'links.product.anchor_text.required_with' => 'Ange länktext för produkten eller tjänsten.',
-            'links.product.anchor_text.string' => 'Produktens länktext måste vara text.',
-            'links.product.anchor_text.max' => 'Produktens länktext får innehålla högst 255 tecken.',
         ];
     }
 

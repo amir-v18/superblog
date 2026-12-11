@@ -61,7 +61,7 @@ class RssFetchingAndItemsTest extends TestCase
         $article->update(['is_selected_for_publication' => false]);
 
         $this->post(route('admin.superblogs.rss-sources.fetch', [$superblog, $source]))
-            ->assertSessionHas('status', 'Hämtningen är klar. 0 nya artiklar lades till i Innehåll.');
+            ->assertSessionHas('status', 'Hämtningen är klar. Inga nya artiklar: alla poster i flödet har redan blivit artiklar.');
 
         $this->assertDatabaseCount('rss_items', 1);
         $this->assertDatabaseCount('articles', 1);

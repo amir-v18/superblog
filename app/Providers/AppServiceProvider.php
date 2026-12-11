@@ -8,10 +8,14 @@ use App\Models\Superblog;
 use App\Models\User;
 use App\Models\Warning;
 use App\Services\AnthropicArticleRewriteProvider;
+use App\Services\ArticleImageService;
 use App\Services\GeminiArticleImageProvider;
 use App\Services\GeminiArticleRewriteProvider;
 use App\Services\OpenAiArticleImageProvider;
 use App\Services\OpenAiArticleRewriteProvider;
+use App\Services\PexelsStockPhotoProvider;
+use App\Services\PixabayStockPhotoProvider;
+use App\Services\StockPhotoService;
 use App\Support\ArticleRewriteTimeoutConfiguration;
 use App\Support\PublicSite;
 use Illuminate\Support\Facades\Auth;
@@ -36,6 +40,12 @@ class AppServiceProvider extends ServiceProvider
             };
         });
 
+        // Pexels first, then Pixabay (decided 10 December 2026).
+        $this->app->bind(StockPhotoService::class, fn ($app): StockPhotoService => new StockPhotoService(
+            [$app->make(PexelsStockPhotoProvider::class), $app->make(PixabayStockPhotoProvider::class)],
+            $app->make(ArticleImageService::class),
+        ));
+
         $this->app->bind(ArticleImageProvider::class, function ($app): ArticleImageProvider {
             return match (config('services.article_images.provider')) {
                 'openai' => $app->make(OpenAiArticleImageProvider::class),
@@ -58,7 +68,6 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('access-admin', fn (User $user): bool => $user->canAccessAdmin());
         Gate::define('manage-staff', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
-        Gate::define('manage-settings', fn (User $user): bool => $user->is_super_admin === true && $user->approval_status === 'approved');
 
         // The sidebar lists the user's magazines on every admin page, so the layout fetches them itself.
         View::composer('layouts.admin', function ($view): void {

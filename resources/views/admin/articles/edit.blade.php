@@ -90,11 +90,13 @@
                     </div>
                 </div>
 
-                <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2" role="toolbar" aria-label="Textformatering">
+                {{-- Sticky inside the editor card only: it follows the text while you scroll and stops at the card's end,
+                     so it never covers the image or customer link sections below. --}}
+                <div class="sticky top-3 z-20 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-studio-line bg-studio-bg p-2 shadow-sm" role="toolbar" aria-label="Textformatering">
                     <button type="button" data-article-command="bold" class="article-editor-tool" aria-label="Fetstil"><strong>B</strong></button>
                     <button type="button" data-article-command="italic" class="article-editor-tool" aria-label="Kursiv"><em>I</em></button>
-                    <button type="button" data-article-insert-link="product" class="article-editor-tool" disabled>Infoga produktlänk</button>
-                    <button type="button" data-article-insert-link="normal" class="article-editor-tool" disabled>Infoga länk</button>
+                    {{-- One kind of link: every link in the text is a customer link, and an article may have several. --}}
+                    <button type="button" data-article-insert-link class="article-editor-tool" disabled>Infoga länk</button>
                     <label class="flex items-center gap-2 rounded-lg border border-studio-line px-3 py-2 text-sm" for="article-text-size">Textstorlek
                         <select id="article-text-size" data-article-text-size class="rounded border border-studio-line bg-studio-panel px-2 py-1">
                             <option value="small">Liten</option>
@@ -110,14 +112,13 @@
                     <button type="button" data-article-add-block="numbered" class="article-editor-tool">Numrerad lista</button>
                 </div>
 
-                {{-- Opened by "Infoga produktlänk" / "Infoga länk" for the selected text; the field has no name, so it is never submitted. --}}
+                {{-- Opened by "Infoga länk" for the selected text; the field has no name, so it is never submitted. --}}
                 <div data-link-popover role="group" aria-labelledby="link-popover-heading" hidden class="mb-4 rounded-lg border border-studio-line-bright bg-studio-panel p-4 shadow-lg">
                     <p id="link-popover-heading" data-link-popover-heading class="text-sm font-semibold"></p>
                     <p class="mt-1 text-sm text-studio-muted">Länktext: <q data-link-popover-text class="break-words text-studio-ink"></q></p>
                     <label for="link-popover-url" class="mt-3 block text-sm font-medium">Webbadress</label>
-                    <input id="link-popover-url" data-link-popover-url type="text" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error link-popover-replaces"
+                    <input id="link-popover-url" data-link-popover-url type="text" inputmode="url" maxlength="2048" autocomplete="off" aria-describedby="link-popover-error"
                            class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
-                    <p id="link-popover-replaces" data-link-popover-replaces hidden class="mt-2 break-words text-sm text-studio-warn-ink"></p>
                     <p id="link-popover-error" data-link-popover-error hidden role="alert" class="mt-2 text-sm text-studio-bad"></p>
                     <div class="mt-4 flex flex-wrap justify-end gap-3">
                         <button type="button" data-link-popover-cancel class="rounded-lg border border-studio-line px-3.5 py-2 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Avbryt</button>
@@ -136,7 +137,7 @@
                             </div>
                             <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink opacity-45">
                                 <label for="article-author-name">Av</label>
-                                <input id="article-author-name" name="author_name" type="text" maxlength="255" value="{{ old('author_name', $article->author_name ?? ($article->rssItem?->author ?? ($isCreating ? auth()->user()->name : ''))) }}" placeholder="Redaktörens namn" aria-label="Artikelns författarnamn" class="min-w-10 max-w-full field-sizing-content border-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink outline-none focus:border-primary focus:ring-0">
+                                <input id="article-author-name" name="author_name" type="text" maxlength="255" value="{{ old('author_name', $article->author_name ?? ($isCreating ? $superblog->editorialByline() : '')) }}" placeholder="{{ $superblog->editorialByline() }}" aria-label="Artikelns författarnamn" class="min-w-10 max-w-full field-sizing-content border-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink outline-none focus:border-primary focus:ring-0">
                                 <span>Skapad: {{ ($article->created_at ?? now())->locale('sv')->isoFormat('D MMM YYYY') }}</span>
                             </div>
                         </header>
@@ -180,16 +181,28 @@
                     <h2 id="article-image-heading" class="text-sm font-semibold">Artikelbild
                         <span data-ai-image-badge @if (! $image?->ai_generated) hidden @endif class="ml-2 rounded-full bg-studio-pill px-2 py-0.5 text-xs font-medium text-studio-muted">AI-genererad bild</span>
                     </h2>
-                    <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="group inline-flex rounded-lg border border-studio-line bg-studio-contrast/5 px-3 py-2 text-sm font-medium hover:bg-studio-contrast/10 items-center gap-2 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">
-                        {{-- Shown while app.js marks the button aria-busy. --}}
-                        <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
-                        <span data-generate-image-label>{{ $image ? 'Generera en ny bild' : 'Generera bild med AI' }}</span>
-                    </button>
+                    @php($imageButtonClasses = 'group inline-flex rounded-lg border border-studio-line bg-studio-contrast/5 px-3 py-2 text-sm font-medium hover:bg-studio-contrast/10 items-center gap-2 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand')
+                    <div class="flex flex-wrap gap-2">
+                        {{-- A royalty-free photo first (Pexels, then Pixabay), with the AI rewrite's English search words when there are any. --}}
+                        <button type="button" data-find-image data-url="{{ route('admin.superblogs.articles.find-image', $superblog) }}" data-search-query="{{ $article->image_search_query }}" class="{{ $imageButtonClasses }}">
+                            <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
+                            <span data-image-button-label>{{ $image ? 'Hitta en annan fri bild' : 'Hitta fri bild' }}</span>
+                        </button>
+                        <button type="button" data-generate-image data-url="{{ route('admin.superblogs.articles.generate-image', $superblog) }}" class="{{ $imageButtonClasses }}">
+                            {{-- Shown while app.js marks the button aria-busy. --}}
+                            <span aria-hidden="true" class="hidden size-4 animate-spin rounded-full border-2 border-current border-t-transparent group-aria-busy:inline-block motion-reduce:animate-none"></span>
+                            <span data-image-button-label>{{ $image ? 'Generera ny bild med AI' : 'Generera bild med AI' }}</span>
+                        </button>
+                    </div>
                 </div>
                 <input type="hidden" name="image_ai_generated" value="0" data-image-ai-generated-field>
+                {{-- Filled by "Hitta fri bild" and sent with that file; app.js empties them for any other new image. --}}
+                @foreach (['source_name', 'source_url', 'credit_name', 'credit_url'] as $creditField)
+                    <input type="hidden" name="image_{{ $creditField }}" value="" data-image-credit-field="{{ $creditField }}">
+                @endforeach
                 <p data-generate-image-status aria-live="polite" class="mt-2 text-[13px] text-studio-muted" @if (! in_array($article->ai_image_status, ['queued', 'processing', 'failed'], true)) hidden @endif>
                     @if (in_array($article->ai_image_status, ['queued', 'processing'], true))
-                        En AI-bild skapas automatiskt. Ladda om sidan om en stund innan du byter bild.
+                        En bild hämtas automatiskt: en fri bild om det finns, annars en AI-bild. Ladda om sidan om en stund innan du byter bild.
                     @elseif ($article->ai_image_status === 'failed')
                         {{ $article->ai_image_error ?: 'Den automatiska bilden kunde inte skapas.' }}
                     @endif
@@ -202,7 +215,11 @@
                             <span class="inline-flex items-center gap-2"><span aria-hidden="true" class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"></span>Skapar bild…</span>
                         </div>
                     </div>
-                    <figcaption class="mt-1.5 text-[13px] text-studio-muted">Visas under inledningen.</figcaption>
+                    <figcaption class="mt-1.5 text-[13px] text-studio-muted">
+                        Visas under inledningen.
+                        {{-- The credit readers see under a royalty-free photo. --}}
+                        <span data-image-credit class="block" @if (! $image?->source_name) hidden @endif>{!! \App\Support\PhotoCredit::html($image) !!}</span>
+                    </figcaption>
                 </figure>
                 @php($imageIsDecorative = old('image_decorative', $image && $image->alt_text === ''))
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 sm:items-start">
@@ -223,10 +240,9 @@
                 @endif
             </section>
 
-            {{-- Both customer links in one place: the product link is placed in the text with "Infoga produktlänk" and
-                 summarised here (app.js keeps the summary current); the brand link is edited here and shown under Källor. --}}
-            @php($productUrl = old('links.product.url', $productLink->url ?? ''))
-            @php($productAnchor = old('links.product.anchor_text', $productLink->anchor_text ?? ''))
+            {{-- The customer links: every link placed in the text with "Infoga länk" is listed here (app.js keeps the list
+                 current while editing; the server reads them from the saved text). The brand link is edited here and
+                 shown under Källor. --}}
             {{-- Only for going live: a published article can be updated without them (see ensureCustomerLinksArePresent). --}}
             @php($customerLinksRequired = $article->source_type !== 'rss' && $article->status !== 'published')
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading" @if ($customerLinksRequired) data-customer-links-required @endif>
@@ -235,14 +251,14 @@
                     <p class="mt-1 text-sm text-studio-muted">Krävs för att publicera.</p>
                 @endif
                 <div class="mt-4 max-w-xl space-y-5">
-                    <input type="hidden" name="links[product][url]" value="{{ $productUrl }}" data-editor-link-url="product">
-                    <input type="hidden" name="links[product][anchor_text]" value="{{ $productAnchor }}" data-editor-link-anchor="product">
                     <div>
-                        <h3 class="text-sm font-medium">Produkt- eller tjänstelänk <span class="font-normal text-studio-muted">(i texten)</span> @if ($customerLinksRequired)<span class="font-semibold text-studio-bad" aria-hidden="true">*</span>@endif</h3>
-                        <p data-product-link-current @if (! filled($productUrl)) hidden @endif class="mt-1 text-sm wrap-break-word">
-                            ”<span data-product-link-text>{{ $productAnchor }}</span>” → <span data-product-link-url class="break-all text-studio-muted">{{ $productUrl }}</span>
-                        </p>
-                        <p data-product-link-empty @if (filled($productUrl)) hidden @endif class="mt-1 text-sm text-studio-muted">Markera text och välj ”Infoga produktlänk”.</p>
+                        <h3 class="text-sm font-medium">Länkar i texten @if ($customerLinksRequired)<span class="font-semibold text-studio-bad" aria-hidden="true">*</span>@endif <span class="font-normal text-studio-muted">(minst en)</span></h3>
+                        <ul data-customer-link-list @if ($customerLinks->isEmpty()) hidden @endif class="mt-1.5 space-y-1 text-sm">
+                            @foreach ($customerLinks as $customerLink)
+                                <li class="wrap-break-word">”{{ $customerLink->anchor_text }}” → <span class="break-all text-studio-muted">{{ $customerLink->url }}</span></li>
+                            @endforeach
+                        </ul>
+                        <p data-customer-link-empty @if ($customerLinks->isNotEmpty()) hidden @endif class="mt-1 text-sm text-studio-muted">Markera text och välj ”Infoga länk”.</p>
                     </div>
                     <div class="space-y-3">
                     <h3 class="text-sm font-medium">Varumärkeslänk <span class="font-normal text-studio-muted">(under Källor)</span></h3>
@@ -257,6 +273,8 @@
             </section>
 
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">
+                {{-- Leaves without saving; the browser's unsaved-changes warning still asks first when there are edits. --}}
+                <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" data-cancel-article class="mr-auto rounded-lg px-5 py-3 text-sm font-semibold text-studio-muted hover:bg-studio-panel hover:text-studio-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Avbryt</a>
                 {{-- A published article can also be saved privately: the live version stays until it is published. --}}
                 <button type="submit" data-save-article class="rounded-lg border border-studio-line px-5 py-3 text-sm font-semibold text-studio-ink hover:bg-studio-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">{{ $article->status === 'published' ? 'Spara ändringar' : 'Spara utkast' }}</button>
                 <button type="submit" name="publish_after_save" value="1" data-save-publish-article class="rounded-lg bg-studio-brand px-5 py-3 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara och publicera</button>

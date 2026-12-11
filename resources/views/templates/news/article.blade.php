@@ -71,12 +71,14 @@
                          @if (isset($image['width'])) width="{{ $image['width'] }}" @endif
                          @if (isset($image['height'])) height="{{ $image['height'] }}" @endif
                          class="h-auto w-full rounded-md">
-                    @if (! empty($image['caption']) || ! empty($image['ai_generated']))
+                    @if (! empty($image['caption']) || ! empty($image['ai_generated']) || ! empty($image['credit_html']))
                         <figcaption class="mt-2 text-sm text-muted">
                             {{ $image['caption'] ?? '' }}
                             @if (! empty($image['ai_generated']))
                                 <small data-ai-image-label>AI-genererad bild</small>
                             @endif
+                            {{-- Built from escaped values by App\Support\PhotoCredit. --}}
+                            {!! $image['credit_html'] ?? '' !!}
                         </figcaption>
                     @endif
                 </figure>
