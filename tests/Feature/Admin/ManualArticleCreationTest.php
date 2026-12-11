@@ -43,7 +43,7 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('Infoga länk')
             ->assertSee('Artikelbild')
             ->assertSee('name="author_name"', false)
-            ->assertSee('value="'.$staff->name.'"', false)
+            ->assertSee('value="Redaktionen på '.e($superblog->name).'"', false)
             ->assertSee('Skapad:')
             ->assertSee('data-editor-body', false)
             ->assertSee('data-theme="techenspraket"', false)
@@ -70,8 +70,9 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('data-block-move="down" aria-label="Flytta block ned"', false)
             ->assertSee('data-block-remove aria-label="Ta bort block"', false)
             ->assertDontSee('data-block-menu-toggle', false)
-            ->assertSee('data-article-insert-link="normal"', false)
-            ->assertSee('data-article-insert-link="product"', false)
+            // One link button: every link in the text is a customer link.
+            ->assertSee('data-article-insert-link class="article-editor-tool" disabled>Infoga länk</button>', false)
+            ->assertDontSee('Infoga produktlänk')
             ->assertDontSee('data-article-link-dialog', false)
             ->assertDontSee('type="button" data-remove-image', false)
             ->assertSee('Spara utkast')
@@ -125,7 +126,7 @@ class ManualArticleCreationTest extends TestCase
             ->assertSessionHas('status', 'Utkastet har skapats.');
 
         $this->assertSame($superblog->id, $article->superblog_id);
-        $this->assertSame($staff->name, $article->author_name);
+        $this->assertSame('Redaktionen på '.$superblog->name, $article->author_name, 'An empty byline becomes the magazine\'s editorial team.');
         $this->assertSame('manual', $article->source_type);
         $this->assertSame('draft', $article->status);
         $this->assertNull($article->rss_item_id);
@@ -494,7 +495,6 @@ class ManualArticleCreationTest extends TestCase
             ]),
             'links' => [
                 'brand' => ['url' => 'https://brand.example.test', 'anchor_text' => 'Brand name'],
-                'product' => ['url' => 'https://brand.example.test/product', 'anchor_text' => 'Product name'],
             ],
         ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -517,8 +517,9 @@ class ManualArticleCreationTest extends TestCase
             ->assertSee('data-editor-brand-preview', false)
             ->assertSee('href="https://brand.example.test"', false)
             ->assertSee('Brand name')
-            ->assertSee('type="hidden" name="links[product][url]"', false)
-            ->assertSee('type="hidden" name="links[product][anchor_text]"', false);
+            // The link in the text is listed under Kundlänkar.
+            ->assertSee('data-customer-link-list', false)
+            ->assertSee('”Product name” → <span class="break-all text-studio-muted">https://brand.example.test/product</span>', false);
 
         $this->post(route('admin.superblogs.articles.publish', [$superblog, $article]));
         $firstPublishedAt = $article->fresh()->published_at;
@@ -537,7 +538,6 @@ class ManualArticleCreationTest extends TestCase
             ]),
             'links' => [
                 'brand' => ['url' => 'https://new-brand.example.test', 'anchor_text' => 'Updated brand'],
-                'product' => ['url' => 'https://brand.example.test/product', 'anchor_text' => 'Product name'],
             ],
         ])->assertSessionHasNoErrors()->assertRedirect();
 

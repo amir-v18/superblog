@@ -3,11 +3,11 @@
 namespace App\Console\Commands;
 
 use App\Jobs\FetchRssSource;
-use App\Models\AppSetting;
 use App\Models\RssSource;
+use App\Models\Superblog;
 use Illuminate\Console\Command;
 
-/** Runs every minute from the scheduler and queues a fetch for each active source whose interval has passed. */
+/** Runs every minute from the scheduler and queues a fetch for each active source whose magazine's interval has passed. */
 class FetchDueRssSources extends Command
 {
     protected $signature = 'rss:fetch-due';
@@ -16,32 +16,30 @@ class FetchDueRssSources extends Command
 
     public function handle(): int
     {
-        $interval = AppSetting::rssFetchInterval();
-        if ($interval === null) {
-            $this->components->info('Schemalagd hämtning är avstängd.');
-
-            return self::SUCCESS;
-        }
-
-        // A source is due one interval after its last scheduled attempt, whether that attempt succeeded or not.
-        // The attempt time is claimed before queueing, so a slow queue never queues the same source twice.
-        $dueBefore = now()->subMinutes($interval);
+        // Each magazine has its own interval (null = scheduled fetching off). A source is due one interval after
+        // its last scheduled attempt, whether that attempt succeeded or not. The attempt time is claimed before
+        // queueing, so a slow queue never queues the same source twice.
         $queued = 0;
 
-        RssSource::query()
-            ->where('is_active', true)
-            ->where(fn ($query) => $query->whereNull('last_scheduled_fetch_at')->orWhere('last_scheduled_fetch_at', '<=', $dueBefore))
+        Superblog::query()
+            ->whereNotNull('rss_fetch_interval_minutes')
             ->orderBy('id')
-            ->each(function (RssSource $source) use ($dueBefore, &$queued): void {
-                $claimed = RssSource::query()
-                    ->whereKey($source->getKey())
-                    ->where(fn ($query) => $query->whereNull('last_scheduled_fetch_at')->orWhere('last_scheduled_fetch_at', '<=', $dueBefore))
-                    ->update(['last_scheduled_fetch_at' => now()]);
+            ->each(function (Superblog $superblog) use (&$queued): void {
+                $dueBefore = now()->subMinutes($superblog->rss_fetch_interval_minutes);
+                $due = fn ($query) => $query->whereNull('last_scheduled_fetch_at')->orWhere('last_scheduled_fetch_at', '<=', $dueBefore);
 
-                if ($claimed === 1) {
-                    FetchRssSource::dispatch($source);
-                    $queued++;
-                }
+                $superblog->rssSources()
+                    ->where('is_active', true)
+                    ->where($due)
+                    ->orderBy('id')
+                    ->each(function (RssSource $source) use ($due, &$queued): void {
+                        $claimed = RssSource::query()->whereKey($source->getKey())->where($due)->update(['last_scheduled_fetch_at' => now()]);
+
+                        if ($claimed === 1) {
+                            FetchRssSource::dispatch($source);
+                            $queued++;
+                        }
+                    });
             });
 
         $this->components->info("{$queued} flöden köades för hämtning.");

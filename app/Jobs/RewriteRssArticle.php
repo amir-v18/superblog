@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\ArticleRewriteServiceUnavailableException;
 use App\Models\Article;
 use App\Services\ArticleRewriteService;
+use App\Services\RssAutoPublisher;
 use App\Services\WarningRecorder;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleWorkingFingerprint;
@@ -132,6 +133,7 @@ class RewriteRssArticle implements ShouldQueue
                 'ai_processing_started_at' => null,
                 'is_selected_for_publication' => true,
                 'status' => 'draft',
+                'image_search_query' => ($rewrite['image_keywords'] ?? '') !== '' ? $rewrite['image_keywords'] : null,
             ])->save();
 
             // The text is ready on its own; an illustration follows in a separate job when there is no image yet.
@@ -139,6 +141,9 @@ class RewriteRssArticle implements ShouldQueue
                 GenerateArticleImage::queueFor($article, $fingerprints);
             }
         });
+
+        // Only does something when the article already had an image; otherwise the image job publishes it.
+        app(RssAutoPublisher::class)->publishIfReady($this->articleId);
     }
 
     public function failed(?Throwable $exception): void

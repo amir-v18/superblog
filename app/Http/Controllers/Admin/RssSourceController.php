@@ -99,7 +99,7 @@ class RssSourceController extends Controller
         $rssSource = $this->sourceForSuperblog($superblog, $rssSource);
         $quantity = (int) ($request->validate([
             'quantity' => ['sometimes', 'required', 'integer', 'min:1', 'max:500'],
-        ])['quantity'] ?? 5);
+        ])['quantity'] ?? 1);
 
         try {
             $imported = $fetcher->fetch($rssSource, $rewriteDispatcher, $quantity);
@@ -110,9 +110,11 @@ class RssSourceController extends Controller
 
         // The layout renders status_link_* as a link after the status text, so the next step is one click away.
         return $this->redirectAfterAction($request, $superblog)
-            ->with('status', $imported === 1
-                ? 'Hämtningen är klar. 1 ny artikel lades till i Innehåll.'
-                : "Hämtningen är klar. {$imported} nya artiklar lades till i Innehåll.")
+            ->with('status', match ($imported) {
+                0 => 'Hämtningen är klar. Inga nya artiklar: alla poster i flödet har redan blivit artiklar.',
+                1 => 'Hämtningen är klar. 1 ny artikel lades till i Innehåll.',
+                default => "Hämtningen är klar. {$imported} nya artiklar lades till i Innehåll.",
+            })
             ->with('status_link_url', route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']))
             ->with('status_link_label', 'Visa i Innehåll');
     }

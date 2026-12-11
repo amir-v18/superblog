@@ -1,6 +1,7 @@
 @props(['article'])
 
-@php($author = $article->author_name ?: ($article->rssItem?->author ?: 'Redaktionen'))
+{{-- Without its own byline an article is the magazine's; demo articles have no magazine. --}}
+@php($author = $article->author_name ?: ($article->superblog?->editorialByline() ?? 'Redaktionen'))
 @php($contentModifiedAt = $article->content_modified_at)
 @php($hasContentModification = $contentModifiedAt && $contentModifiedAt->greaterThan($article->created_at))
 

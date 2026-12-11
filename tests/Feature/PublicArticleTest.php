@@ -71,16 +71,16 @@ class PublicArticleTest extends TestCase
             ->assertDontSee('RSS author');
     }
 
-    public function test_public_article_uses_redaktionen_only_when_no_article_or_rss_author_exists(): void
+    public function test_an_article_without_its_own_byline_is_by_the_magazines_editorial_team_even_with_an_rss_author(): void
     {
         [$superblog, $article] = $this->makeArticle('published', Carbon::parse('2026-11-02 14:30:00'));
-        $article->rssItem->update(['author' => null]);
         $article->update(['author_name' => null]);
         $article = $this->snapshotPublishedArticle($article);
 
         $this->get(route('public.superblogs.articles.show', [$superblog, $article]))
             ->assertOk()
-            ->assertSee('Av <span class="font-medium text-ink">Redaktionen</span>', false);
+            ->assertSee('Av <span class="font-medium text-ink">Redaktionen på '.e($superblog->name).'</span>', false)
+            ->assertDontSee('RSS author');
     }
 
     public function test_public_rendering_preserves_approved_formatting_and_sanitizes_legacy_content(): void

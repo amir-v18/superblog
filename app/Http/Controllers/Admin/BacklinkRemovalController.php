@@ -4,25 +4,66 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\BacklinkRemover;
+use App\Support\CustomerLinkOverview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
-/** Admins and editors remove a departing customer's links from the magazines they can manage. */
+/**
+ * Kundlänkar: an overview of the customer links in the magazines the user can manage, a search for one customer,
+ * and removal of a departing customer's links. Admins and editors alike; editors only see their assigned magazines.
+ */
 class BacklinkRemovalController extends Controller
 {
-    public function index(Request $request, BacklinkRemover $remover): View
+    private const CUSTOMERS_PER_PAGE = 25;
+
+    public function index(Request $request, CustomerLinkOverview $overview, BacklinkRemover $remover): View|RedirectResponse
     {
+        $user = $request->user();
+        $search = trim($request->string('sok')->toString());
+
+        // A customer's page: ?doman=kund.se (from the list, or a search that names one customer exactly).
         $input = $request->query('doman');
-        $host = is_string($input) ? BacklinkRemover::normalizeHost($input) : null;
-        $invalid = is_string($input) && trim($input) !== '' && $host === null;
+        if (is_string($input) && trim($input) !== '') {
+            $host = BacklinkRemover::normalizeHost($input);
+
+            return view('admin.backlinks.customer', [
+                'input' => $input,
+                'host' => $host,
+                'magazines' => $host ? $overview->customer($user, $host) : collect(),
+                'findings' => $host ? $remover->preview($user, $host) : collect(),
+            ]);
+        }
+
+        // "https://www.kund.se/" names the customer kund.se exactly, so it opens the customer's page.
+        $exact = BacklinkRemover::normalizeHost($search);
+        if ($exact !== null && $overview->customers($user)->contains('host', $exact)) {
+            return to_route('admin.backlinks.index', ['doman' => $exact]);
+        }
+        $sort = array_key_exists($request->query('sortera'), CustomerLinkOverview::CUSTOMER_SORTS) ? $request->query('sortera') : 'lankar';
+        $customers = $overview->customers($user, $search, $sort);
+
+        // 25 customers a page, keeping the search and sort order in the page links (?sida=N); a page past the end
+        // shows the last one.
+        $lastPage = max(1, (int) ceil($customers->count() / self::CUSTOMERS_PER_PAGE));
+        $page = min(max(1, (int) $request->query('sida', 1)), $lastPage);
+        $customerPage = new LengthAwarePaginator(
+            $customers->forPage($page, self::CUSTOMERS_PER_PAGE)->values(),
+            $customers->count(),
+            self::CUSTOMERS_PER_PAGE,
+            $page,
+            ['path' => route('admin.backlinks.index'), 'pageName' => 'sida'],
+        );
+        $customerPage->appends(array_filter(['sok' => $search, 'sortera' => $sort === 'lankar' ? null : $sort]));
 
         return view('admin.backlinks.index', [
-            'input' => is_string($input) ? $input : '',
-            'host' => $host,
-            'invalid' => $invalid,
-            'findings' => $host ? $remover->preview($request->user(), $host) : collect(),
+            'search' => $search,
+            'sort' => $sort,
+            'totals' => $overview->totals($user),
+            'customers' => $customerPage,
+            'magazines' => $overview->magazines($user),
         ]);
     }
 
@@ -33,18 +74,13 @@ class BacklinkRemovalController extends Controller
             throw ValidationException::withMessages(['doman' => 'Ange en giltig domän, till exempel kund.se.']);
         }
 
-        ['cleaned' => $cleaned, 'withdrawn' => $withdrawn] = $remover->remove($request->user(), $host);
+        $cleaned = $remover->remove($request->user(), $host);
 
         $message = match (true) {
             $cleaned === 0 => "Inga länkar till {$host} hittades.",
-            $cleaned === 1 => "Länkarna till {$host} togs bort ur 1 artikel.",
-            default => "Länkarna till {$host} togs bort ur {$cleaned} artiklar.",
+            $cleaned === 1 => "Länkarna till {$host} togs bort ur 1 artikel. Texten finns kvar.",
+            default => "Länkarna till {$host} togs bort ur {$cleaned} artiklar. Texten finns kvar.",
         };
-        if ($withdrawn > 0) {
-            $message .= $withdrawn === 1
-                ? ' I 1 artikel kunde meningen med produktlänken inte tas bort, så den har satts som utkast. Se Varningar.'
-                : " I {$withdrawn} artiklar kunde meningen med produktlänken inte tas bort, så de har satts som utkast. Se Varningar.";
-        }
 
         return to_route('admin.backlinks.index')->with('status', $message);
     }

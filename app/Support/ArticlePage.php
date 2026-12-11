@@ -37,7 +37,7 @@ class ArticlePage
             ?? 'templates.news.article';
 
         return view($articleView, [
-            'article' => $this->articleViewData($article, $snapshot, $imageUrl),
+            'article' => $this->articleViewData($superblog, $article, $snapshot, $imageUrl),
             'theme' => Theme::forSuperblog($superblog),
             'siteName' => $superblog->name,
             'homeUrl' => $isPreview
@@ -71,7 +71,7 @@ class ArticlePage
     }
 
     /** @param  array<string, mixed>  $snapshot */
-    private function articleViewData(Article $article, array $snapshot, ?string $imageUrl): array
+    private function articleViewData(Superblog $superblog, Article $article, array $snapshot, ?string $imageUrl): array
     {
         $links = [];
 
@@ -98,6 +98,7 @@ class ArticlePage
             'src' => $imageUrl,
             'alt' => (string) $article->image->alt_text,
             'ai_generated' => (bool) $article->image->ai_generated,
+            'credit_html' => PhotoCredit::html($article->image),
         ] : null;
 
         if ($article->content_format === ArticleContentFormat::BlocksV1) {
@@ -129,7 +130,8 @@ class ArticlePage
             'title' => $article->title,
             'slug' => $article->slug,
             'description' => Str::limit($descriptionText, 160, '…', preserveWords: true),
-            'author' => $article->author_name ?: ($rssItem?->author ?: 'Redaktionen'),
+            // Feed authors are not shown: every article without its own byline is the magazine's (decided 9 December 2026).
+            'author' => $article->author_name ?: $superblog->editorialByline(),
             'created_at' => $article->created_at,
             'published_at' => $article->published_at,
             'content_modified_at' => $article->content_modified_at,

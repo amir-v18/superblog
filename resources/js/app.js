@@ -583,17 +583,30 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     };
 
     const syncBacklinks = () => {
-        // The product link summary in Kundlänkar follows the hidden product fields.
-        const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
-        const productText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
-        const productCurrent = form.querySelector('[data-product-link-current]');
-        const productEmpty = form.querySelector('[data-product-link-empty]');
-        if (productCurrent) {
-            productCurrent.hidden = productUrl === '';
-            productCurrent.querySelector('[data-product-link-text]').textContent = productText;
-            productCurrent.querySelector('[data-product-link-url]').textContent = productUrl;
+        // Kundlänkar lists every web link in the text (each one is a customer link), once per address and text,
+        // the same way the server reads them when the article is saved.
+        const customerList = form.querySelector('[data-customer-link-list]');
+        const customerEmpty = form.querySelector('[data-customer-link-empty]');
+        if (customerList) {
+            const seen = new Set();
+            const items = [];
+            body.querySelectorAll('a[href]').forEach((anchor) => {
+                const url = anchor.getAttribute('href').trim();
+                const text = anchor.textContent.replace(/\s+/g, ' ').trim();
+                if (!/^https?:\/\//i.test(url) || text === '' || seen.has(`${url}\n${text}`)) return;
+                seen.add(`${url}\n${text}`);
+                const item = document.createElement('li');
+                item.className = 'wrap-break-word';
+                const address = document.createElement('span');
+                address.className = 'break-all text-studio-muted';
+                address.textContent = url;
+                item.append(`”${text}” → `, address);
+                items.push(item);
+            });
+            customerList.replaceChildren(...items);
+            customerList.hidden = items.length === 0;
+            if (customerEmpty) customerEmpty.hidden = items.length > 0;
         }
-        if (productEmpty) productEmpty.hidden = productUrl !== '';
 
         if (!backlinkPreview) {
             return;
@@ -897,7 +910,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         linkNotice.hidden = false;
     };
 
-    const insertLinkFromSelection = (type) => {
+    const insertLinkFromSelection = () => {
         const range = selectedRange();
         if (!range) {
             showLinkNotice('Markera först texten i artikeln som ska bli en länk.');
@@ -905,60 +918,49 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         }
 
         savedRange = range.cloneRange();
+        // Editing an existing link starts from its address; a new link starts empty.
         const selectedAnchor = Array.from(body.querySelectorAll('a')).find((anchor) => range.intersectsNode(anchor));
-        const productUrl = form.querySelector('[data-editor-link-url="product"]')?.value.trim() ?? '';
-        const initialUrl = selectedAnchor?.getAttribute('href') ?? (type === 'product' ? productUrl : '');
-        openLinkPopover(type, range.toString().trim(), initialUrl, type === 'product' ? productUrl : '');
+        openLinkPopover(range.toString().trim(), selectedAnchor?.getAttribute('href') ?? '');
     };
 
-    // Inline panel instead of window.prompt(): shows the link text, validates in place and says when a new
-    // product link replaces the current one (an article has one product link).
+    // Inline panel instead of window.prompt(): shows the link text and validates in place. Every link is a customer
+    // link, and an article may have several, so a new link never replaces another one.
     const linkPopover = form.querySelector('[data-link-popover]');
-    let linkPopoverType = 'normal';
     let linkPopoverRange = null; // The selection the link is for, even if the user clicks into the text meanwhile.
 
     const closeLinkPopover = () => {
         if (!linkPopover || linkPopover.hidden) return;
         linkPopover.hidden = true;
-        const button = form.querySelector(`[data-article-insert-link="${linkPopoverType}"]`);
+        const button = form.querySelector('[data-article-insert-link]');
         if (button && !button.disabled) button.focus();
     };
 
-    const openLinkPopover = (type, text, initialUrl, currentProductUrl) => {
+    const openLinkPopover = (text, initialUrl) => {
         if (!linkPopover) return;
-        linkPopoverType = type;
         linkPopoverRange = savedRange?.cloneRange() ?? null;
-        linkPopover.querySelector('[data-link-popover-heading]').textContent = type === 'product' ? 'Infoga produktlänk' : 'Infoga länk';
+        linkPopover.querySelector('[data-link-popover-heading]').textContent = 'Infoga länk';
         linkPopover.querySelector('[data-link-popover-text]').textContent = text;
         const urlField = linkPopover.querySelector('[data-link-popover-url]');
         urlField.value = initialUrl;
-        urlField.placeholder = type === 'product' ? 'https://' : 'https://, mailto: eller /sökväg';
+        urlField.placeholder = 'https://';
         const error = linkPopover.querySelector('[data-link-popover-error]');
         error.hidden = true;
         error.textContent = '';
-        const replaces = linkPopover.querySelector('[data-link-popover-replaces]');
-        const productAnchorText = form.querySelector('[data-editor-link-anchor="product"]')?.value.trim() ?? '';
-        const replacesCurrent = type === 'product' && currentProductUrl !== '' && productAnchorText !== text;
-        replaces.hidden = !replacesCurrent;
-        replaces.textContent = replacesCurrent
-            ? `Ersätter den nuvarande produktlänken ”${productAnchorText || currentProductUrl}” – en artikel har en produktlänk.`
-            : '';
         if (linkNotice) linkNotice.hidden = true;
         linkPopover.hidden = false;
         urlField.focus();
         urlField.select();
     };
 
-    const linkUrlError = (href, type) => {
+    const linkUrlError = (href) => {
         if (href === '') return 'Ange en webbadress.';
         if (href.length > 2048) return 'Länken får innehålla högst 2 048 tecken.';
         if (href.startsWith('//')) return 'Webbadresser som börjar med // är inte tillåtna.';
 
         let protocol = '';
         try { protocol = new URL(href, window.location.origin).protocol; } catch {}
-        const allowedProtocols = type === 'product' ? ['http:', 'https:'] : ['http:', 'https:', 'mailto:'];
-        if (!allowedProtocols.includes(protocol) || (type === 'product' && !/^https?:\/\//i.test(href))) {
-            return type === 'product' ? 'Produktlänkar måste börja med http eller https.' : 'Använd en http-, https-, mailto- eller relativ webbadress.';
+        if (!['http:', 'https:'].includes(protocol) || !/^https?:\/\//i.test(href)) {
+            return 'Länkar måste börja med http eller https.';
         }
 
         return null;
@@ -969,7 +971,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         const href = withUrlScheme(urlField.value);
         urlField.value = href;
         const error = linkPopover.querySelector('[data-link-popover-error]');
-        const message = linkUrlError(href, linkPopoverType);
+        const message = linkUrlError(href);
         if (message) {
             error.textContent = message;
             error.hidden = false;
@@ -979,7 +981,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
 
         linkPopover.hidden = true;
         savedRange = linkPopoverRange?.cloneRange() ?? savedRange;
-        if (insertSelectedLink(href, linkPopoverType)) {
+        if (insertSelectedLink(href)) {
             if (linkNotice) linkNotice.hidden = true;
             // Back to the text, with the cursor right after the new link.
             const cursor = savedRange?.cloneRange();
@@ -1004,7 +1006,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         }
     });
 
-    const insertSelectedLink = (href, type) => {
+    const insertSelectedLink = (href) => {
         const range = savedRange?.cloneRange() ?? null;
         if (!range || !body.contains(range.commonAncestorContainer) || !range.toString().trim()) {
             showLinkNotice('Markera först texten i artikeln som ska bli en länk.');
@@ -1012,43 +1014,20 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         }
 
         const selectedText = range.toString().trim();
-        if (type === 'product' && selectedText.length > 255) {
-            showLinkNotice('En produkt- eller tjänstelänk får innehålla högst 255 tecken.');
+        if (selectedText.length > 255) {
+            showLinkNotice('En länktext får innehålla högst 255 tecken.');
             return false;
         }
-        const productUrlField = form.querySelector('[data-editor-link-url="product"]');
-        const productTextField = form.querySelector('[data-editor-link-anchor="product"]');
-        const previousProductUrl = productUrlField?.value.trim() ?? '';
-        const selectedProductAnchor = Array.from(body.querySelectorAll('a')).some((anchor) => range.intersectsNode(anchor)
-            && (anchor.hasAttribute('data-article-product-link') || anchor.href === previousProductUrl));
         const fragment = range.extractContents();
 
         // A selected link is replaced rather than nested inside another anchor.
         fragment.querySelectorAll?.('a').forEach((anchor) => anchor.replaceWith(...anchor.childNodes));
         const anchor = document.createElement('a');
         anchor.href = href;
-        if (type === 'product') {
-            anchor.rel = 'sponsored';
-            anchor.dataset.articleProductLink = '';
-        }
+        anchor.rel = 'sponsored';
+        anchor.dataset.articleProductLink = '';
         anchor.append(fragment);
         range.insertNode(anchor);
-
-        if (type === 'product') {
-            if (productUrlField) productUrlField.value = href;
-            if (productTextField) productTextField.value = selectedText;
-            body.querySelectorAll('a[data-article-product-link]').forEach((existing) => {
-                if (existing !== anchor) existing.replaceWith(...existing.childNodes);
-            });
-            if (previousProductUrl && previousProductUrl !== href) {
-                body.querySelectorAll('a').forEach((existing) => {
-                    if (existing !== anchor && existing.href === previousProductUrl) existing.replaceWith(...existing.childNodes);
-                });
-            }
-        } else if (selectedProductAnchor) {
-            if (productUrlField) productUrlField.value = '';
-            if (productTextField) productTextField.value = '';
-        }
         syncBacklinks();
 
         const cursor = document.createRange();
@@ -1066,7 +1045,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     };
 
     insertLinkButtons.forEach((button) => {
-        button.addEventListener('click', () => insertLinkFromSelection(button.dataset.articleInsertLink));
+        button.addEventListener('click', () => insertLinkFromSelection());
     });
 
     document.addEventListener('selectionchange', () => {
@@ -1345,6 +1324,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
     });
 
     let fillingGeneratedImage = false;
+    let foundPhotoCredit = null;
 
     // tone: 'muted' while working, 'ok' when done, 'bad' on errors.
     const showGenerateImageStatus = (message, tone = 'muted') => {
@@ -1381,6 +1361,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         // A file the user picks is theirs; only a generated one carries the AI label.
         if (aiGeneratedField) aiGeneratedField.value = fillingGeneratedImage && file ? '1' : '0';
         if (aiImageBadge) aiImageBadge.hidden = !(fillingGeneratedImage && file);
+        setPhotoCredit(file ? foundPhotoCredit : null);
         if (!file) return;
         removeImageField.value = '0';
         syncThumbnail();
@@ -1398,31 +1379,34 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         syncFields();
     });
 
-    generateImageButton?.addEventListener('click', async () => {
-        syncFields();
-        const titleText = (titleField?.value ?? title.textContent ?? '').trim();
-        if (titleText === '') {
-            showGenerateImageStatus('Skriv en rubrik innan du genererar en bild.', 'bad');
-            return;
-        }
-        // A second click must not silently throw away the image the first one made.
-        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en ny AI-bild. Vill du fortsätta?')) {
-            return;
-        }
-        const introduction = (body.querySelector('[data-block-type="introduction"] [data-editor-text]')?.textContent
-            ?? body.textContent ?? '').trim().slice(0, 2000);
+    const findImageButton = form.querySelector('[data-find-image]');
+    const creditFields = form.querySelectorAll('[data-image-credit-field]');
+    const imageCredit = form.querySelector('[data-image-credit]');
+    // The credit travels with the found file in hidden fields and is shown under the thumbnail; any other new
+    // image (an upload, an AI image or none) clears it, so a file never carries someone else's credit.
+    const setPhotoCredit = (credit) => {
+        creditFields.forEach((field) => { field.value = credit?.[field.dataset.imageCreditField] ?? ''; });
+        if (!imageCredit) return;
+        imageCredit.hidden = !credit;
+        imageCredit.textContent = credit ? `Foto: ${credit.source_name}` : '';
+    };
 
-        const generateImageLabel = generateImageButton.querySelector('[data-generate-image-label]');
-        const idleLabel = generateImageLabel?.textContent ?? '';
-        generateImageButton.disabled = true;
-        generateImageButton.setAttribute('aria-busy', 'true');
-        if (generateImageLabel) generateImageLabel.textContent = 'Skapar bild…';
-        showGenerateImageStatus('Skapar bild… Det kan ta upp till en minut.');
+    // "Hitta fri bild" and "Generera bild med AI" both fetch an image and put it in the image field like an
+    // upload; nothing is stored until the article is saved.
+    const fillImageFrom = async (button, { kind, body: requestBody, busyLabel, busyStatus, okStatus, failStatus, doneLabel }) => {
+        const label = button.querySelector('[data-image-button-label]');
+        const idleLabel = label?.textContent ?? '';
+        const otherButtons = [findImageButton, generateImageButton].filter((other) => other && other !== button);
+        button.disabled = true;
+        otherButtons.forEach((other) => { other.disabled = true; });
+        button.setAttribute('aria-busy', 'true');
+        if (label) label.textContent = busyLabel;
+        showGenerateImageStatus(busyStatus);
         syncThumbnail({ loading: true });
-        let generated = false;
+        let filled = false;
 
         try {
-            const response = await fetch(generateImageButton.dataset.url, {
+            const response = await fetch(button.dataset.url, {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
@@ -1430,13 +1414,13 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')?.value ?? '',
                 },
-                body: JSON.stringify({ title: titleText, introduction }),
+                body: JSON.stringify(requestBody),
             });
             const result = await response.json().catch(() => null);
             if (!response.ok || !result?.image) {
                 const message = response.status === 429
                     ? 'För många bilder på kort tid. Vänta en minut och försök igen.'
-                    : result?.message ?? 'Bilden kunde inte skapas. Försök igen.';
+                    : result?.message ?? failStatus;
                 showGenerateImageStatus(message, 'bad');
                 return;
             }
@@ -1450,22 +1434,72 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
             if (imageAltText) imageAltText.value = result.alt_text;
             if (imageDecorative) imageDecorative.checked = false;
 
-            fillingGeneratedImage = true;
+            fillingGeneratedImage = kind === 'ai';
+            foundPhotoCredit = kind === 'photo' ? (result.credit ?? null) : null;
             try {
                 imageInput.dispatchEvent(new Event('change', { bubbles: true }));
             } finally {
                 fillingGeneratedImage = false;
+                foundPhotoCredit = null;
             }
-            generated = true;
-            showGenerateImageStatus('✓ Bilden är klar och visas under inledningen. Spara för att behålla den.', 'ok');
+            filled = true;
+            showGenerateImageStatus(okStatus, 'ok');
         } catch {
-            showGenerateImageStatus('Bilden kunde inte skapas. Kontrollera anslutningen och försök igen.', 'bad');
+            showGenerateImageStatus(`${failStatus} Kontrollera anslutningen och försök igen.`, 'bad');
         } finally {
             syncThumbnail();
-            generateImageButton.disabled = false;
-            generateImageButton.removeAttribute('aria-busy');
-            if (generateImageLabel) generateImageLabel.textContent = generated ? 'Generera en ny bild' : idleLabel;
+            button.disabled = false;
+            otherButtons.forEach((other) => { other.disabled = false; });
+            button.removeAttribute('aria-busy');
+            if (label) label.textContent = filled ? doneLabel : idleLabel;
         }
+    };
+
+    const imageRequestTitle = (action) => {
+        syncFields();
+        const titleText = (titleField?.value ?? title.textContent ?? '').trim();
+        if (titleText === '') {
+            showGenerateImageStatus(`Skriv en rubrik innan du ${action}.`, 'bad');
+            return null;
+        }
+        return titleText;
+    };
+
+    findImageButton?.addEventListener('click', async () => {
+        const titleText = imageRequestTitle('söker efter en bild');
+        if (titleText === null) return;
+        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en fri bild. Vill du fortsätta?')) {
+            return;
+        }
+        await fillImageFrom(findImageButton, {
+            kind: 'photo',
+            body: { title: titleText, query: findImageButton.dataset.searchQuery ?? '' },
+            busyLabel: 'Söker bild…',
+            busyStatus: 'Söker en fri bild hos Pexels och Pixabay…',
+            okStatus: '✓ En fri bild visas under inledningen, med fotografens namn. Spara för att behålla den.',
+            failStatus: 'Ingen bild kunde hämtas.',
+            doneLabel: 'Hitta en annan fri bild',
+        });
+    });
+
+    generateImageButton?.addEventListener('click', async () => {
+        const titleText = imageRequestTitle('genererar en bild');
+        if (titleText === null) return;
+        // A second click must not silently throw away the image the first one made.
+        if (hasCurrentImage() && !window.confirm('Den nuvarande bilden ersätts av en ny AI-bild. Vill du fortsätta?')) {
+            return;
+        }
+        const introduction = (body.querySelector('[data-block-type="introduction"] [data-editor-text]')?.textContent
+            ?? body.textContent ?? '').trim().slice(0, 2000);
+        await fillImageFrom(generateImageButton, {
+            kind: 'ai',
+            body: { title: titleText, introduction },
+            busyLabel: 'Skapar bild…',
+            busyStatus: 'Skapar bild… Det kan ta upp till en minut.',
+            okStatus: '✓ Bilden är klar och visas under inledningen. Spara för att behålla den.',
+            failStatus: 'Bilden kunde inte skapas.',
+            doneLabel: 'Generera ny bild med AI',
+        });
     });
 
     removeImageButton?.addEventListener('click', () => {
@@ -1477,6 +1511,7 @@ document.querySelectorAll('[data-article-editor]').forEach((form) => {
         if (imageInput) imageInput.value = '';
         if (aiGeneratedField) aiGeneratedField.value = '0';
         if (aiImageBadge) aiImageBadge.hidden = true;
+        setPhotoCredit(null);
         syncImageAltRequirement();
         syncRemoveImageButton();
         syncThumbnail();

@@ -39,6 +39,8 @@ class ArticlePublicationSnapshot
                 'mime_type' => $article->image->mime_type,
                 'alt_text' => $article->image->alt_text,
                 'ai_generated' => (bool) $article->image->ai_generated,
+                // Only for a royalty-free photo, so older snapshots and other images compare unchanged.
+                ...($article->image->source_name ? $article->image->only(Media::CREDIT_FIELDS) : []),
             ] : null,
             'sources' => $rssItem ? [['name' => $rssItem->title, 'url' => $rssItem->url]] : [],
             'rss_author' => $rssItem?->author,

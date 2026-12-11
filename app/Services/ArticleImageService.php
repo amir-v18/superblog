@@ -33,6 +33,11 @@ class ArticleImageService
             'mime_type' => 'image/jpeg',
             'extension' => 'jpg',
             'alt_text' => $this->altText($title),
+            'ai_generated' => true,
+            'source_name' => null,
+            'source_url' => null,
+            'credit_name' => null,
+            'credit_url' => null,
         ];
     }
 
@@ -69,8 +74,8 @@ class ArticleImageService
         return Str::limit('AI-genererad illustration: '.trim($title), 255, '…');
     }
 
-    /** Re-encodes to JPEG (drops any metadata) and scales down to MAX_WIDTH. */
-    private function toJpeg(string $bytes): string
+    /** Re-encodes to JPEG (drops any metadata) and scales down to MAX_WIDTH. Also used for found photos. */
+    public function toJpeg(string $bytes): string
     {
         $image = function_exists('imagecreatefromstring') ? @imagecreatefromstring($bytes) : false;
         if ($image === false) {

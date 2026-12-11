@@ -5,8 +5,8 @@ use App\Http\Controllers\Admin\ArticleImageController;
 use App\Http\Controllers\Admin\BacklinkRemovalController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\RssSourceController;
-use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\SuperblogAutomationController;
 use App\Http\Controllers\Admin\SuperblogController;
 use App\Http\Controllers\Admin\SuperblogPreviewController;
 use App\Http\Controllers\Admin\SuperblogThemeController;
@@ -90,16 +90,18 @@ Route::domain(PublicSite::centralHost())->group(function () {
             Route::get('varningar', [WarningController::class, 'index'])->name('admin.warnings.index');
             Route::post('varningar/{warning}/meddela-admin', [WarningController::class, 'report'])->name('admin.warnings.report');
             Route::post('varningar/{warning}/atgardad', [WarningController::class, 'resolve'])->name('admin.warnings.resolve');
-            Route::get('backlankar', [BacklinkRemovalController::class, 'index'])->name('admin.backlinks.index');
-            Route::delete('backlankar', [BacklinkRemovalController::class, 'destroy'])->name('admin.backlinks.destroy');
+            // Kundlänkar: overview, search for one customer, and removal of a departing customer's links.
+            Route::get('kundlankar', [BacklinkRemovalController::class, 'index'])->name('admin.backlinks.index');
+            Route::delete('kundlankar', [BacklinkRemovalController::class, 'destroy'])->name('admin.backlinks.destroy');
+            Route::get('backlankar', fn () => to_route('admin.backlinks.index', status: 301));
             Route::prefix('staff')->name('admin.staff.')->middleware('can:manage-staff')->group(function () {
                 Route::get('/', [StaffController::class, 'index'])->name('index');
                 Route::get('{user}/delete', [StaffController::class, 'confirmDeletion'])->name('confirm-delete');
                 Route::post('{user}', [StaffController::class, 'update'])->name('update');
                 Route::delete('{user}', [StaffController::class, 'destroy'])->name('destroy');
             });
-            Route::get('installningar', [SettingsController::class, 'edit'])->middleware('can:manage-settings')->name('admin.settings.edit');
-            Route::put('installningar', [SettingsController::class, 'update'])->middleware('can:manage-settings')->name('admin.settings.update');
+            // Fetch interval, daily cap and automatic publishing are per magazine (Flöden), not global.
+            Route::put('superblogs/{superblog}/automatik', [SuperblogAutomationController::class, 'update'])->name('admin.superblogs.automation.update');
             // Templates are a fixed catalog: admins may rename or deactivate them, but cannot create or delete them.
             Route::resource('templates', TemplateController::class)->except(['show', 'create', 'store', 'destroy'])->names('admin.templates');
             Route::prefix('superblogs/{superblog}/rss-sources')
@@ -130,6 +132,8 @@ Route::domain(PublicSite::centralHost())->group(function () {
                     Route::post('/', [ArticleController::class, 'store'])->name('store');
                     Route::post('generate-image', [ArticleImageController::class, 'generate'])
                         ->middleware('throttle:6,1')->name('generate-image');
+                    Route::post('find-image', [ArticleImageController::class, 'find'])
+                        ->middleware('throttle:20,1')->name('find-image');
                     Route::put('selection', [ArticleController::class, 'updateSelection'])->name('selection.update');
                     Route::post('publication', [ArticleController::class, 'publishSelected'])->name('publish-selected');
                     Route::get('ai-status', [ArticleController::class, 'rewriteStatuses'])->name('ai-status');
