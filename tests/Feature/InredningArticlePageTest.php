@@ -40,8 +40,9 @@ class InredningArticlePageTest extends TestCase
         $this->assertStringNotContainsString('<meta name="robots"', $html);
         $this->assertStringContainsString('data-theme="papper"', $html);
 
-        // The byline is the one the article page data gives: here the feed's author.
-        $this->assertStringContainsString('Av <span class="text-ink">Flödets författare</span>', $html);
+        // An RSS article without its own byline is the magazine's, never the feed author's.
+        $this->assertStringContainsString('Av <span class="text-ink">Redaktionen på '.e($superblog->name).'</span>', $html);
+        $this->assertStringNotContainsString('Flödets författare', $html);
         $this->assertStringContainsString('AI-bearbetad från källmaterial', $html);
         $this->assertStringContainsString('<aside aria-labelledby="sources-heading"', $html);
         $this->assertStringContainsString('https://news.example.test/original-story', $html);
@@ -105,6 +106,27 @@ class InredningArticlePageTest extends TestCase
         $this->assertSame(1, substr_count($html, 'alt="Ett fält i solnedgång"'));
     }
 
+    public function test_a_found_photo_shows_its_credit_under_the_image_above_the_text(): void
+    {
+        [, $superblog] = $this->inredningMagazine('published');
+        $article = $this->manualArticle($superblog, 'Photo story', '<p>Text.</p>', publish: false);
+        $this->addImage($article, 'En färja i hamn')->update(['source_name' => 'Pexels', 'credit_name' => 'Anna Berg']);
+
+        $html = $this->publicArticle($superblog, $this->snapshotPublishedArticle($article->fresh()));
+        $figure = $this->part($html, '<figure class="mt-12">');
+
+        // Only the source is named, as plain text under the photo; the photographer stays stored but unseen.
+        $this->assertStringContainsString('<small data-photo-credit>Foto: Pexels</small>', $figure);
+        $this->assertStringNotContainsString('Anna Berg', $html);
+        $this->assertStringNotContainsString('data-ai-image-label', $figure);
+
+        // An uploaded image has no credit.
+        $upload = $this->manualArticle($superblog, 'Upload story', '<p>Text.</p>', publish: false);
+        $this->addImage($upload, 'En egen bild');
+        $html = $this->publicArticle($superblog, $this->snapshotPublishedArticle($upload->fresh()));
+        $this->assertStringNotContainsString('data-photo-credit', $html);
+    }
+
     public function test_the_byline_is_never_made_up_and_long_names_can_break(): void
     {
         [, $superblog] = $this->inredningMagazine('published');
@@ -124,7 +146,7 @@ class InredningArticlePageTest extends TestCase
         $plain = $this->manualArticle($superblog, 'Plain story', '<p>Text.</p>');
         $html = $this->publicArticle($superblog, $plain);
         $this->assertSame(1, substr_count($html, 'Av <span class="text-ink">'));
-        $this->assertStringContainsString('Av <span class="text-ink">Redaktionen</span>', $html);
+        $this->assertStringContainsString('Av <span class="text-ink">Redaktionen på '.e($superblog->name).'</span>', $html);
     }
 
     public function test_the_preview_article_page_is_hidden_from_search_and_stays_in_the_preview(): void
