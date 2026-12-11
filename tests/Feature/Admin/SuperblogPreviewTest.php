@@ -202,7 +202,7 @@ class SuperblogPreviewTest extends TestCase
             'published_at' => now()->subMinutes($number),
         ])));
 
-        foreach (['template-modern', 'template-classic'] as $seedKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr', 'template-inredning'] as $seedKey) {
             $superblog->template->forceFill(['seed_key' => $seedKey])->save();
 
             $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();

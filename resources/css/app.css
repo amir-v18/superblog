@@ -444,6 +444,57 @@
     --caps: 'IM Fell English SC', 'Playfair Display', Georgia, serif;
 }
 
+/*
+ * The three themes below use only fonts bundled above, so they also look right in the admin theme picker.
+ * Every text color passes 4.5:1 against paper, white and pale; text on deep uses paper, white or pale.
+ */
+[data-theme='neutral'] {
+    --paper: #f7f7f5;
+    --white: #fff;
+    --ink: #1a1a1a;
+    --muted: #5f6368;
+    --primary: #2f5d8a;
+    --deep: #1f3550;
+    --line: #e4e4e0;
+    --pale: #eef1f4;
+    --accent: #2f5d8a;
+    --display: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --body: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --logo: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-theme='skog'] {
+    --paper: #f3f0e8;
+    --white: #fbf9f4;
+    --ink: #16352d;
+    --muted: #55635c;
+    /* A darker orange than the accent, so text and buttons in it stay readable. */
+    --primary: #ad3d1b;
+    --deep: #17372f;
+    --line: #dccfb7;
+    --pale: #ebe4d4;
+    /* Too light for text: decoration only. */
+    --accent: #d95732;
+    --display: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+    --body: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --logo: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-theme='papper'] {
+    --paper: #f1ecdf;
+    --white: #f8f4ea;
+    --ink: #211e18;
+    --muted: #5c5548;
+    --primary: #72291f;
+    --deep: #34473a;
+    --line: #9b9382;
+    --pale: #d8cdb7;
+    --accent: #34473a;
+    --display: 'Newsreader Variable', ui-serif, Georgia, serif;
+    --body: 'Newsreader Variable', ui-serif, Georgia, serif;
+    --logo: 'Newsreader Variable', ui-serif, Georgia, serif;
+}
+
 /* The live-site palette stays light; the editor canvas follows the admin mode for comfortable editing. */
 :root:not([data-studio-mode='light']) [data-article-editor-preview] {
     --paper: var(--color-studio-panel);

@@ -18,7 +18,7 @@ class Theme
      * Themes defined in resources/css/app.css as [data-theme='...'] blocks. The first one is the last-resort
      * fallback when a magazine is shown without a theme, so new themes go at the end.
      */
-    public const NAMES = ['bondebladet', 'techenspraket', 'budbararen'];
+    public const NAMES = ['bondebladet', 'techenspraket', 'budbararen', 'neutral', 'skog', 'papper'];
 
     public const DEFAULT = 'techenspraket';
 
@@ -27,6 +27,9 @@ class Theme
         'bondebladet' => 'Bondebladet',
         'techenspraket' => 'Techenspråket',
         'budbararen' => 'Budbäraren',
+        'neutral' => 'Neutral',
+        'skog' => 'Skog',
+        'papper' => 'Papper',
     ];
 
     public const COLOR_KEYS = ['paper', 'white', 'ink', 'muted', 'primary', 'deep', 'line', 'pale'];
