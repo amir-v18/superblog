@@ -51,6 +51,42 @@ class RssHardeningTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request->header('If-Modified-Since') === ['Mon, 14 Dec 2026 08:00:00 GMT']);
     }
 
+    public function test_a_scheduled_fetch_reads_the_whole_feed_again_once_a_day(): void
+    {
+        // A server that always answers 304 to a conditional request, even when the feed has changed.
+        Http::fake(fn (Request $request) => $request->hasHeader('If-None-Match')
+            ? Http::response('', 304)
+            : Http::response(self::FEED, 200, ['ETag' => '"stuck"']));
+        $source = $this->source();
+        $this->scheduled($source);
+        $source->rssItems()->each(fn ($item) => $item->article()->delete());
+        $source->rssItems()->delete();
+
+        $this->travel(23)->hours();
+        $this->assertSame(0, $this->scheduled($source)['imported'], 'Within a day the 304 is trusted.');
+
+        $this->travel(2)->hours();
+        $this->assertSame(2, $this->scheduled($source)['imported'], 'A day after the last full read it reads the whole feed.');
+        $this->assertTrue($source->fresh()->last_full_fetch_at->isToday());
+    }
+
+    public function test_deleting_items_forgets_the_validators_so_the_next_fetch_reads_the_whole_feed(): void
+    {
+        Http::fake(['*' => Http::response(self::FEED, 200, ['ETag' => '"v1"', 'Last-Modified' => 'Mon, 14 Dec 2026 08:00:00 GMT'])]);
+        $source = $this->source();
+        $this->scheduled($source);
+        $superblog = $source->superblog;
+        $this->actingAs($this->admin);
+
+        $this->delete(route('admin.superblogs.rss-sources.items.destroy', [$superblog, $source, $source->rssItems()->first()]))->assertRedirect();
+        $this->assertSame([null, null], [$source->fresh()->etag, $source->fresh()->last_modified]);
+
+        $this->scheduled($source);
+        $this->assertNotNull($source->fresh()->etag);
+        $this->delete(route('admin.superblogs.rss-sources.items.clear.destroy', [$superblog, $source]))->assertRedirect();
+        $this->assertSame([null, null], [$source->fresh()->etag, $source->fresh()->last_modified]);
+    }
+
     public function test_hamta_nu_always_reads_the_whole_feed(): void
     {
         Http::fake(['*' => Http::response(self::FEED, 200, ['ETag' => '"v1"'])]);

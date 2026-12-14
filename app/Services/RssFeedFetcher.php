@@ -141,9 +141,11 @@ class RssFeedFetcher
     private function fetchFeed(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, ?int $quantity): array
     {
         // Only scheduled fetches ask "has it changed?": Hämta nu always reads the whole feed, because it can also take
-        // posts skipped earlier, which an unchanged feed still holds.
+        // posts skipped earlier, which an unchanged feed still holds. A scheduled fetch asks only within a day of the
+        // last full read, so a server that answers 304 although the feed changed is still read once a day.
         $scheduled = $quantity === null;
-        $conditional = $scheduled ? array_filter([
+        $readRecently = $rssSource->last_full_fetch_at?->gt(now()->subHours(RssSource::FULL_FETCH_EVERY_HOURS)) ?? false;
+        $conditional = $scheduled && $readRecently ? array_filter([
             'If-None-Match' => $rssSource->etag,
             'If-Modified-Since' => $rssSource->last_modified,
         ]) : [];
@@ -252,7 +254,7 @@ class RssFeedFetcher
                 }
             }
 
-            $lockedSource->forceFill(['last_fetched_at' => now(), ...$validators])->save();
+            $lockedSource->forceFill(['last_fetched_at' => now(), 'last_full_fetch_at' => now(), ...$validators])->save();
 
             return ['imported' => $imported, 'skipped' => $skipped];
         });

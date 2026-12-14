@@ -162,6 +162,7 @@ class RssSourceController extends Controller
         Gate::authorize('update', $superblog);
         $rssSource = $this->sourceForSuperblog($superblog, $rssSource);
         $this->itemForSource($rssSource, $rssItem)->delete();
+        $this->forgetValidators($rssSource);
 
         return to_route('admin.superblogs.rss-sources.items.index', [$superblog, $rssSource])
             ->with('status', 'RSS-posten har tagits bort. En artikel som skapats från den finns kvar.');
@@ -180,11 +181,21 @@ class RssSourceController extends Controller
         Gate::authorize('update', $superblog);
         $rssSource = $this->sourceForSuperblog($superblog, $rssSource);
         $deleted = $rssSource->rssItems()->delete();
+        $this->forgetValidators($rssSource);
 
         return to_route('admin.superblogs.rss-sources.items.index', [$superblog, $rssSource])
             ->with('status', $deleted === 1
                 ? '1 RSS-post togs bort. Artiklar som skapats från den finns kvar.'
                 : "{$deleted} RSS-poster togs bort. Artiklar som skapats från dem finns kvar.");
+    }
+
+    /**
+     * After items are deleted the next fetch must read the whole feed again, or a 304 would keep the deleted posts
+     * from coming back.
+     */
+    private function forgetValidators(RssSource $rssSource): void
+    {
+        $rssSource->forceFill(['etag' => null, 'last_modified' => null])->save();
     }
 
     /** The feed test: a feed that cannot be fetched or read is refused in the form, with the fetch's own message. */

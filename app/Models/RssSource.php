@@ -13,6 +13,9 @@ class RssSource extends Model
     /** Failed fetches in a row after which the feed is paused until staff turn it on again. */
     public const PAUSE_AFTER_FAILURES = 5;
 
+    /** A scheduled fetch reads the whole feed, without asking "has it changed?", at least this often. */
+    public const FULL_FETCH_EVERY_HOURS = 24;
+
     protected function casts(): array
     {
         return [
@@ -21,6 +24,7 @@ class RssSource extends Model
             'last_scheduled_fetch_at' => 'datetime',
             'consecutive_failures' => 'integer',
             'paused_at' => 'datetime',
+            'last_full_fetch_at' => 'datetime',
         ];
     }
 
