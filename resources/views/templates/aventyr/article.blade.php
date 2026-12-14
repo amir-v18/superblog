@@ -21,13 +21,13 @@
         $isAiProcessed = $article['is_ai_processed'] ?? $article['source_type'] === 'rss';
     @endphp
 
-    <article class="mx-auto max-w-[1200px]">
+    <article class="mx-auto max-w-300">
         <p class="mb-8 text-[11px] font-bold tracking-[.18em] uppercase">
             <a href="{{ $homeUrl }}" class="hover:text-primary hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">← Förstasidan</a>
         </p>
 
-        <header class="max-w-[960px]">
-            <h1 class="font-display text-[clamp(40px,6vw,88px)] leading-[.95] font-semibold tracking-[-.05em] text-balance wrap-anywhere">{{ $article['title'] }}</h1>
+        <header class="max-w-240
+            <h1 class="font-display text-[clamp(40px,6vw,88px)] leading-[.95] font-semibold tracking-tighter text-balance wrap-anywhere">{{ $article['title'] }}</h1>
             <x-preview-edit-link :is-preview="$isPreview ?? false" :href="$editUrl ?? null" :title="$article['title']" class="mt-4" />
 
             <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-ink pt-4 text-[11px] font-bold tracking-[.16em] text-ink/75 uppercase">
@@ -72,7 +72,7 @@
 
         {{-- One readable column. The article text is exactly as rendered for every template; its links, headings
              and lists share one style. --}}
-        <div class="mx-auto max-w-[720px]">
+        <div class="mx-auto max-w-180">
             <div class="article-body mt-10 space-y-5 text-[18px] leading-[1.75]">{!! $article['body_html'] !!}</div>
 
             <x-source-box
