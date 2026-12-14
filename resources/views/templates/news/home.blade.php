@@ -41,6 +41,7 @@
         {{-- The date on the left (left out below 760 px) and "Logga in"/"Prenumerera" on the right. --}}
         <div class="flex items-center justify-between gap-4 border-b border-ink/14 py-1.5 text-[11px] tracking-[.1em] uppercase max-[760px]:justify-end {{ $sidePadding }}">
             <time datetime="{{ now()->toDateString() }}" class="max-[760px]:hidden">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+            @include('templates.partials.page-nav', ['class' => 'max-[760px]:mr-auto'])
             <x-site-account-links />
         </div>
         {{-- The magazine name is the page's single H1 until articles exist. The dot is decoration, so screen readers skip it.

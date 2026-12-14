@@ -28,6 +28,8 @@ return [
             'site' => 'templates.news',
             // The view of one article page.
             'article_view' => 'templates.news.article',
+            // The layout around one inner page (Om oss, Kontakt, Integritetspolicy), the same as the article page's.
+            'page_layout' => 'layouts.public',
         ],
 
         'template-classic' => [
@@ -36,6 +38,7 @@ return [
             'theme' => 'budbararen',
             'site' => 'templates.classic',
             'article_view' => 'templates.classic.article',
+            'page_layout' => 'templates.classic.layout',
         ],
 
         'template-rutor' => [
@@ -44,6 +47,7 @@ return [
             'theme' => 'neutral',
             'site' => 'templates.rutor',
             'article_view' => 'templates.rutor.article',
+            'page_layout' => 'templates.rutor.layout',
         ],
 
         'template-aventyr' => [
@@ -52,6 +56,7 @@ return [
             'theme' => 'skog',
             'site' => 'templates.aventyr',
             'article_view' => 'templates.aventyr.article',
+            'page_layout' => 'templates.aventyr.layout',
         ],
 
         'template-inredning' => [
@@ -60,6 +65,7 @@ return [
             'theme' => 'papper',
             'site' => 'templates.inredning',
             'article_view' => 'templates.inredning.article',
+            'page_layout' => 'templates.inredning.layout',
         ],
 
     ],

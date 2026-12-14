@@ -7,6 +7,7 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Support\ArticlePage;
 use App\Support\ArticlePublicationSnapshot;
+use App\Support\MagazinePages;
 use App\Support\SuperblogHomeContent;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -26,6 +27,7 @@ class SuperblogPreviewController extends Controller
                 'superblog' => $superblog,
                 ...$homeContent->for($superblog),
                 'isPreview' => true,
+                'pageLinks' => MagazinePages::links($superblog, isPreview: true),
             ])
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
@@ -53,6 +55,15 @@ class SuperblogPreviewController extends Controller
         }
 
         return response($page->view($superblog, $article, $snapshot, isPreview: true))
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    /** Om oss, Kontakt or Integritetspolicy opened from the preview, published or not. */
+    public function page(Superblog $superblog, string $page): Response
+    {
+        Gate::authorize('view', $superblog);
+
+        return response(MagazinePages::view($superblog, $page, isPreview: true))
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

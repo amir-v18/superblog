@@ -82,6 +82,14 @@ class PublicSite
             : route('public.superblogs.articles.image', [$superblog, $slug]);
     }
 
+    /** One of the fixed pages in App\Support\MagazinePages, e.g. /om-oss. */
+    public static function pageUrl(Superblog $superblog, string $slug): string
+    {
+        return self::onLocalSlugRoute()
+            ? route(self::LOCAL_ROUTE_PREFIX.'pages.show', [self::localDomain($superblog), $slug])
+            : route('public.superblogs.pages.show', [$superblog, $slug]);
+    }
+
     public static function sitemapUrl(Superblog $superblog): string
     {
         return self::onLocalSlugRoute()

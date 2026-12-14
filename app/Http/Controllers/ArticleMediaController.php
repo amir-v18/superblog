@@ -15,7 +15,7 @@ class ArticleMediaController extends Controller
     public function admin(Superblog $superblog, Article $article, ArticlePublicationSnapshot $snapshots): StreamedResponse
     {
         Gate::authorize('manageArticles', $superblog);
-        $article = $superblog->articles()->whereKey($article->getKey())->with('image')->firstOrFail();
+        $article = $superblog->articlesAndPages()->whereKey($article->getKey())->with('image')->firstOrFail();
 
         if ($superblog->status === 'published' && $article->status === 'published' && $article->published_snapshot) {
             $article = $snapshots->apply($article);
@@ -28,7 +28,8 @@ class ArticleMediaController extends Controller
     {
         abort_unless($superblog->status === 'published', 404);
 
-        $article = $superblog->articles()
+        // A page's image is served from the same address as an article's.
+        $article = $superblog->articlesAndPages()
             ->whereKey($article->getKey())
             ->where('status', 'published')
             ->whereNotNull('published_at')

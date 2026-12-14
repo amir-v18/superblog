@@ -37,8 +37,9 @@
 <body class="bg-paper font-body leading-[1.5] text-ink antialiased">
     <div class="mx-auto flex min-h-screen w-full max-w-[1480px] flex-col border-x border-line max-[640px]:border-x-0">
         <header>
-            <div class="flex justify-center border-b border-ink py-2.5 {{ $smallCaps }} {{ $sidePadding }}">
+            <div class="flex flex-wrap items-center justify-center gap-x-8 gap-y-1 border-b border-ink py-2.5 {{ $smallCaps }} {{ $sidePadding }}">
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+                @include('templates.partials.page-nav', ['class' => ''])
             </div>
             <div class="flex min-h-[110px] items-center justify-center border-b border-ink py-5 {{ $sidePadding }}">
                 <p class="text-center font-logo text-[clamp(40px,6vw,80px)] leading-[.85] font-normal tracking-[-.06em] text-balance wrap-anywhere">

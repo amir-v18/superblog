@@ -40,8 +40,9 @@
     {{-- Left out, since there is no data for them: a menu, search, sections, reading times, photo credits, quotes,
          a newsletter and reader accounts. --}}
     <header class="border-b border-ink/30">
-        <div class="flex min-h-10 items-center justify-center border-b border-ink/20 py-2 {{ $eyebrow }} {{ $sidePadding }}">
+        <div class="flex min-h-10 flex-wrap items-center justify-center gap-x-8 gap-y-1 border-b border-ink/20 py-2 {{ $eyebrow }} {{ $sidePadding }}">
             <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+            @include('templates.partials.page-nav', ['class' => ''])
         </div>
         {{-- The magazine name is the page's single H1. The dot is decoration, so screen readers skip it. A single word
              wider than the screen is broken, here and in the footer, so the page never scrolls sideways. --}}

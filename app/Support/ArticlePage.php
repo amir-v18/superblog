@@ -44,6 +44,7 @@ class ArticlePage
                 ? route('admin.superblogs.preview', $superblog)
                 : PublicSite::homeUrl($superblog),
             'isPreview' => $isPreview,
+            'pageLinks' => MagazinePages::links($superblog, $isPreview),
             'editUrl' => $isPreview ? route('admin.superblogs.articles.edit', [$superblog, $article]) : null,
         ]);
     }
@@ -68,6 +69,22 @@ class ArticlePage
         }
 
         return $this->htmlSanitizer->firstParagraphText($this->htmlSanitizer->sanitize((string) $article->content));
+    }
+
+    /**
+     * The same view data as an article page, for a page (Om oss, Kontakt, Integritetspolicy) shown in its own view.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    public function content(Superblog $superblog, Article $article, array $snapshot, bool $isPreview): array
+    {
+        $imageUrl = match (true) {
+            ! $article->image => null,
+            $isPreview => route('admin.superblogs.articles.image', [$superblog, $article]),
+            default => PublicSite::imageUrl($superblog, $article->published_slug),
+        };
+
+        return $this->articleViewData($superblog, $article, $snapshot, $imageUrl);
     }
 
     /** @param  array<string, mixed>  $snapshot */

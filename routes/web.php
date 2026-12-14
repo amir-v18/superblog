@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ArticleController;
 use App\Http\Controllers\Admin\ArticleImageController;
 use App\Http\Controllers\Admin\BacklinkRemovalController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\MagazinePageController;
 use App\Http\Controllers\Admin\RssSourceController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\SuperblogAutomationController;
@@ -16,11 +17,13 @@ use App\Http\Controllers\ArticleMediaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GoogleAuthenticationController;
 use App\Http\Controllers\PublicArticleController;
+use App\Http\Controllers\PublicPageController;
 use App\Http\Controllers\PublicSeoController;
 use App\Http\Controllers\PublicSuperblogController;
 use App\Http\Controllers\StudioModeController;
 use App\Http\Middleware\AllowPasswordLoginInDevelopment;
 use App\Support\DemoArticle;
+use App\Support\MagazinePages;
 use App\Support\PublicSite;
 use App\Support\Theme;
 use Illuminate\Http\Request;
@@ -43,6 +46,7 @@ Route::domain(PublicSite::centralHost())->group(function () {
             Route::get('sitemap.xml', [PublicSeoController::class, 'sitemap'])->name('sitemap');
             Route::get('articles/{article:published_slug}', [PublicArticleController::class, 'show'])->name('articles.show');
             Route::get('articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])->name('articles.image');
+            Route::get('{page}', [PublicPageController::class, 'show'])->where('page', MagazinePages::ROUTE_PATTERN)->name('pages.show');
         });
     }
 
@@ -154,6 +158,12 @@ Route::domain(PublicSite::centralHost())->group(function () {
             Route::get('superblogs/{superblog}/preview/articles/{article}', [SuperblogPreviewController::class, 'article'])
                 ->scopeBindings()
                 ->name('admin.superblogs.preview.article');
+            Route::get('superblogs/{superblog}/preview/{page}', [SuperblogPreviewController::class, 'page'])
+                ->where('page', MagazinePages::ROUTE_PATTERN)
+                ->name('admin.superblogs.preview.page');
+            Route::get('superblogs/{superblog}/sidor/{page}', [MagazinePageController::class, 'edit'])
+                ->where('page', MagazinePages::ROUTE_PATTERN)
+                ->name('admin.superblogs.pages.edit');
             Route::get('superblogs/{superblog}/delete', [SuperblogController::class, 'confirmDeletion'])->name('admin.superblogs.delete');
             Route::resource('superblogs', SuperblogController::class)->except(['index', 'show'])->names('admin.superblogs');
             // Register after resource routes so /superblogs/create keeps resolving to the create form.
@@ -181,3 +191,7 @@ Route::get('articles/{article:published_slug}', [PublicArticleController::class,
 Route::get('articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])
     ->domain('{superblog:domain}')->where('superblog', '[^/]+')->scopeBindings()
     ->name('public.superblogs.articles.image');
+// Om oss, Kontakt and Integritetspolicy (App\Support\MagazinePages).
+Route::get('{page}', [PublicPageController::class, 'show'])
+    ->domain('{superblog:domain}')->where(['superblog' => '[^/]+', 'page' => MagazinePages::ROUTE_PATTERN])
+    ->name('public.superblogs.pages.show');

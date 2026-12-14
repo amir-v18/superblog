@@ -634,7 +634,8 @@ class ArticleController extends Controller
                 if ($links !== null) {
                     $this->syncArticleLinks($article, $links);
                 }
-                $this->syncCustomerLinks($article, $customerLinks);
+                // Links on a page (for example to IMY in Integritetspolicy) are ordinary links, not customer links.
+                $this->syncCustomerLinks($article, $article->page === null ? $customerLinks : []);
 
                 $article->save();
                 $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents, $snapshots, $publishedOldPath);
@@ -706,6 +707,8 @@ class ArticleController extends Controller
     {
         Gate::authorize('manageArticles', $superblog);
         $article = $this->articleForSuperblog($superblog, $article);
+        // A magazine has exactly one of each page.
+        abort_if($article->page !== null, 404);
 
         $copy = $duplicator->duplicate($article);
 
@@ -1201,7 +1204,8 @@ class ArticleController extends Controller
 
     private function articleForSuperblog(Superblog $superblog, Article $article, bool $lock = false): Article
     {
-        $query = $superblog->articles()->with('rssItem.rssSource')->whereKey($article->getKey());
+        // Pages too, so the editor and its publish button work for Om oss, Kontakt and Integritetspolicy.
+        $query = $superblog->articlesAndPages()->with('rssItem.rssSource')->whereKey($article->getKey());
 
         if ($lock) {
             $query->lockForUpdate();

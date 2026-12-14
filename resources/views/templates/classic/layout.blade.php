@@ -40,6 +40,7 @@
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t-4 border-b border-double border-line px-1 py-1.5 font-caps text-xs tracking-[.14em] uppercase @max-[640px]:justify-center @max-[640px]:text-[10px]">
                 <a href="{{ $homeUrl }}" class="hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">← Förstasidan</a>
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd[en den] D MMMM YYYY') }}</time>
+                @include('templates.partials.page-nav', ['class' => ''])
                 <x-site-account-links variant="classic" />
             </div>
         </header>

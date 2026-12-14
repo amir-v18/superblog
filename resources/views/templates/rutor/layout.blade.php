@@ -40,6 +40,7 @@
             <p class="min-w-0 font-logo text-[32px] leading-[.95] font-bold tracking-[-.04em] wrap-anywhere max-[760px]:text-[26px]">
                 <a href="{{ $homeUrl }}" class="hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">{{ $siteName }}</a>
             </p>
+            @include('templates.partials.page-nav', ['class' => 'pb-1 text-[11px] font-bold tracking-[.16em] uppercase ml-auto'])
             <time datetime="{{ now()->toDateString() }}" class="pb-1 text-[11px] font-bold tracking-[.16em] text-ink/75 uppercase">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
         </div>
     </header>

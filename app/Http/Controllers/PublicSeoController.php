@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Superblog;
+use App\Support\MagazinePages;
 use App\Support\PublicSite;
 use Illuminate\Http\Response;
 
@@ -46,6 +47,9 @@ class PublicSeoController extends Controller
 
         $homeLastmod = $articles->map(fn ($article) => $article->content_modified_at ?? $article->published_at)->max();
         $urls->prepend(['loc' => PublicSite::homeUrl($superblog), 'lastmod' => $homeLastmod?->toAtomString()]);
+        foreach (array_keys(MagazinePages::PAGES) as $slug) {
+            $urls->push(['loc' => PublicSite::pageUrl($superblog, $slug), 'lastmod' => null]);
+        }
 
         return response()
             ->view('seo.sitemap', ['urls' => $urls])

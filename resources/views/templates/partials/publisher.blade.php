@@ -21,4 +21,13 @@
             @endisset
         </span>
     @endif
+    {{-- Om oss, Kontakt and Integritetspolicy; pages without $pageLinks (none today) simply leave the row out. --}}
+    @if (! empty($pageLinks))
+        {{-- Inline links, so the row follows the footer's own alignment (Klassisk and Inredning centre it). --}}
+        <span class="mt-1 block">
+            @foreach ($pageLinks as $link)
+                @unless ($loop->first) · @endunless<a href="{{ $link['url'] }}" class="underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">{{ $link['title'] }}</a>
+            @endforeach
+        </span>
+    @endif
 </address>

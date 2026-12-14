@@ -87,6 +87,32 @@ class Superblog extends Model
         return $this->hasMany(RssSource::class);
     }
 
+    /** Om oss, Kontakt and Integritetspolicy, which articles() leaves out. */
+    public function magazinePages(): HasMany
+    {
+        return $this->hasMany(Article::class)->withoutGlobalScope(Article::PAGES_SCOPE)->whereNotNull('page');
+    }
+
+    /** Ordinary articles and the magazine's pages together, for the admin routes that edit either. */
+    public function articlesAndPages(): HasMany
+    {
+        return $this->hasMany(Article::class)->withoutGlobalScope(Article::PAGES_SCOPE);
+    }
+
+    /**
+     * {article} in a route under a magazine finds pages too, so the article editor, its image and its publish
+     * button work for them. Every controller then reads the article again through articles() or articlesAndPages(),
+     * so a page never shows up where only ordinary articles belong, such as /articles/{slug}.
+     */
+    public function resolveChildRouteBinding($childType, $value, $field)
+    {
+        if ($childType === 'article') {
+            return $this->articlesAndPages()->where($field ?? 'id', $value)->first();
+        }
+
+        return parent::resolveChildRouteBinding($childType, $value, $field);
+    }
+
     public function articles(): HasMany
     {
         return $this->hasMany(Article::class);

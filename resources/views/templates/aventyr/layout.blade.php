@@ -36,8 +36,9 @@
 </head>
 <body class="flex min-h-screen flex-col bg-paper font-body leading-[1.45] text-ink antialiased">
     <header class="border-b border-ink/30">
-        <div class="flex min-h-10 items-center justify-center border-b border-ink/20 py-2 {{ $eyebrow }} {{ $sidePadding }}">
+        <div class="flex min-h-10 flex-wrap items-center justify-center gap-x-8 gap-y-1 border-b border-ink/20 py-2 {{ $eyebrow }} {{ $sidePadding }}">
             <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+            @include('templates.partials.page-nav', ['class' => ''])
         </div>
         <p class="py-5 text-center font-logo text-[40px] leading-none font-black tracking-[-.06em] uppercase wrap-anywhere max-[760px]:text-[30px] {{ $sidePadding }}">
             <a href="{{ $homeUrl }}" class="hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">{{ $siteName }}<span aria-hidden="true" class="text-accent">.</span></a>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Superblog;
+use App\Support\MagazinePages;
 use App\Support\SuperblogHomeContent;
 use Illuminate\View\View;
 
@@ -17,6 +18,7 @@ class PublicSuperblogController extends Controller
             'superblog' => $superblog,
             ...$homeContent->for($superblog),
             'isPreview' => false,
+            'pageLinks' => MagazinePages::links($superblog, isPreview: false),
         ]);
     }
 }
