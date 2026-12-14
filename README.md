@@ -93,6 +93,15 @@ DDEV also shows the project URL with:
 ddev describe
 ```
 
+## New templates in production
+
+Existing databases get new templates through a migration, so the Forge deploy script needs no extra step: the usual `migrate --force` adds them. `2026_12_11_000001_add_rutor_aventyr_inredning_templates` adds Rutor, Äventyr and Inredning.
+
+- The migration does nothing on a database without template rows. A new database gets the whole catalog from `TemplateSeeder`, as in the setup above.
+- It only creates rows that are missing, matched on `seed_key`. It never changes existing names or active states. A new row is active, and offered to new magazines, at once.
+- Its rows are written into the migration, not read from `config/templates.php`, so later registry changes do not change it. A future template gets its own migration the same way, deployed together with its views and registry entry.
+- A name that already belongs to another row stops the migration, and the deploy, because template names are unique. Check that no existing template is named Rutor, Äventyr or Inredning before deploying.
+
 ## Developer accounts and super-admin access
 
 After migrating a fresh local database, create your own initial account with the interactive, CLI-only command:

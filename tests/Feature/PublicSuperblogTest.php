@@ -8,6 +8,7 @@ use App\Models\Template;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Str;
 use Tests\Concerns\CreatesPublishedArticleSnapshots;
 use Tests\TestCase;
@@ -54,7 +55,7 @@ class PublicSuperblogTest extends TestCase
         $this->assertStringNotContainsString($newerRss->title, $sidebar);
     }
 
-    public function test_homepage_shows_manual_and_rss_bylines_above_article_dates_in_both_templates(): void
+    public function test_homepage_shows_manual_and_rss_bylines_above_article_dates_in_every_template(): void
     {
         $superblog = $this->makeSuperblog('published', 'homepage-bylines');
         $manual = $this->makeArticle($superblog, 'Manual byline story', 'manual', 'published', true, now());
@@ -86,7 +87,7 @@ class PublicSuperblogTest extends TestCase
         ]);
         $rss = $this->snapshotPublishedArticle($rss);
 
-        foreach (['template-modern', 'template-classic'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $html = $this->get(route('public.superblogs.show', $superblog))
                 ->assertOk()
@@ -199,7 +200,7 @@ class PublicSuperblogTest extends TestCase
         $this->get(route('public.superblogs.show', [$superblog, 'sida' => 'abc']))->assertOk()->assertSee('>Timeline article 1<', false);
     }
 
-    public function test_the_aktuellt_just_nu_ticker_repeats_mest_lasta_until_it_overflows_in_both_templates(): void
+    public function test_the_aktuellt_just_nu_ticker_repeats_mest_lasta_until_it_overflows_in_every_template(): void
     {
         $superblog = $this->makeSuperblog('published', 'ticker-home');
         $this->makeArticle($superblog, 'RSS story stays out of the ticker', 'rss', 'published', true, now()->addMinute());
@@ -219,7 +220,7 @@ class PublicSuperblogTest extends TestCase
         $this->makeArticle($superblog, 'Ticker story six', 'manual', 'published', true, now()->subMinutes(6));
         $this->makeArticle($superblog, 'Ticker story seven', 'manual', 'published', true, now()->subMinutes(7));
 
-        foreach (['template-modern', 'template-classic'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
             $html = $this->get(route('public.superblogs.show', $superblog))->assertOk()->getContent();
 
@@ -237,7 +238,7 @@ class PublicSuperblogTest extends TestCase
         }
     }
 
-    public function test_the_front_page_ad_slot_is_a_placeholder_only_in_the_admin_preview_in_both_templates(): void
+    public function test_the_front_page_ad_slot_is_a_placeholder_only_in_the_admin_preview_in_every_template(): void
     {
         $admin = User::factory()->create(['approval_status' => 'approved', 'is_super_admin' => true]);
         $superblog = $this->makeSuperblog('published', 'ad-slot', $admin);
@@ -245,7 +246,7 @@ class PublicSuperblogTest extends TestCase
             $this->makeArticle($superblog, "Ad slot story {$number}", 'rss', 'published', true, now()->subMinutes($number));
         }
 
-        foreach (['template-modern', 'template-classic'] as $templateKey) {
+        foreach (['template-modern', 'template-classic', 'template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
 
             $preview = $this->actingAs($admin)->get(route('admin.superblogs.preview', $superblog))->assertOk();
@@ -259,10 +260,60 @@ class PublicSuperblogTest extends TestCase
         }
     }
 
-    public function test_every_template_header_has_inactive_logga_in_and_prenumerera_buttons(): void
+    public function test_the_band_ticker_runs_its_titles_in_a_strip_of_the_primary_color(): void
+    {
+        $superblog = $this->makeSuperblog('published', 'band-ticker');
+        $article = $this->makeArticle($superblog, 'Band story', 'manual', 'published', true, now());
+
+        $ticker = Blade::render(
+            '<x-news-ticker :articles="$articles" :superblog="$superblog" variant="band" />',
+            ['articles' => collect([$article]), 'superblog' => $superblog],
+        );
+
+        $this->assertStringContainsString('bg-primary text-paper', $ticker);
+        $this->assertStringContainsString('Aktuellt just nu', $ticker);
+        $this->assertSame(2, substr_count($ticker, 'Band story<'));
+        $this->assertSame(1, substr_count($ticker, 'aria-hidden="true" class="news-ticker-copy'));
+        $this->assertStringContainsString('focus-visible:outline-paper', $ticker);
+
+        // Empty: left out on the live page, explained in the preview.
+        $empty = ['articles' => collect(), 'superblog' => $superblog];
+        $this->assertSame('', trim(Blade::render('<x-news-ticker :articles="$articles" :superblog="$superblog" variant="band" />', $empty)));
+        $this->assertStringContainsString(
+            'Publicerade manuella artiklar rullar här.',
+            Blade::render('<x-news-ticker :articles="$articles" :superblog="$superblog" :is-preview="true" variant="band" />', $empty),
+        );
+    }
+
+    public function test_the_framed_ad_slot_is_a_placeholder_only_in_the_admin_preview(): void
+    {
+        $preview = Blade::render('<x-ad-slot :is-preview="true" variant="framed" />');
+
+        $this->assertStringContainsString('<aside aria-label="Annons" class="flex justify-center border-y border-ink bg-pale p-3 md:p-5">', $preview);
+        $this->assertSame(1, substr_count($preview, 'data-ad-slot'));
+        $this->assertStringContainsString('Annonsplats', $preview);
+
+        $this->assertSame('', trim(Blade::render('<x-ad-slot :is-preview="false" variant="framed" />')));
+    }
+
+    public function test_modern_and_classic_headers_have_inactive_logga_in_and_prenumerera_buttons_and_the_new_templates_have_none(): void
     {
         $superblog = $this->makeSuperblog('published', 'account-links');
         $article = $this->makeArticle($superblog, 'Header story', 'manual', 'published', true, now());
+
+        // Rutor, Äventyr and Inredning have no reader buttons at all (decided December 2026), so nothing hints at
+        // accounts that do not exist.
+        foreach (['template-rutor', 'template-aventyr', 'template-inredning'] as $templateKey) {
+            $superblog->template->forceFill(['seed_key' => $templateKey])->save();
+            foreach ([
+                route('public.superblogs.show', $superblog),
+                route('public.superblogs.articles.show', [$superblog, $article->published_slug]),
+            ] as $url) {
+                $html = $this->get($url)->assertOk()->getContent();
+                $this->assertStringNotContainsString('data-account-link', $html, "{$templateKey} {$url}");
+                $this->assertStringNotContainsString('Prenumerera', $html, "{$templateKey} {$url}");
+            }
+        }
 
         foreach (['template-modern', 'template-classic'] as $templateKey) {
             $superblog->template->forceFill(['seed_key' => $templateKey])->save();
