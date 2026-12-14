@@ -57,7 +57,7 @@
             @if ($showCover)
                 {{-- The cover story over its picture. The shade is in the theme's dark color and is thickest where the
                      text sits, so the text stays readable whatever the picture. --}}
-                <section aria-label="Omslagsartikel" class="group/card relative isolate flex min-h-160x-col justify-end overflow-hidden bg-deep text-paper max-[760px]:min-h-130
+                <section aria-label="Omslagsartikel" class="group/card relative isolate flex min-h-[640px] flex-col justify-end overflow-hidden bg-deep text-paper max-[760px]:min-h-[520px]">
                     <div class="absolute inset-0 -z-10 {{ $cover ? '' : $darkStripes }}">
                         @if ($cover?->image)
                             <x-article-image :article="$cover" :superblog="$superblog" :is-preview="$isPreview" class="size-full object-cover" />
@@ -68,10 +68,10 @@
                         @endif
                     </div>
                     <div aria-hidden="true" class="absolute inset-0 -z-10 bg-linear-to-t from-deep from-30% via-deep/85 to-deep/25"></div>
-                    <div class="max-w-240 py-12 {{ $sidePadding }}">
+                    <div class="max-w-[960px] py-12 {{ $sidePadding }}">
                         <p class="flex items-center gap-3 {{ $eyebrow }}"><span aria-hidden="true" class="size-2 rounded-full bg-accent"></span>Senaste artikeln</p>
                         @if ($cover)
-                            <h2 class="mt-5 font-display text-[clamp(44px,7vw,104px)] leading-[.9] font-semibold tracking-tightertext-balance wrap-anywhere">
+                            <h2 class="mt-5 font-display text-[clamp(44px,7vw,104px)] leading-[.9] font-semibold tracking-[-.05em] text-balance wrap-anywhere">
                                 <a href="{{ \App\Support\ArticlePage::url($superblog, $cover, $isPreview) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:underline underline-offset-8">{{ $cover->title }}</a>
                             </h2>
                             <div class="mt-8 flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-t border-paper/40 pt-5">
@@ -128,7 +128,7 @@
                                 <div aria-hidden="true" class="absolute inset-0 -z-10 bg-linear-to-t from-deep from-25% via-deep/80 to-deep/10"></div>
                                 <div class="p-8 max-[760px]:p-6">
                                     @if ($story)
-                                        <h3 class="font-display text-[44px] leading-nonee font-semibold tracking-[-.04em] text-balance max-[760px]:text-[32px]">
+                                        <h3 class="font-display text-[44px] leading-[1] font-semibold tracking-[-.04em] text-balance max-[760px]:text-[32px]">
                                             <a href="{{ \App\Support\ArticlePage::url($superblog, $story, $isPreview) }}" class="after:absolute after:inset-0 after:z-1 group-hover/card:underline underline-offset-4">{{ $story->title }}</a>
                                         </h3>
                                         <x-article-date-lines :article="$story" class="mt-4 text-xs text-paper wrap-anywhere" />
@@ -152,7 +152,7 @@
                          sits on a solid paper-colored box, so it is readable on any picture under every theme. The
                          number is for the eye only; screen readers get the picture's alt text and the title. --}}
                     <a href="{{ \App\Support\ArticlePage::url($superblog, $mostReadFirst, $isPreview) }}"
-                       class="group/picture relative isolate flex min-h-140ms-end overflow-hidden focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-primary max-[1000px]:min-h-80
+                       class="group/picture relative isolate flex min-h-[560px] items-end overflow-hidden focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-primary max-[1000px]:min-h-[320px]">
                         <div class="absolute inset-0 -z-10">
                             @if ($mostReadFirst->image)
                                 <x-article-image :article="$mostReadFirst" :superblog="$superblog" :is-preview="$isPreview" class="size-full object-cover" />
@@ -167,7 +167,7 @@
                     </a>
                 @elseif ($showMostReadPicture)
                     {{-- Admin preview of an empty magazine: no article to link to yet. --}}
-                    <div class="min-h-140-[1000px]:min-h-[320px] {{ $stripes }}">
+                    <div class="min-h-[560px] max-[1000px]:min-h-[320px] {{ $stripes }}">
                         <span class="text-[11px] font-semibold tracking-[.12em] text-ink/60 uppercase">Bild</span>
                     </div>
                 @endif
