@@ -236,7 +236,7 @@ Target fields include ID, creator/owner reference, template key/reference, name,
 
 ### Templates
 
-Target fields: ID, immutable internal template key, unique editable name, active state, and timestamps. The key is used by code and seeders; it is never an admin input. The active state controls whether a template is offered for new Superblogs. Existing Superblogs retain inactive templates.
+Target fields: ID, immutable internal template key, unique editable name, active state, and timestamps. The key is used by code, seeders and template data migrations; it is never an admin input. A new database gets its templates from `TemplateSeeder`. An existing database gets each later template from a data migration that writes the row out and skips a database without template rows, so a deploy needs no separate seeding step (decided 11 December 2026, first used for Rutor, Äventyr and Inredning in `2026_12_11_000001`). The active state controls whether a template is offered for new Superblogs. Existing Superblogs retain inactive templates.
 
 ### RSS sources and items
 
