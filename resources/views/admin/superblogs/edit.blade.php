@@ -157,7 +157,7 @@
                                             </a>
                                         </div>
                                         {{-- The count is stored RSS items, not published articles. --}}
-                                        <small class="text-[13px] text-studio-muted">{{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : 'Pausad' }}</small>
+                                        <small class="text-[13px] text-studio-muted">{{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : ($rssSource->isPausedAfterFailures() ? 'Pausad efter '.\App\Models\RssSource::PAUSE_AFTER_FAILURES.' misslyckade hämtningar i rad · slå på igen när adressen fungerar' : 'Pausad') }}</small>
                                     </li>
                                 @endforeach
                             </ul>

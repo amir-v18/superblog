@@ -40,6 +40,7 @@ class SuperblogController extends Controller
 
                 $superblog = $request->user()->superblogs()->create([
                     ...$request->superblogAttributes(),
+                    'rss_fetch_interval_minutes' => Superblog::DEFAULT_RSS_FETCH_INTERVAL_MINUTES,
                     'settings' => ['theme' => ['name' => $theme]],
                 ]);
                 // Ownership alone does not grant access: the policy uses staff assignments.

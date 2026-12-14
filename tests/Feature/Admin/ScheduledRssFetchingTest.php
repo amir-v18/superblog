@@ -150,7 +150,7 @@ class ScheduledRssFetchingTest extends TestCase
         $superblog->staff()->attach($editor->getKey());
         $url = route('admin.superblogs.automation.update', $superblog);
 
-        $this->assertNull($superblog->rss_fetch_interval_minutes, 'New magazines start with scheduled fetching off…');
+        $this->assertNull($superblog->rss_fetch_interval_minutes, 'A magazine made outside the builder form has scheduled fetching off…');
         $this->assertSame(5, $superblog->rss_daily_limit, '…five articles a day…');
         $this->assertTrue($superblog->auto_publish_rss, '…and automatic publishing on.');
 

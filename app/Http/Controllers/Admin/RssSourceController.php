@@ -39,9 +39,10 @@ class RssSourceController extends Controller
         ]);
     }
 
-    public function store(SaveRssSourceRequest $request, Superblog $superblog): RedirectResponse
+    public function store(SaveRssSourceRequest $request, Superblog $superblog, RssFeedFetcher $fetcher): RedirectResponse
     {
         $validated = $request->validated();
+        $found = $this->testFeed($fetcher, $validated['url']);
 
         DB::transaction(function () use ($superblog, $validated): void {
             $lockedSuperblog = Superblog::whereKey($superblog->getKey())->lockForUpdate()->firstOrFail();
@@ -50,7 +51,7 @@ class RssSourceController extends Controller
         });
 
         return $this->redirectAfterAction($request, $superblog)
-            ->with('status', 'Flödet har lagts till.');
+            ->with('status', 'Flödet har lagts till. Testhämtningen fungerade: '.$this->describeItems($found).'.');
     }
 
     public function edit(Superblog $superblog, RssSource $rssSource): View
@@ -61,15 +62,31 @@ class RssSourceController extends Controller
         return view('admin.rss-sources.form', compact('superblog', 'rssSource'));
     }
 
-    public function update(SaveRssSourceRequest $request, Superblog $superblog, RssSource $rssSource): RedirectResponse
+    public function update(SaveRssSourceRequest $request, Superblog $superblog, RssSource $rssSource, RssFeedFetcher $fetcher): RedirectResponse
     {
         $validated = $request->validated();
+        $rssSource = $this->sourceForSuperblog($superblog, $rssSource);
+        // Only a new address is tested; switching a feed on or off or renaming it does not download anything.
+        if ($validated['url'] !== $rssSource->url) {
+            $this->testFeed($fetcher, $validated['url']);
+        }
 
         DB::transaction(function () use ($superblog, $rssSource, $validated): void {
             $lockedSuperblog = Superblog::whereKey($superblog->getKey())->lockForUpdate()->firstOrFail();
             $lockedSource = $this->sourceForSuperblog($lockedSuperblog, $rssSource);
             $this->ensureUrlIsUnique($lockedSuperblog, $validated['url'], $lockedSource->getKey());
-            $lockedSource->update($validated);
+            $lockedSource->fill($validated);
+
+            // A new address starts over: its own cache validators and no failures yet.
+            if ($lockedSource->isDirty('url')) {
+                $lockedSource->forceFill(['etag' => null, 'last_modified' => null, 'consecutive_failures' => 0]);
+            }
+            // Turning a feed on (also one paused after failures) gives it a fresh run; switching it off is staff's
+            // own pause, not the fetcher's.
+            if ($lockedSource->isDirty('is_active')) {
+                $lockedSource->forceFill(['paused_at' => null, ...($lockedSource->is_active ? ['consecutive_failures' => 0] : [])]);
+            }
+            $lockedSource->save();
         });
 
         return $this->redirectAfterAction($request, $superblog)
@@ -168,6 +185,25 @@ class RssSourceController extends Controller
             ->with('status', $deleted === 1
                 ? '1 RSS-post togs bort. Artiklar som skapats från den finns kvar.'
                 : "{$deleted} RSS-poster togs bort. Artiklar som skapats från dem finns kvar.");
+    }
+
+    /** The feed test: a feed that cannot be fetched or read is refused in the form, with the fetch's own message. */
+    private function testFeed(RssFeedFetcher $fetcher, string $url): int
+    {
+        try {
+            return $fetcher->test($url);
+        } catch (RssFeedFetchException $exception) {
+            throw ValidationException::withMessages(['url' => $exception->getMessage()]);
+        }
+    }
+
+    private function describeItems(int $count): string
+    {
+        return match ($count) {
+            0 => 'flödet är tomt just nu',
+            1 => '1 post hittades',
+            default => "{$count} poster hittades",
+        };
     }
 
     // Compares against a fixed value, so a request can never choose its own redirect target.

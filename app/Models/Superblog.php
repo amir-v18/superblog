@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['user_id', 'template_id', 'name', 'domain', 'description', 'settings', 'status', 'rss_fetch_interval_minutes', 'rss_daily_limit', 'auto_publish_rss'])]
 class Superblog extends Model
 {
+    /** A new magazine fetches its feeds every 30 minutes; the daily cap limits what that costs in AI (decided 14 December 2026). */
+    public const DEFAULT_RSS_FETCH_INTERVAL_MINUTES = 30;
+
     public const MIN_RSS_FETCH_INTERVAL = 15;
 
     public const MAX_RSS_FETCH_INTERVAL = 1440;
