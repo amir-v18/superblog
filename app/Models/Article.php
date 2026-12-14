@@ -11,9 +11,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['superblog_id', 'rss_item_id', 'title', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_selected_for_publication', 'published_at'])]
+#[Fillable(['superblog_id', 'rss_item_id', 'title', 'meta_title', 'meta_description', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_selected_for_publication', 'published_at'])]
 class Article extends Model
 {
+    /** Search-engine lengths: Google shows about 60 title characters and 155 description characters. */
+    public const META_TITLE_MAX = 70;
+
+    public const META_DESCRIPTION_MAX = 160;
+
     /**
      * Om oss, Kontakt and Integritetspolicy are articles with a page key (App\Support\MagazinePages). This global
      * scope keeps them out of every ordinary article query: front pages, Innehåll, Publicera, the sitemap's article

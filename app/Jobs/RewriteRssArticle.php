@@ -134,6 +134,8 @@ class RewriteRssArticle implements ShouldQueue
                 'is_selected_for_publication' => true,
                 'status' => 'draft',
                 'image_search_query' => ($rewrite['image_keywords'] ?? '') !== '' ? $rewrite['image_keywords'] : null,
+                'meta_title' => ($rewrite['meta_title'] ?? '') !== '' ? $rewrite['meta_title'] : null,
+                'meta_description' => ($rewrite['meta_description'] ?? '') !== '' ? $rewrite['meta_description'] : null,
             ])->save();
 
             // The text is ready on its own; an illustration follows in a separate job when there is no image yet.

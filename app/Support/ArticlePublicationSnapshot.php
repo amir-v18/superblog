@@ -21,6 +21,8 @@ class ArticlePublicationSnapshot
         return [
             'version' => 1,
             'title' => $article->title,
+            'meta_title' => $article->meta_title,
+            'meta_description' => $article->meta_description,
             'author_name' => $article->author_name,
             'content' => $article->content,
             'content_format' => $article->content_format instanceof ArticleContentFormat
@@ -55,6 +57,9 @@ class ArticlePublicationSnapshot
 
         $article->forceFill([
             'title' => $snapshot['title'],
+            // Versions published before 14 December 2026 have none and fall back to the title and introduction.
+            'meta_title' => $snapshot['meta_title'] ?? null,
+            'meta_description' => $snapshot['meta_description'] ?? null,
             'slug' => $article->published_slug,
             'author_name' => $snapshot['author_name'] ?? null,
             'content' => $snapshot['content'],
@@ -161,6 +166,9 @@ class ArticlePublicationSnapshot
     {
         return json_encode([
             'title' => $snapshot['title'] ?? null,
+            // A changed search-engine text is an unpublished change, but not a reader-facing content change.
+            'meta_title' => $snapshot['meta_title'] ?? null,
+            'meta_description' => $snapshot['meta_description'] ?? null,
             'author_name' => $snapshot['author_name'] ?? null,
             'content' => $snapshot['content'] ?? null,
             'content_format' => $snapshot['content_format'] ?? null,

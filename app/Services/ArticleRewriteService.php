@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Contracts\ArticleRewriteProvider;
+use App\Models\Article;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleHtmlSanitizer;
+use App\Support\ArticleRewriteContract;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -52,6 +54,8 @@ class ArticleRewriteService
 
         return [
             'title' => $title,
+            'meta_title' => ArticleRewriteContract::metaText($output['meta_title'] ?? null, Article::META_TITLE_MAX),
+            'meta_description' => ArticleRewriteContract::metaText($output['meta_description'] ?? null, Article::META_DESCRIPTION_MAX),
             // English search words for a royalty-free photo; empty when the provider gave none.
             'image_keywords' => Str::limit(trim(preg_replace('/\s+/u', ' ', (string) ($output['image_keywords'] ?? '')) ?? ''), 100, ''),
             'document' => $this->documents->validate(['version' => ArticleContentDocument::VERSION, 'blocks' => $blocks]),

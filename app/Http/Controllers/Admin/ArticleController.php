@@ -136,6 +136,7 @@ class ArticleController extends Controller
                     'rss_item_id' => null,
                     'title' => $validated['title'],
                     'author_name' => $authorName,
+                    ...$this->metaFields($validated),
                     'slug' => ArticleSlug::forTitle($lockedSuperblog, $validated['title']),
                     'content' => '',
                     'content_format' => ArticleContentFormat::BlocksV1,
@@ -631,6 +632,7 @@ class ArticleController extends Controller
                 if (array_key_exists('author_name', $validated)) {
                     $article->author_name = $validated['author_name'];
                 }
+                $article->fill($this->metaFields($validated));
                 if ($links !== null) {
                     $this->syncArticleLinks($article, $links);
                 }
@@ -1218,5 +1220,20 @@ class ArticleController extends Controller
         }
 
         return $article;
+    }
+
+    /**
+     * The search-engine title and description from the form; an empty field is stored as null, so the page falls back
+     * to the title and the introduction. A form without the fields (pages) changes nothing.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, ?string>
+     */
+    private function metaFields(array $validated): array
+    {
+        return collect(['meta_title', 'meta_description'])
+            ->filter(fn (string $field): bool => array_key_exists($field, $validated))
+            ->mapWithKeys(fn (string $field): array => [$field => trim(preg_replace('/\s+/u', ' ', (string) $validated[$field]) ?? '') ?: null])
+            ->all();
     }
 }

@@ -151,7 +151,9 @@ class ArticlePage
         return [
             'title' => $article->title,
             'slug' => $article->slug,
-            'description' => Str::limit($descriptionText, 160, '…', preserveWords: true),
+            // The search-engine title and description, or else the title and the introduction.
+            'meta_title' => $article->meta_title ?: $article->title,
+            'description' => $article->meta_description ?: Str::limit($descriptionText, 160, '…', preserveWords: true),
             // Feed authors are not shown: every article without its own byline is the magazine's (decided 9 December 2026).
             'author' => $article->author_name ?: $superblog->editorialByline(),
             'created_at' => $article->created_at,

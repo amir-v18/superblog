@@ -1,9 +1,9 @@
 @extends('layouts.public')
 
-@section('title', $article['title'])
+@section('title', $article['meta_title'] ?? $article['title'])
 {{-- Social cards (Facebook, LinkedIn, X) cut titles after about 70 characters, so they get a version shortened at a
      word with "…". The page title and the H1 keep the full title. --}}
-@section('social_title', \Illuminate\Support\Str::limit($article['title'], 70, '…', preserveWords: true))
+@section('social_title', \Illuminate\Support\Str::limit($article['meta_title'] ?? $article['title'], 70, '…', preserveWords: true))
 {{-- A null value here would open a long section that is never closed, so it must always be a string. --}}
 @section('meta_description', $article['description'] ?? '')
 @section('og_type', 'article')

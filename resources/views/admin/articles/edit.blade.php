@@ -279,6 +279,25 @@
             </section>
             @endunless
 
+            {{-- Search-engine title and description. The AI rewrite fills them; an empty field falls back to the title
+                 and the introduction, as the placeholders show. Pages keep their own fixed metadata. --}}
+            @unless ($isPage)
+            <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-seo-heading">
+                <h2 id="editor-seo-heading" class="text-sm font-semibold">Sökmotorer</h2>
+                <p class="mt-1 text-sm text-studio-muted">Visas i Googles sökresultat. Lämna tomt för att använda rubriken och ingressen.</p>
+                <div class="mt-4 max-w-xl space-y-3">
+                    <label class="block text-sm font-medium" for="meta-title">Metatitel <span class="font-normal text-studio-muted">(högst {{ \App\Models\Article::META_TITLE_MAX }} tecken)</span>
+                        <input id="meta-title" name="meta_title" type="text" maxlength="{{ \App\Models\Article::META_TITLE_MAX }}" value="{{ old('meta_title', $article->meta_title) }}" placeholder="{{ $article->title }}" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
+                    </label>
+                    <label class="block text-sm font-medium" for="meta-description">Metabeskrivning <span class="font-normal text-studio-muted">(högst {{ \App\Models\Article::META_DESCRIPTION_MAX }} tecken)</span>
+                        <textarea id="meta-description" name="meta_description" rows="3" maxlength="{{ \App\Models\Article::META_DESCRIPTION_MAX }}" placeholder="Hämtas från ingressen" class="mt-1 w-full rounded-lg border border-studio-line bg-studio-bg px-3 py-2 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">{{ old('meta_description', $article->meta_description) }}</textarea>
+                    </label>
+                    @error('meta_title')<p class="text-sm font-semibold text-studio-bad">{{ $message }}</p>@enderror
+                    @error('meta_description')<p class="text-sm font-semibold text-studio-bad">{{ $message }}</p>@enderror
+                </div>
+            </section>
+            @endunless
+
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">
                 {{-- Leaves without saving; the browser's unsaved-changes warning still asks first when there are edits. --}}
                 <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" data-cancel-article class="mr-auto rounded-lg px-5 py-3 text-sm font-semibold text-studio-muted hover:bg-studio-panel hover:text-studio-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Avbryt</a>

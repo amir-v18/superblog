@@ -59,7 +59,9 @@ class ArticleImageService
         return <<<PROMPT
         Create a wide editorial illustration for an online magazine article.
         Style: modern editorial illustration, clearly drawn or painted, not photorealistic and not a photograph.
-        Rules: no text, letters, numbers, logos or watermarks. Do not depict real, identifiable people or their likeness;
+        Rules: no text, letters, numbers, logos or watermarks. No brands: do not show or name any brand, trademark,
+        company, product name or recognizable branded product, packaging or design, even if the article names one;
+        show a generic, unbranded version of the object instead. Do not depict real, identifiable people or their likeness;
         use symbolic objects, places or anonymous figures instead. Do not depict a specific real event as if documented.
         Show the article's theme, not its claims.
 

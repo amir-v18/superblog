@@ -14,7 +14,7 @@ use Throwable;
 /**
  * Copies an article's saved working version into a new manual draft in the same magazine (decided 4 December 2026).
  *
- * Copied: title (with " (kopia)"), body, byline, image (as its own file), and the customer links. Not copied: the
+ * Copied: title (with " (kopia)"), search-engine title and description, body, byline, image (as its own file), and the customer links. Not copied: the
  * publication state, dates and live snapshot, and any RSS tie: a copy of an RSS article is a manual article without
  * its RSS source, so the source item still has exactly one article.
  */
@@ -39,6 +39,8 @@ class ArticleDuplicator
                 $copy = $superblog->articles()->create([
                     'title' => $title,
                     'author_name' => $source->author_name,
+                    'meta_title' => $source->meta_title,
+                    'meta_description' => $source->meta_description,
                     'slug' => ArticleSlug::forTitle($superblog, $title, fallback: 'artikel-kopia'),
                     'content' => $source->content,
                     'content_format' => $source->content_format,
