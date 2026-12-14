@@ -243,6 +243,7 @@
         <div class="grid gap-3 pt-16 pb-10 {{ $sidePadding }}">
             <p class="font-logo text-[56px] leading-none font-black tracking-[-.06em] uppercase wrap-anywhere max-[760px]:text-[38px]"><span data-live-name>{{ $superblog->name }}</span><span aria-hidden="true" class="text-accent">.</span></p>
             <small class="border-t border-paper/25 pt-6 text-[11px] font-bold tracking-[.18em] text-paper/85 uppercase wrap-anywhere">&copy; {{ now()->year }} <span data-live-name>{{ $superblog->name }}</span></small>
+            @include('templates.partials.publisher', ['magazineName' => $superblog->name, 'class' => 'text-[12px] text-paper/85'])
         </div>
     </footer>
 </body>

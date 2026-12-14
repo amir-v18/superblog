@@ -59,7 +59,7 @@ class ClassicFrontPageTest extends TestCase
         // The magazine name stays the single H1; the lead story is an H2 and the others H3.
         $this->assertSame(1, substr_count($html, '<h1'));
         $this->assertSame(1, substr_count($lead, '<h2'));
-        $this->assertSame(2, substr_count($html, 'data-live-name'));
+        $this->assertSame(3, substr_count($html, 'data-live-name')); // + the publisher line in the footer
 
         // Links go to the public article page, in a new tab, as on the Modern front page.
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
@@ -233,7 +233,7 @@ class ClassicFrontPageTest extends TestCase
         // Without articles the magazine name is still the single H1, and it sits in both the H1 and the
         // footer, where both follow the builder's name field.
         $this->assertSame(1, substr_count($html, '<h1'));
-        $this->assertSame(2, substr_count($html, 'data-live-name'));
+        $this->assertSame(3, substr_count($html, 'data-live-name')); // + the publisher line in the footer
     }
 
     public function test_selected_drafts_show_their_created_date_in_the_offline_preview(): void

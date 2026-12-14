@@ -54,6 +54,7 @@
         <footer class="border-t border-ink py-14 text-center {{ $sidePadding }}">
             <p class="font-logo text-[clamp(40px,6vw,80px)] leading-none font-normal tracking-[-.05em] wrap-anywhere">{{ $siteName }}</p>
             <small class="mt-5 block text-[12px] tracking-[.1em] text-ink/75 uppercase wrap-anywhere">&copy; {{ now()->year }} {{ $siteName }}</small>
+            @include('templates.partials.publisher', ['magazineName' => $siteName, 'class' => 'mt-3 text-[12px] text-ink/75'])
         </footer>
     </div>
 </body>

@@ -60,7 +60,7 @@ class InredningFrontPageTest extends TestCase
         $this->assertStringContainsString('Manuella artiklar visas här när de publiceras.', $html);
         $this->assertStringNotContainsString('Unselected story', $html);
         $this->assertSame(1, substr_count($html, '<h1'));
-        $this->assertSame(3, substr_count($html, 'data-live-name'));
+        $this->assertSame(4, substr_count($html, 'data-live-name')); // + the publisher line in the footer
 
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
         $this->assertStringContainsString('href="'.route('admin.superblogs.preview.article', [$superblog, $story1]).'"', $lead);

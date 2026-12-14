@@ -66,6 +66,8 @@ A Superblog's template is selected during creation and cannot be changed afterwa
 
 Each template supplies both its homepage and article-page view. Public article pages must match their Superblog's selected template. The template registry also supplies the default theme and the default template used for newly created Superblogs. The catalog/default remains code-controlled; the database name is an admin label.
 
+Every template's footer, on the front page and the article page, shows the publisher and contact details (JUR-04) through the shared partial `templates.partials.publisher`. All magazines share one publisher, Våning 18 AB, set in `config/publisher.php`; the responsible editor is "Redaktionen på <magazine name>". A missing email or organisation number is left out rather than shown empty. Not editable in admin (decided 14 December 2026).
+
 ### Articles
 
 Articles are the final content shown on a Superblog. They may be RSS-derived or manual. Article selection for the website and actual article publication status are separate values:

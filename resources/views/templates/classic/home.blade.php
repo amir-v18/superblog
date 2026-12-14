@@ -225,6 +225,7 @@
         <footer class="mt-[22px] border-t-4 border-double border-line pt-2.5">
             <x-classic.ornament decorative>❖ ❖ ❖</x-classic.ornament>
             <p class="mt-3.5 text-center font-caps text-xs tracking-[.16em] text-muted uppercase wrap-anywhere">&copy; {{ now()->year }} <span data-live-name>{{ $superblog->name }}</span></p>
+            @include('templates.partials.publisher', ['magazineName' => $superblog->name, 'class' => 'mt-2 text-center font-body text-xs text-muted'])
         </footer>
     </div>
 </body>

@@ -52,6 +52,7 @@
         <div class="{{ $width }} grid gap-2 pt-8 pb-10 {{ $sidePadding }}">
             <p class="font-logo text-[32px] leading-none font-bold tracking-[-.04em] wrap-anywhere">{{ $siteName }}</p>
             <small class="text-[13px] text-paper/85 wrap-anywhere">&copy; {{ now()->year }} {{ $siteName }}. Alla rättigheter förbehållna.</small>
+            @include('templates.partials.publisher', ['magazineName' => $siteName, 'class' => 'text-[13px] text-paper/85'])
         </div>
     </footer>
 </body>

@@ -53,6 +53,10 @@
     <footer class="border-t border-slate-200">
         <div class="mx-auto max-w-3xl px-6 py-6 text-sm text-slate-600">
             &copy; {{ date('Y') }} Superblog
+            {{-- Only magazine pages (the Modern article page) pass $siteName; the demo pages have no publisher. --}}
+            @isset($siteName)
+                @include('templates.partials.publisher', ['magazineName' => $siteName, 'class' => 'mt-2'])
+            @endisset
         </div>
     </footer>
 </body>

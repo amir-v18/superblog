@@ -56,7 +56,7 @@ class RutorFrontPageTest extends TestCase
         // The magazine name is the single H1 and appears in the footer too; the lead story is an H2.
         $this->assertSame(1, substr_count($html, '<h1'));
         $this->assertSame(1, substr_count($lead, '<h2'));
-        $this->assertSame(3, substr_count($html, 'data-live-name'));
+        $this->assertSame(4, substr_count($html, 'data-live-name')); // + the publisher line in the footer
 
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
         $this->assertStringContainsString('href="'.route('admin.superblogs.preview.article', [$superblog, $story1]).'"', $lead);

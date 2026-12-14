@@ -170,6 +170,7 @@
     <footer class="grid gap-2 border-t border-ink/15 pt-7 pb-[34px] text-[13px] {{ $sidePadding }}">
         <p class="pb-2.5 font-display text-[34px] leading-none font-semibold tracking-[-.045em] wrap-anywhere"><span data-live-name>{{ $superblog->name }}</span><span aria-hidden="true" class="text-primary italic">.</span></p>
         <small class="text-ink/60 wrap-anywhere">&copy; {{ now()->year }} <span data-live-name>{{ $superblog->name }}</span>. Alla rättigheter förbehållna.</small>
+        @include('templates.partials.publisher', ['magazineName' => $superblog->name, 'class' => 'text-ink/60'])
     </footer>
 </body>
 </html>
