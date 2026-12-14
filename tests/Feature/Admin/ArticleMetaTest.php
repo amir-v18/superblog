@@ -63,6 +63,9 @@ class ArticleMetaTest extends TestCase
         $this->assertContains('meta_title', $contract->schema()['required']);
         $this->assertContains('meta_description', $contract->schema()['required']);
         $this->assertStringContainsString('meta_description', $contract->instructions());
+        // About one A4 page, but only from the source's own facts.
+        $this->assertStringContainsString('at least about 450 words', $contract->instructions());
+        $this->assertStringContainsString('write as much as the source supports', $contract->instructions());
 
         $output = $contract->normalize(['title' => 'T', 'introduction' => 'I', 'sections' => []]);
         $this->assertSame(['', ''], [$output['meta_title'], $output['meta_description']]);
