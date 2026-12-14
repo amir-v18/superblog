@@ -69,7 +69,7 @@ class StockPhotoService
                     'contents' => $jpeg,
                     'mime_type' => 'image/jpeg',
                     'extension' => 'jpg',
-                    'alt_text' => Str::limit(trim($photo['alt']) !== '' ? trim($photo['alt']) : trim($title), 255, '…'),
+                    'alt_text' => ArticleImageService::shortAltText(trim($photo['alt']) !== '' ? $photo['alt'] : $title),
                     'ai_generated' => false,
                     'source_name' => $provider->name(),
                     'source_url' => $this->httpUrl($photo['page_url']),
