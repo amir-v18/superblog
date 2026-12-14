@@ -4,7 +4,9 @@ namespace App\Support;
 
 use App\Enums\ArticleContentFormat;
 use App\Models\Article;
+use App\Models\RssItem;
 use App\Models\Superblog;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -106,9 +108,12 @@ class ArticlePage
         }
 
         $rssItem = $article->rssItem;
-        $sources = array_values(array_filter(
-            $snapshot['sources'] ?? [],
-            fn (array $source): bool => $this->isHttpUrl((string) ($source['url'] ?? '')),
+        $sources = array_values(array_map(
+            fn (array $source): array => $this->sourceDetails($source, $rssItem),
+            array_filter(
+                $snapshot['sources'] ?? [],
+                fn (array $source): bool => $this->isHttpUrl((string) ($source['url'] ?? '')),
+            ),
         ));
 
         $image = $article->image ? [
@@ -159,6 +164,28 @@ class ArticlePage
             'body_html' => $bodyHtml,
             'links' => $links,
             'sources' => $sources,
+        ];
+    }
+
+    /**
+     * A source as shown in Källor and in the JSON-LD: the original headline and address frozen in the published
+     * snapshot, plus who published it (the feed's name) and when. Those two come from the RSS item, which is never
+     * changed, so reading them here keeps every existing snapshot as it is. When the item or its feed is gone, the
+     * site's host name stands in for the name and the date is left out.
+     *
+     * @param  array{name?: string, url: string}  $source
+     * @return array{name: string, url: string, publisher: string, published_at: ?Carbon}
+     */
+    private function sourceDetails(array $source, ?RssItem $rssItem): array
+    {
+        $fromItem = $rssItem !== null && $rssItem->url === $source['url'];
+        $host = preg_replace('/^www\./', '', (string) parse_url($source['url'], PHP_URL_HOST));
+
+        return [
+            'name' => (string) ($source['name'] ?? '') ?: $host,
+            'url' => $source['url'],
+            'publisher' => trim((string) ($fromItem ? $rssItem->rssSource?->name : '')) ?: $host,
+            'published_at' => $fromItem ? $rssItem->published_at : null,
         ];
     }
 

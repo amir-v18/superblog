@@ -78,7 +78,8 @@ class InredningArticlePageTest extends TestCase
 
         $sources = $this->part($html, '<aside aria-labelledby="sources-heading"');
         $this->assertStringContainsString('Varumärkets webbplats:', $sources);
-        $this->assertMatchesRegularExpression('#<a href="https://kund.example.test" rel="sponsored"[^>]*>Kund AB</a>#', $sources);
+        // It leaves the magazine, so it opens in a new tab with noopener; screen readers hear that it does.
+        $this->assertMatchesRegularExpression('#<a href="https://kund.example.test" target="_blank" rel="sponsored noopener"[^>]*>Kund AB<span class="sr-only"> \(öppnas i en ny flik\)</span></a>#', $sources);
         $this->assertStringNotContainsString('AI-bearbetad', $html);
     }
 
