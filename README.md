@@ -1,218 +1,111 @@
 # Superblog
 
-Superblog is a Laravel application for managing multiple content websites. The shared local environment uses DDEV, MySQL, and Vite.
+A Laravel app for running many magazine websites from one admin (Pressverket). Each magazine has its own domain and gets articles from RSS feeds, rewritten by AI, or written by staff.
 
-## Prerequisites
+Product rules and decisions are in [`docs/architecture.md`](docs/architecture.md). Staff who write and publish have a Swedish manual in [`docs/redaktorsmanual.md`](docs/redaktorsmanual.md).
 
-Install these on your computer:
+## Requirements
 
 - Git
-- Docker Desktop, running before you start DDEV
+- Docker Desktop (running)
 - [DDEV](https://ddev.com/get-started/)
 
-DDEV provides PHP 8.5, Composer 2, Node.js 24, and MySQL 8.4 for this project. You do not need to install these versions separately on your computer.
+DDEV provides PHP 8.5, Composer 2, Node.js 24 and MySQL 8.4. Run PHP, Composer and npm through DDEV.
 
-## Set up a new local copy
-
-Clone the repository, then enter its directory:
+## Set up a local copy
 
 ```sh
 git clone <repository-url> superblog
 cd superblog
-```
-
-Start the project environment:
-
-```sh
 ddev start
-```
-
-For the Laravel project type, DDEV creates or updates the ignored local `.env` with the connection settings for its database. The tracked `.env.example` remains unchanged. Do not copy local credentials into tracked files.
-
-Install PHP and JavaScript dependencies from their lockfiles:
-
-```sh
 ddev composer install
 ddev npm ci
-```
-
-For a new local copy, generate an application key and initialize its empty DDEV database:
-
-```sh
 ddev artisan key:generate
 ddev artisan migrate
-```
-
-`migrate` applies outstanding migrations and preserves existing tables and data. Before running it against a DDEV database that already contains data, inspect that database and its migration status. Do not use `migrate:fresh` to set up the project; it drops existing tables.
-
-If this is an existing database and the original template slug was changed before the stable-key migration, complete the adoption workflow below before running the template seeder.
-
-Add the initial public layout template to a local database:
-
-```sh
 ddev artisan db:seed --class='Database\Seeders\TemplateSeeder'
-```
-
-This command tracks its initial template with an internal stable identifier, so later edits to its name or slug are preserved on reruns. The migration adds that identifier to existing databases and adopts the original `editorial-default` template when it is present. Template records are not created automatically during application startup.
-
-If you already had the initial template and changed its slug before applying the stable-key migration, identify and adopt that row before running the seeder. This is a CLI-only local developer operation, not a template-admin UI action. Inspect the rows in Tinker:
-
-```sh
-ddev artisan tinker
-```
-
-At the Tinker prompt, list IDs and current fields, then use your project history and the Superblogs that use the template to identify the intended legacy row. Do not choose a row based only on its editable name or slug:
-
-```php
-\App\Models\Template::query()->orderBy('id')->get(['id', 'name', 'slug', 'layout', 'seed_key'])->toArray();
-```
-
-Run the adoption command with that row's database ID. It displays the selected row, asks for confirmation, and fails if the ID does not exist or the key is already assigned elsewhere:
-
-```sh
-ddev artisan superblog:adopt-initial-template 42
-```
-
-Replace `42` with the ID you verified. Confirm the displayed row, then verify it has `seed_key` equal to `initial-editorial` in Tinker before running `ddev artisan db:seed --class='Database\Seeders\TemplateSeeder'`. The adoption command is restricted to `local` and `testing` environments. If the key is already assigned to a different row, stop and resolve that local database state deliberately; the command will not move or overwrite it.
-
-Build the frontend assets:
-
-```sh
+ddev artisan superblog:create-super-admin
 ddev npm run build
-```
-
-Open the site:
-
-```sh
 ddev launch
 ```
 
-DDEV also shows the project URL with:
+- `ddev start` writes the database settings into your local `.env`. Never commit `.env`.
+- `TemplateSeeder` adds the magazine templates. It is safe to run again.
+- `superblog:create-super-admin` asks for your name, email and password and creates an approved admin.
+- Never run `migrate:fresh` or delete the DDEV database: it destroys data.
+
+## Configuration (`.env`)
+
+Copy the keys you need from `.env.example` into `.env`. Real keys never go into Git.
+
+| Keys | What for |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Login. The redirect is `https://<your-host>/auth/google/callback`. |
+| `ARTICLE_REWRITE_PROVIDER` and that provider's `*_API_KEY` / `*_ARTICLE_MODEL` | AI text: `openai`, `anthropic` or `gemini`. |
+| `ARTICLE_IMAGE_PROVIDER`, `*_IMAGE_MODEL` | AI images: `openai` or `gemini`. |
+| `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free photos, tried before an AI image. Optional. |
+| `CENTRAL_HOST` | Host of the admin. Empty means the host of `APP_URL`. |
+
+The publisher shown on every magazine (name, email, org. number) is set in `config/publisher.php`.
+
+## Login and accounts
+
+Login is Google only. The first Google login creates a pending account. An admin approves it under **Personal** and assigns magazines there.
+
+An existing account is linked to Google with a CLI command. Sign in with Google once; the page shows the verified email and Google ID. Then run, with the user's database ID:
 
 ```sh
-ddev describe
+ddev artisan superblog:map-google-identity <user-id> '<google-id>'
 ```
 
-## New templates in production
+Add `--admin-account` when the account is an admin. `superblog:make-super-admin <email>` approves an existing account and makes it an admin.
 
-Existing databases get new templates through a migration, so the Forge deploy script needs no extra step: the usual `migrate --force` adds them. `2026_12_11_000001_add_rutor_aventyr_inredning_templates` adds Rutor, Äventyr and Inredning.
+## Daily use
 
-- The migration does nothing on a database without template rows. A new database gets the whole catalog from `TemplateSeeder`, as in the setup above.
-- It only creates rows that are missing, matched on `seed_key`. It never changes existing names or active states. A new row is active, and offered to new magazines, at once.
-- Its rows are written into the migration, not read from `config/templates.php`, so later registry changes do not change it. A future template gets its own migration the same way, deployed together with its views and registry entry.
-- A name that already belongs to another row stops the migration, and the deploy, because template names are unique. Check that no existing template is named Rutor, Äventyr or Inredning before deploying.
-
-## Developer accounts and super-admin access
-
-After migrating a fresh local database, create your own initial account with the interactive, CLI-only command:
+DDEV also runs the queue worker (AI rewrites, images, RSS jobs) and the scheduler (automatic RSS fetching). After changing `.env` or job code, restart the worker:
 
 ```sh
-ddev artisan superblog:create-super-admin
+ddev exec php artisan queue:restart
 ```
 
-Enter your own name, email, and password at the prompts. The password prompts do not echo input, require confirmation, and the account is stored with a hashed password. The command creates an approved admin account; it can be used for the first admin or to provision another admin. Each developer should use a separate local database and their own account; do not share accounts or passwords.
-
-The existing `superblog:make-super-admin {email}` command remains available to approve and promote an already existing account when appropriate. Both commands can provision additional admins. There is no password-based public registration. A first-time verified Google identity may explicitly request a normal pending staff account; it receives no admin access until approved.
-
-## Google sign-in and existing accounts
-
-The login page uses Google sign-in. Configure a Google OAuth **Web application** client and add the exact callback URL for this app, for example `https://<your-ddev-host>/auth/google/callback`. Add these values to the ignored local `.env` or your deployment secret store; never commit real values:
-
-```dotenv
-GOOGLE_CLIENT_ID=your-client-id
-GOOGLE_CLIENT_SECRET=your-client-secret
-GOOGLE_REDIRECT_URI=https://your-ddev-host/auth/google/callback
-```
-
-Google login identifies accounts by the stable Google OpenID Connect subject (`sub`), never by email alone. To map an existing admin or staff account, first sign in with the intended Google account. If it is not yet linked, the setup page shows its verified email and subject. Verify that identity with the account owner through a trusted channel. The subject is an identifier, not a password or token. Find the intended existing user's database ID with Tinker, checking the account's role and approval state:
+Magazine domains do not resolve locally. Open a magazine at `https://<ddev-host>/superblogs/<magazine-domain>`, for example `/superblogs/rutor.se`.
 
 ```sh
-ddev artisan tinker
+ddev exec php artisan test --compact     # tests (SQLite in memory)
+ddev exec vendor/bin/pint --dirty        # code style
+ddev npm run build                       # frontend assets
+ddev stop                                # stop; the database is kept
 ```
 
-```php
-\App\Models\User::query()->orderBy('id')->get(['id', 'name', 'email', 'approval_status', 'is_super_admin', 'google_subject'])->toArray();
-```
+## Add a new AI provider
 
-Map an existing admin using that exact user ID and the verified subject from the setup page. The command confirms the selected record without displaying the subject and requires the target to already be an approved admin. The explicit option does not grant admin privileges:
+The AI sits behind three interfaces in `app/Contracts`. A new service is one class in `app/Services` plus configuration; nothing else in the pipeline changes. Copy the closest existing adapter.
 
-```sh
-ddev artisan superblog:map-google-identity 42 'replace-with-verified-subject' --admin-account
-```
+| Service | Interface | Switched by |
+|---|---|---|
+| Article text | `ArticleRewriteProvider` | `ARTICLE_REWRITE_PROVIDER` |
+| AI image | `ArticleImageProvider` | `ARTICLE_IMAGE_PROVIDER` |
+| Free photos | `StockPhotoProvider` | all services with a key, in order |
 
-Replace `42` and the quoted example subject with the actual verified values; the example is not a real account.
+**Text provider**
 
-For an existing staff account, use its verified database ID and subject without the super-admin option:
+1. Create `app/Services/{Name}ArticleRewriteProvider.php`. Use `App\Support\ArticleRewriteContract`: send `instructions()` as the prompt, ask for `schema()` as structured output, and return `normalize($answer)`. Never build the article yourself.
+2. Errors: missing key → `ArticleRewriteServiceUnavailableException::notConfigured()`; failed response → `ArticleRewriteServiceUnavailableException::fromResponse($response) ?? new ArticleRewriteException(...)`; anything else → `ArticleRewriteException`. Never log keys or article text.
+3. Add `article_rewriter.providers.{name}` (`api_key`, `model`, `timeout`) in `config/services.php` and the keys in `.env.example`.
+4. Register it in two places: the `ArticleRewriteProvider` match in `app/Providers/AppServiceProvider.php`, and `PROVIDER_SETTINGS` in `app/Support/ArticleRewriteTimeoutConfiguration.php`. The timeout must be under 75 seconds.
+5. Test with `Http::fake()` in `tests/Feature/Admin/ArticleRewriteProviderAdaptersTest.php`. Tests never call a real API.
+6. Set `ARTICLE_REWRITE_PROVIDER={name}` and restart the queue worker.
 
-```sh
-ddev artisan superblog:map-google-identity 17 'replace-with-verified-subject'
-```
+**Image provider:** implement `generate(string $prompt): string`, returning the image bytes. Throw the ready-made `ArticleImageException` messages (`notConfigured`, `unavailable`, `modelMissing`, `declined`, `failed`). Add `article_images.providers.{name}` in `config/services.php` (timeout about 55 seconds) and the `ArticleImageProvider` match in `AppServiceProvider`.
 
-Replace both example values with the intended staff record ID and verified subject.
+**Photo service:** implement `name()` and `search()`, and return an empty array instead of throwing. Add the class to the `StockPhotoService` list in `AppServiceProvider`, its image host to `DOWNLOAD_HOSTS` in `app/Services/StockPhotoService.php`, and its name to `Media::PHOTO_SOURCES`.
 
-The command refuses missing users, existing mappings, duplicate subjects, and targets that do not meet the selected role checks. The `--admin-account` option confirms that an explicitly selected target is already an approved admin; it does not grant admin privileges, and having other admins does not prevent the mapping. The command changes only the Google subject field; it does not alter approval, roles, flags, password hashes, or assignments. Google sign-in and email matching never grant admin privileges. If a new Google identity is not linked and does not conflict with an existing email, the user can explicitly create a pending staff account from the setup page. An email conflict requires administrator mapping; matching email never performs an automatic link.
+## Deploying new templates
 
-Email/password hashes and the password-login handler are retained. The password-login route is registered consistently so route caching cannot capture the wrong environment; request-time middleware allows it only in `local` and `testing`, and returns 404 in other environments. Production users see Google sign-in only. Google login does not approve accounts: pending users still need admin approval, and staff still need Superblog assignments.
-
-## Test staff approval locally
-
-In a local DDEV database, create the development-only pending staff account separately from the template seed:
-
-```sh
-ddev artisan db:seed --class='Database\Seeders\StaffTestSeeder'
-```
-
-For a newly created account, log in with:
-
-- Email: `staff@example.com`
-- Password: `Superblog-Staff-Local-2026!`
-
-The seeder is allowed only in `local` and `testing` environments. It fails in production and other environments. It creates the account as pending, with no super-admin or all-Superblogs privileges. If `staff@example.com` already exists, the seeder leaves its name, password, status, and permissions unchanged. The password above is public development-only test data; never use it outside a disposable local environment.
-
-To exercise the workflow:
-
-1. Log in with your own super-admin account and open **Staff Management**. Approve `staff@example.com`.
-2. Log out and log in as the test staff account. Approval allows entry to the admin area, but does not grant access to any Superblog by itself. Staff see only Superblogs assigned to them.
-3. To assign one existing test Superblog, use `ddev artisan tinker` and run the following, replacing the slug with a Superblog you are comfortable using for local testing:
-
-   ```php
-   $staff = \App\Models\User::where('email', 'staff@example.com')->firstOrFail();
-   $blog = \App\Models\Superblog::where('slug', 'your-test-superblog')->firstOrFail();
-   $blog->staff()->syncWithoutDetaching([$staff->id]);
-   ```
-
-   The staff dashboard should show that assigned Superblog only; an unassigned Superblog's edit or delete URL remains forbidden. The current admin UI does not manage assignments, so this targeted Tinker step is needed for a positive assignment test.
-4. From **Staff Management**, reject the test account. Its next protected admin request should receive the access-revoked response. Approve it again when you want to resume other tests.
-
-For a fresh approval cycle without clearing the database, intentionally reset only this test account in Tinker. This restores the documented test password, returns it to pending, removes global privileges, and removes only its Superblog assignments:
-
-```php
-$staff = \App\Models\User::where('email', 'staff@example.com')->firstOrFail();
-$staff->password = \Illuminate\Support\Facades\Hash::make('Superblog-Staff-Local-2026!');
-$staff->approval_status = 'pending';
-$staff->is_super_admin = false;
-$staff->has_all_superblogs_access = false;
-$staff->save();
-$staff->assignedSuperblogs()->detach();
-```
-
-Do not use `migrate:fresh` or delete the DDEV database to reset this test account. The seed command is intentionally non-destructive and will not reset an existing account.
-
-## Stop DDEV
-
-Stop the project containers while keeping their database volume:
-
-```sh
-ddev stop
-```
-
-Stopping DDEV does not delete the database. Avoid DDEV delete/reset commands unless you have intentionally backed up and reviewed the data they affect.
+New templates reach production through a migration, so the normal `migrate --force` in the Forge deploy is enough. The migration only adds missing templates and stops if a template with the same name already exists.
 
 ## Troubleshooting
 
-- **DDEV cannot connect to Docker:** start Docker Desktop and confirm it is available to your user, then retry `ddev start`.
-- **The site does not open:** check `ddev describe` for the project URL and service state.
-- **Dependencies report a platform mismatch:** run `ddev composer check-platform-reqs`; Composer and Node should be run through DDEV so their configured versions are used.
-- **Database connection errors:** confirm DDEV is running and review your ignored local `.env`. Do not replace it with shared credentials or change `.env.example` to fix a local connection.
-- **A port is already in use:** inspect DDEV's output and `ddev describe` for a port conflict before changing configuration.
-- **An existing local database is present:** inspect it and back it up before applying migrations. Setup instructions never require wiping it.
+- **DDEV cannot reach Docker:** start Docker Desktop, then `ddev start`.
+- **Site does not open:** `ddev describe` shows the URL and service status.
+- **AI or images do nothing:** check the keys in `.env`, restart the queue worker, and look under **Varningar** in the admin.
+- **`TemplateSeeder` stops on templates without a key:** an old local database; run `ddev artisan superblog:adopt-initial-template <id>` for the original template first.
