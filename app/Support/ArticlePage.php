@@ -47,6 +47,7 @@ class ArticlePage
                 : PublicSite::homeUrl($superblog),
             'isPreview' => $isPreview,
             'pageLinks' => MagazinePages::links($superblog, $isPreview),
+            'searchUrl' => ArticleSearch::url($superblog, $isPreview),
             'editUrl' => $isPreview ? route('admin.superblogs.articles.edit', [$superblog, $article]) : null,
         ]);
     }

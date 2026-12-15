@@ -137,6 +137,7 @@ class MagazinePages
             'isPreview' => $isPreview,
             'editUrl' => $isPreview ? route('admin.superblogs.pages.edit', [$superblog, $slug]) : null,
             'pageLinks' => self::links($superblog, $isPreview),
+            'searchUrl' => ArticleSearch::url($superblog, $isPreview),
         ]);
     }
 

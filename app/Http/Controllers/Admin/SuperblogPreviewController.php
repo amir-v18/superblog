@@ -7,8 +7,10 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Support\ArticlePage;
 use App\Support\ArticlePublicationSnapshot;
+use App\Support\ArticleSearch;
 use App\Support\MagazinePages;
 use App\Support\SuperblogHomeContent;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
@@ -28,6 +30,7 @@ class SuperblogPreviewController extends Controller
                 ...$homeContent->for($superblog),
                 'isPreview' => true,
                 'pageLinks' => MagazinePages::links($superblog, isPreview: true),
+                'searchUrl' => ArticleSearch::url($superblog, isPreview: true),
             ])
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
@@ -64,6 +67,15 @@ class SuperblogPreviewController extends Controller
         Gate::authorize('view', $superblog);
 
         return response(MagazinePages::view($superblog, $page, isPreview: true))
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    /** Search from the preview: the published version of a published magazine, else the selected articles' saved version. */
+    public function search(Request $request, Superblog $superblog, ArticleSearch $search): Response
+    {
+        Gate::authorize('view', $superblog);
+
+        return response($search->view($superblog, $request->query('q'), isPreview: true))
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

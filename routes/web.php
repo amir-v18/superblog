@@ -18,6 +18,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\GoogleAuthenticationController;
 use App\Http\Controllers\PublicArticleController;
 use App\Http\Controllers\PublicPageController;
+use App\Http\Controllers\PublicSearchController;
 use App\Http\Controllers\PublicSeoController;
 use App\Http\Controllers\PublicSuperblogController;
 use App\Http\Controllers\StudioModeController;
@@ -46,6 +47,7 @@ Route::domain(PublicSite::centralHost())->group(function () {
             Route::get('sitemap.xml', [PublicSeoController::class, 'sitemap'])->name('sitemap');
             Route::get('articles/{article:published_slug}', [PublicArticleController::class, 'show'])->name('articles.show');
             Route::get('articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])->name('articles.image');
+            Route::get('sok', [PublicSearchController::class, 'show'])->middleware('throttle:60,1')->name('search');
             Route::get('{page}', [PublicPageController::class, 'show'])->where('page', MagazinePages::ROUTE_PATTERN)->name('pages.show');
         });
     }
@@ -158,6 +160,7 @@ Route::domain(PublicSite::centralHost())->group(function () {
             Route::get('superblogs/{superblog}/preview/articles/{article}', [SuperblogPreviewController::class, 'article'])
                 ->scopeBindings()
                 ->name('admin.superblogs.preview.article');
+            Route::get('superblogs/{superblog}/preview/sok', [SuperblogPreviewController::class, 'search'])->name('admin.superblogs.preview.search');
             Route::get('superblogs/{superblog}/preview/{page}', [SuperblogPreviewController::class, 'page'])
                 ->where('page', MagazinePages::ROUTE_PATTERN)
                 ->name('admin.superblogs.preview.page');
@@ -191,6 +194,10 @@ Route::get('articles/{article:published_slug}', [PublicArticleController::class,
 Route::get('articles/{article:published_slug}/image', [ArticleMediaController::class, 'public'])
     ->domain('{superblog:domain}')->where('superblog', '[^/]+')->scopeBindings()
     ->name('public.superblogs.articles.image');
+// Reader search (App\Support\ArticleSearch). Throttled, since every search reads the magazine's published articles.
+Route::get('sok', [PublicSearchController::class, 'show'])
+    ->domain('{superblog:domain}')->where('superblog', '[^/]+')->middleware('throttle:60,1')
+    ->name('public.superblogs.search');
 // Om oss, Kontakt and Integritetspolicy (App\Support\MagazinePages).
 Route::get('{page}', [PublicPageController::class, 'show'])
     ->domain('{superblog:domain}')->where(['superblog' => '[^/]+', 'page' => MagazinePages::ROUTE_PATTERN])

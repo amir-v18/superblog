@@ -90,6 +90,14 @@ class PublicSite
             : route('public.superblogs.pages.show', [$superblog, $slug]);
     }
 
+    /** The reader search page; the builder's preview has none. */
+    public static function searchUrl(Superblog $superblog): string
+    {
+        return self::onLocalSlugRoute()
+            ? route(self::LOCAL_ROUTE_PREFIX.'search', self::localDomain($superblog))
+            : route('public.superblogs.search', $superblog);
+    }
+
     public static function sitemapUrl(Superblog $superblog): string
     {
         return self::onLocalSlugRoute()

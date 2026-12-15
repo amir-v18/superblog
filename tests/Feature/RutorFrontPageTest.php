@@ -294,8 +294,8 @@ class RutorFrontPageTest extends TestCase
 
     private function assertNothingIsMadeUp(string $html): void
     {
-        // No reader accounts, sections, search or quotes exist, so none of them may appear.
-        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Sök', 'Kategori', 'min läsning', 'Foto:'] as $absent) {
+        // No reader accounts, sections or quotes exist (search does: the header's Sök link), so none of them may appear.
+        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Kategori', 'min läsning', 'Foto:'] as $absent) {
             $this->assertStringNotContainsString($absent, $html);
         }
     }

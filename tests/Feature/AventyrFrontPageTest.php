@@ -381,9 +381,9 @@ class AventyrFrontPageTest extends TestCase
 
     private function assertNothingIsMadeUp(string $html): void
     {
-        // No menu, search, sections, reading times, photo credits, quotes, newsletter, social links or reader
+        // No menu, sections, reading times, photo credits, quotes, newsletter, social links or reader
         // accounts exist, so none of them may appear.
-        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Meny', 'Sök', 'min läsning', 'Foto', 'Instagram', 'YouTube', 'Fältanteckning', 'Brev från'] as $absent) {
+        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Meny', 'min läsning', 'Foto', 'Instagram', 'YouTube', 'Fältanteckning', 'Brev från'] as $absent) {
             $this->assertStringNotContainsString($absent, $html);
         }
     }
