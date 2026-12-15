@@ -2,7 +2,7 @@
 @use('App\Support\StudioMode')
 @php
     // Error pages render for every host. On the central host they look like the rest of Pressverket; on a
-    // magazine's own domain readers must not see the admin's name or links to it (docs/architecture.md, Section 2),
+    // magazine's own domain readers must not see the admin's name or links to it (docs/architecture.md, section 4, 404 pages),
     // so the same page is shown without them, linking back to the magazine's homepage instead.
     $onCentralHost = strtolower(request()->getHost()) === strtolower(PublicSite::centralHost());
     // A 404 for an unknown URL renders before session middleware, so StudioMode then falls back to the default look.
