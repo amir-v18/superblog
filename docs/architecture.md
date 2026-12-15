@@ -42,7 +42,7 @@ Not in V1 without a concrete requirement: React/Next.js, microservices, multiple
 - Laravel 13, PHP 8.5+, Blade, MySQL 8.4, Vite, Tailwind, vanilla JavaScript/Alpine where appropriate, Git and GitHub Actions.
 - One Laravel installation serves the admin and all magazine domains.
 - **Central host:** admin, login, Google sign-in and `/studio-mode` answer only on the central host: `config('app.central_host')`, from `CENTRAL_HOST`, defaulting to the `APP_URL` host. In production it is primarily `www.pressverket.se`, and it must stay configurable, never hard-coded.
-- **Production:** Laravel Forge on AWS (the company already uses it), MySQL, Redis (cache), S3 for article images, a queue worker and the scheduler cron (`php artisan schedule:run` every minute). How Forge runs these, and the magazines' domains and certificates, is still open.
+- **Production:** Laravel Forge on AWS (the company already uses it), MySQL, Redis (cache), S3 for article images, a queue worker and the scheduler cron (`php artisan schedule:run` every minute). The suggested Forge setup (deploy script, queue worker, scheduler, environment, domains) is in the README under "Production"; it has not yet been tried on a real server. The built assets are not in Git, so the deploy runs `npm ci && npm run build`.
 - **Local:** DDEV runs MySQL, Redis 7.4 (`.ddev/docker-compose.redis.yaml`, host `redis`), a queue worker and `php artisan schedule:work` as web daemons.
 - **Queue:** the database queue by default. Production workers are the deployment's responsibility.
 - **Cache:** Redis (`CACHE_STORE=redis`), the kravspec's object cache. It holds the cached front pages ([5.4](#54-front-page)) and the rate limits. Sessions and the queue stay in the database. The database cache store also works, only slower.
@@ -357,7 +357,7 @@ Assigned editor writes the article (visual editor, optional image with alt text)
 
 - An article has at most one image (unique index on `media.article_id`). An image block references its Media row; its caption belongs to the document.
 - Uploads use the private `article_media` disk: JPEG, PNG or WebP up to 5 MB, with descriptive alt text unless marked decorative.
-- **Storage:** the `article_media` disk is local files (`storage/app/article-media`) by default and a private S3 bucket under `article-media/` with `ARTICLE_MEDIA_DRIVER=s3` (the `AWS_` settings). Paths are the same on both, so Media rows and snapshots need no change. `superblog:copy-article-media-to-s3` copies existing files and never deletes local ones. Images are always streamed through `ArticleMediaController` with `no-store`, never from public bucket URLs.
+- **Storage:** the `article_media` disk is local files (`storage/app/article-media`) by default and a private S3 bucket under `article-media/` with `ARTICLE_MEDIA_DRIVER=s3` (the `AWS_` settings). Paths are the same on both, so Media rows and snapshots need no change. `superblog:copy-article-media-to-s3` copies existing files and never deletes local ones. Images are always streamed through `ArticleMediaController` with `no-store`, never from public bucket URLs; with S3 each image view is one read from the bucket. If that becomes slow or costly, the next step is redirecting to short-lived signed S3 URLs after the same check.
 - Admin images are served only to users who can manage the magazine. Public images require the magazine and article to be published and selected, with a publication date.
 - Feed photos from RSS items are never copied or republished; they usually belong to the original publisher.
 - All stored images are re-encoded to JPEG, at most 1600 px wide.
@@ -510,7 +510,7 @@ RSS sources belong directly to one magazine; do not add many-to-many without a d
 
 ## 17. Open questions
 
-- **Forge setup:** queue worker, scheduler cron, magazine domains and certificates.
+- **Forge setup in practice:** the README's production steps have not been run on a real server yet. Still to settle there: how magazine domains and their certificates are added at scale (one certificate per domain or shared), and the S3 bucket and IAM user.
 - Anything marked planned or open in the sections above.
 
 Decided and no longer open: OpenAI is the current text provider (Anthropic and Gemini selectable); images use OpenAI by default (Gemini selectable); deployment is Laravel Forge on AWS; the central host is `www.pressverket.se`, configurable; the default template is `template-modern`; the "ansvarig utgivare" question is solved ([5.2](#52-footer-publisher-and-contact-jur-04)).
@@ -570,7 +570,8 @@ What was built, how, and where it was verified. Refresh when major work ships.
 
 **Verification limits**
 
-- Feature tests run on SQLite. MySQL 8.4 was used where noted below. No live AI, Pexels or Pixabay call, real DNS, Forge or production certificate has been tested.
+- Feature tests run on SQLite. MySQL 8.4 was used where noted below. No live AI, Pexels or Pixabay call, real DNS, Forge, production certificate or real S3 bucket has been tested.
+- Redis: the front page cache was checked read-only against DDEV Redis 7.4 (first request rendered, the second served from Redis). S3: only that the disk builds with the S3 driver; the copy command is tested with fake disks.
 - Not checked in a browser: the preview article pages, the AI and photo buttons, the editor's sticky toolbar and Avbryt, and the image request's production timeout (up to about a minute).
 - Host routing was also checked with local DDEV requests with Host headers. Search was checked read-only against DDEV MySQL.
 

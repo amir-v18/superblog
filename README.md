@@ -78,6 +78,67 @@ ddev npm run build                       # frontend assets
 ddev stop                                # stop; the database is kept
 ```
 
+## Production (Laravel Forge)
+
+### First time
+
+1. **Server:** create a Forge server on AWS with PHP 8.5, MySQL 8, Redis and Node.js 24. Create a database.
+2. **S3:** create a private bucket (block all public access) and an IAM user that can read, write and delete in it.
+3. **Site:** create the site for `www.pressverket.se`, connect this GitHub repository, branch `main`.
+4. **Environment** (Forge → site → Environment). Start from `.env.example` and set:
+
+   | Setting | Value |
+   |---|---|
+   | `APP_ENV` / `APP_DEBUG` | `production` / `false` |
+   | `APP_KEY` | Forge usually fills it in. If empty: run `ddev artisan key:generate --show` locally and paste the result. |
+   | `APP_URL` | `https://www.pressverket.se` |
+   | `DB_CONNECTION`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | `mysql` and the Forge database |
+   | `CACHE_STORE` / `REDIS_HOST` | `redis` / `127.0.0.1` |
+   | `ARTICLE_MEDIA_DRIVER` and `AWS_*` | `s3` and the bucket from step 2 |
+   | `GOOGLE_*` | redirect `https://www.pressverket.se/auth/google/callback` |
+   | `OPENAI_API_KEY`, `PEXELS_API_KEY`, `PIXABAY_API_KEY` | your keys |
+
+5. **Deploy script** (Forge → Deployments). The built assets are not in Git, so the server builds them:
+
+   ```bash
+   cd $FORGE_SITE_PATH
+   git pull origin $FORGE_SITE_BRANCH
+   $FORGE_COMPOSER install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+   npm ci && npm run build
+   $FORGE_PHP artisan migrate --force
+   $FORGE_PHP artisan optimize
+   $FORGE_PHP artisan queue:restart
+   ```
+
+6. **Queue worker** (Forge → Queue): connection `database`, default settings.
+7. **Scheduler** (Forge → Scheduler): `php artisan schedule:run`, every minute.
+8. **Deploy once**, then add the templates (Forge → Commands; new, empty database only):
+
+   ```bash
+   php artisan db:seed --class='Database\Seeders\TemplateSeeder' --force
+   ```
+
+9. **SSL:** add a Let's Encrypt certificate for `www.pressverket.se`.
+10. **First admin:** sign in with Google at `https://www.pressverket.se` (the new account waits for approval), then run in Forge → Commands:
+
+    ```bash
+    php artisan superblog:make-super-admin you@example.com
+    ```
+
+    Later admins are approved and promoted in the admin under **Personal**.
+
+### Each new magazine domain
+
+Point the domain (and its `www` twin) to the server in DNS, add both names to the site in Forge (Domains) and add them to the certificate. Then publish the magazine in the admin.
+
+### Every release
+
+Merge to `main` and click **Deploy** (or turn on Quick Deploy). New templates arrive through a migration, so no extra step is needed. The front page cache needs no clearing: a new build gives fresh pages.
+
+### Moving existing images to S3
+
+Only for a server that already has images in `storage/app/article-media`: set `ARTICLE_MEDIA_DRIVER=s3` and the `AWS_` lines, deploy, then run `php artisan superblog:copy-article-media-to-s3`. Details in [Images in S3](#images-in-s3).
+
 ## Add a new AI provider
 
 The AI sits behind three interfaces in `app/Contracts`. A new service is one class in `app/Services` plus configuration; nothing else in the pipeline changes. Copy the closest existing adapter.
@@ -117,10 +178,6 @@ Images uploaded between switching the setting and running the copy go straight t
 ## Front page cache
 
 A published magazine's front page is cached as finished HTML (`App\Support\FrontPageCache`) for up to 10 minutes. Saving an article, the magazine, an image, a feed or a template clears that magazine's cache, so publishing shows at once. A new build or a new day also gives fresh pages. To clear everything by hand: `ddev artisan cache:clear`.
-
-## Deploying new templates
-
-New templates reach production through a migration, so the normal `migrate --force` in the Forge deploy is enough. The migration only adds missing templates and stops if a template with the same name already exists.
 
 ## Troubleshooting
 
