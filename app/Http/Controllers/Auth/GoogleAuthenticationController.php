@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as GoogleUser;
+use Throwable;
+
+class GoogleAuthenticationController extends Controller
+{
+    public function redirect(): RedirectResponse
+    {
+        if (! $this->googleConfigured()) {
+            return to_route('login')->with('error', 'Inloggning med Google är inte konfigurerad. Kontakta administratören.');
+        }
+
+        try {
+            return Socialite::driver('google')->with(['prompt' => 'select_account'])->redirect();
+        } catch (Throwable) {
+            return to_route('login')->with('error', 'Inloggning med Google fungerar inte just nu. Försök igen om en stund.');
+        }
+    }
+
+    public function callback(Request $request): RedirectResponse|View
+    {
+        if (! $this->googleConfigured()) {
+            return to_route('login')->with('error', 'Inloggning med Google är inte konfigurerad. Kontakta administratören.');
+        }
+
+        if ($request->filled('error')) {
+            return to_route('login')->with('error', 'Inloggningen med Google avbröts eller kunde inte slutföras. Försök igen.');
+        }
+
+        try {
+            /** @var GoogleUser $googleUser */
+            $googleUser = Socialite::driver('google')->user();
+        } catch (Throwable) {
+            // This also covers Socialite's OAuth state mismatch; do not bypass state validation.
+            return to_route('login')->with('error', 'Inloggningen med Google kunde inte verifieras. Försök igen.');
+        }
+
+        $subject = $googleUser->getId();
+        $email = $googleUser->getEmail();
+        $raw = $googleUser->getRaw();
+
+        if (! is_string($subject) || $subject === '' || strlen($subject) > 255) {
+            return to_route('login')->with('error', 'Google skickade ingen giltig kontoidentitet. Försök igen eller välj ett annat konto.');
+        }
+
+        $user = User::where('google_subject', $subject)->first();
+        if ($user) {
+            return $this->signIn($request, $user);
+        }
+
+        if (($raw['email_verified'] ?? false) !== true || ! is_string($email)
+            || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
+            return to_route('login')->with('error', 'Använd ett Google-konto med en verifierad e-postadress.');
+        }
+
+        $identity = [
+            'subject' => $subject,
+            'email' => $email,
+            'name' => $googleUser->getName(),
+        ];
+
+        if (User::where('email', $email)->exists()) {
+            return view('auth.google-mapping-required', $identity);
+        }
+
+        // A new Google identity becomes an ordinary pending staff account right away (decided 8 December 2026);
+        // an admin approves it under Personal. An email that already has an account is never linked automatically:
+        // that needs the operator's superblog:map-google-identity command (see the mapping-required page above).
+        $created = false;
+        try {
+            $user = DB::transaction(function () use ($identity, &$created): User {
+                // Recheck both unique identities inside the transaction to handle concurrent callbacks safely.
+                $linked = User::where('google_subject', $identity['subject'])->first();
+                if ($linked) {
+                    return $linked;
+                }
+
+                if (User::where('email', $identity['email'])->exists()) {
+                    throw new GoogleEmailConflict;
+                }
+
+                $user = new User;
+                $user->name = filled($identity['name']) ? $identity['name'] : $identity['email'];
+                $user->email = $identity['email'];
+                $user->email_verified_at = now();
+                $user->password = Hash::make(Str::random(64));
+                $user->approval_status = 'pending';
+                $user->is_super_admin = false;
+                $user->google_subject = $identity['subject'];
+                $user->save();
+                $created = true;
+
+                return $user;
+            });
+        } catch (GoogleEmailConflict) {
+            return view('auth.google-mapping-required', $identity);
+        } catch (UniqueConstraintViolationException) {
+            $user = User::where('google_subject', $identity['subject'])->first();
+            if (! $user) {
+                return view('auth.google-mapping-required', $identity);
+            }
+        }
+
+        // The approval page greets a brand-new account with a confirmation instead of only "waiting".
+        if ($created) {
+            $request->session()->flash('account_created', true);
+        }
+
+        return $this->signIn($request, $user);
+    }
+
+    private function signIn(Request $request, User $user): RedirectResponse
+    {
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+
+        return to_route('admin.dashboard');
+    }
+
+    private function googleConfigured(): bool
+    {
+        return filled(config('services.google.client_id'))
+            && filled(config('services.google.client_secret'))
+            && filled(config('services.google.redirect'));
+    }
+}
+
+class GoogleEmailConflict extends \RuntimeException {}

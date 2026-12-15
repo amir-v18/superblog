@@ -1,0 +1,659 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/newsreader';
+@import '@fontsource-variable/dm-sans';
+@import '@fontsource-variable/space-grotesk';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+/* No sideways scrolling anywhere: long words and URLs wrap, and nothing may push the page wider than the screen. */
+@layer base {
+    html,
+    body {
+        overflow-x: clip;
+    }
+
+    body {
+        overflow-wrap: break-word;
+    }
+
+    a,
+    code,
+    td,
+    th {
+        overflow-wrap: anywhere;
+    }
+
+    pre {
+        white-space: pre-wrap;
+    }
+
+    img,
+    svg,
+    video,
+    iframe,
+    table {
+        max-width: 100%;
+    }
+}
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    /* The admin's own font. DM Sans is bundled through @fontsource above; --font-sans stays for the public layout. */
+    --font-studio: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Admin studio colors. Fixed values: they never follow a magazine theme. */
+    --color-studio-bg: #1d1e24;
+    --color-studio-panel: #24262d;
+    --color-studio-line: #363842;
+    /* Edge of text fields in the light mode; the default mode keeps the ordinary line color. */
+    --color-studio-field-line: #363842;
+    --color-studio-ink: #ecebe6;
+    --color-studio-muted: #9fa1aa;
+    --color-studio-brand: #ff7a4d;
+    --color-studio-side: #17181c;
+    --color-studio-ok: #5fd08c;
+    --color-studio-bad: #ff8a6b;
+    --color-studio-brand-hover: #ff9068;
+    --color-studio-bad-bg: #43261c;
+    --color-studio-pill: #343640;
+    --color-studio-live: #1e3a2b;
+
+    /* Sidebar text shades and its colored markers (the dot of a magazine without a theme, the dashed frame of the new-magazine link). */
+    --color-studio-side-ink: #e9e7e1;
+    --color-studio-side-nav: #c9c8c2;
+    --color-studio-side-muted: #9a9ca4;
+    --color-studio-side-label: #7d7f87;
+    --color-studio-side-mark: #5b5d66;
+    /* The color that stands out most against the studio background: the selected menu item, and the base of the
+       translucent highlights and dividers. White here; a light mode replaces it with a near-black value. */
+    --color-studio-contrast: #fff;
+
+    /* Notice shown when no template exists (create page and the new-magazine dialog). */
+    --color-studio-warn-bg: #2c2a24;
+    --color-studio-warn-line: #4a4430;
+    --color-studio-warn-ink: #e2d6a8;
+    /* Status text for staff accounts awaiting approval. */
+    --color-studio-pending: #f0b255;
+    /* Lines: a stronger edge on pointer-over, a brighter one for the cancel button in dialogs, and the dashed
+       frame of the add-feed form. */
+    --color-studio-line-hover: #5a5d69;
+    --color-studio-line-bright: #b9b7af;
+    --color-studio-line-dash: #50525d;
+    /* Track of a feed switch that is turned off. */
+    --color-studio-switch-off: #484a55;
+    /* Hint text shown in the domain field until something is typed. */
+    --color-studio-placeholder: #70727c;
+    /* Builder preview pane: its background and the soft halo beneath the page. */
+    --color-studio-preview-bg: #121317;
+    --color-studio-preview-shadow: #17181c30;
+    /* Soft halo beneath a magazine card on pointer-over. */
+    --color-studio-card-shadow: #0006;
+
+    /* Text placed on an orange or a red button, and the orange used as a text color (the selected tab, links).
+       Separate from the sidebar and brand colors so a light mode can give each its own value. */
+    --color-studio-on-brand: #17181c;
+    --color-studio-on-bad: #17181c;
+    --color-studio-brand-text: #ff7a4d;
+    /* The step numbers on orange in the new-magazine dialog. */
+    --color-studio-on-brand-step: #fff;
+}
+
+/* Admin focus ring: shown on keyboard focus only (:focus-visible), never on a mouse click. Public pages use outline-primary instead. */
+@utility studio-focus-ring {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand;
+}
+
+/* Soft halo beneath cards and panels in the light mode. It fills the same variable as the framework's halo
+   utilities, so a selected card keeps its colored frame around it. */
+@utility studio-raised {
+    --tw-shadow: 0 1px 2px var(--color-studio-soft-shadow), 0 8px 20px var(--color-studio-soft-shadow);
+    box-shadow:
+        var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow),
+        var(--tw-shadow);
+}
+
+/*
+ * Light mode of the admin studio. Applies only when layouts.admin writes data-studio-mode="light" on <html>
+ * (from the studio_mode cookie); the magazines, the builder preview and the public pages never get the attribute.
+ * Only the studio color variables change, so every studio utility follows without new classes. Deliberately
+ * outside any cascade layer: Tailwind puts the default values in its theme layer, and a rule outside all layers
+ * always takes precedence over layered rules. The preview halo keeps its default value, which suits both modes.
+ */
+:root[data-studio-mode='light'] {
+    --color-studio-bg: #eeede7;
+    --color-studio-panel: #ffffff;
+    --color-studio-line: #d8d6cd;
+    --color-studio-field-line: #80828c;
+    --color-studio-ink: #1b1c20;
+    --color-studio-muted: #5c5e68;
+    --color-studio-brand: #d0451e;
+    --color-studio-side: #f7f6f1;
+    --color-studio-ok: #17723f;
+    --color-studio-bad: #b42318;
+    --color-studio-brand-hover: #c23d16;
+    --color-studio-bad-bg: #fdebe6;
+    --color-studio-pill: #ebe9e2;
+    --color-studio-live: #dcf1e5;
+
+    --color-studio-side-ink: #1d1e24;
+    --color-studio-side-nav: #4a4d55;
+    --color-studio-side-muted: #5c5e68;
+    --color-studio-side-label: #5f616b;
+    --color-studio-side-mark: #80828c;
+    --color-studio-contrast: #1d1e24;
+
+    --color-studio-warn-bg: #fbf4dc;
+    --color-studio-warn-line: #ead9a0;
+    --color-studio-warn-ink: #6b5712;
+    --color-studio-pending: #8a5300;
+    --color-studio-line-hover: #80828c;
+    --color-studio-line-bright: #6b6d77;
+    --color-studio-line-dash: #b5b3ab;
+    --color-studio-switch-off: #80828c;
+    --color-studio-placeholder: #696b75;
+    --color-studio-preview-bg: #e8e6df;
+    --color-studio-card-shadow: #0000001a;
+    --color-studio-soft-shadow: #17181c1c;
+
+    --color-studio-on-brand: #ffffff;
+    --color-studio-on-bad: #ffffff;
+    --color-studio-brand-text: #c3411c;
+    --color-studio-on-brand-step: #ffffff;
+}
+
+/* Give large light-mode cards a quiet lift from the page canvas without shadowing buttons or dialogs. */
+:root[data-studio-mode='light'] :is(section, form, article, aside, div, a).rounded-xl.border.bg-studio-panel {
+    box-shadow: 0 1px 2px var(--color-studio-soft-shadow), 0 8px 20px var(--color-studio-soft-shadow);
+}
+
+/* Native form controls, scrollbars and dialogs follow the light colors; the body keeps its own setting otherwise. */
+:root[data-studio-mode='light'] body {
+    color-scheme: light;
+}
+
+/*
+ * Extra classes for the few admin spots whose default look uses set palette colors instead of studio variables.
+ * They are added next to the existing classes and only apply under data-studio-mode="light", so the default look
+ * keeps exactly the classes it had. The attribute is one level more specific than a single class, so these win
+ * whatever their order in the file. The magazines and the builder preview never carry the attribute.
+ */
+@custom-variant studio-light ([data-studio-mode='light'] &);
+
+/* Article text sizes are stored only as validated enum values by the HTML sanitizer. */
+.article-body [data-text-size='small'] {
+    font-size: 0.875em;
+}
+
+.article-body [data-text-size='normal'] {
+    font-size: 1em;
+}
+
+.article-body [data-text-size='large'] {
+    font-size: 1.25em;
+}
+
+.article-body h2 {
+    @apply mt-10 font-display text-2xl font-semibold;
+}
+
+.article-body h3 {
+    @apply mt-8 font-display text-xl font-semibold;
+}
+
+.article-body ul {
+    @apply ml-6 list-disc;
+}
+
+.article-body ol {
+    @apply ml-6 list-decimal;
+}
+
+.article-body a {
+    @apply text-primary underline underline-offset-4;
+}
+
+.article-editor-tool {
+    @apply rounded-lg border border-studio-line bg-studio-panel px-3 py-2 text-sm font-medium text-studio-ink hover:bg-studio-line-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand disabled:cursor-not-allowed disabled:opacity-45;
+}
+
+[data-editor-body] [data-placeholder]:empty::before,
+[data-editor-title]:empty::before {
+    color: color-mix(in srgb, currentColor 45%, transparent);
+    content: attr(data-placeholder);
+    pointer-events: none;
+}
+
+[data-editor-title][contenteditable='true'] {
+    border-radius: 0.25rem;
+    outline: 2px solid color-mix(in srgb, var(--color-studio-brand) 45%, transparent);
+    outline-offset: 3px;
+}
+
+[data-editor-body] [data-list-item-text] {
+    display: block;
+    min-height: 1.75rem;
+}
+
+[data-editor-body] [data-list-item-text][data-list-empty='true']::before {
+    color: color-mix(in srgb, currentColor 45%, transparent);
+    content: attr(data-placeholder);
+    pointer-events: none;
+}
+
+.article-editor-block {
+    position: relative;
+    margin-block: 1rem;
+    display: flow-root;
+}
+
+.article-editor-block-controls {
+    position: absolute;
+    z-index: 2;
+    top: -1.75rem;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.18rem;
+    border: 1px solid var(--color-studio-line);
+    border-radius: 0.5rem;
+    background: var(--color-studio-panel);
+}
+
+.article-editor-required-mark {
+    position: absolute;
+    top: -1.5rem;
+    right: 0;
+    color: var(--color-studio-bad, #b42318);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35rem;
+}
+
+.article-editor-block-controls button {
+    display: grid;
+    width: 1.35rem;
+    height: 1.35rem;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 0.3rem;
+    background: transparent;
+    color: var(--color-studio-muted);
+    font-size: 0.75rem;
+    line-height: 1;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.article-editor-block-controls button:hover:not(:disabled),
+.article-editor-block-controls button:focus-visible {
+    border-color: color-mix(in srgb, var(--color-primary, var(--color-studio-brand, #3659c9)) 18%, transparent);
+    background: color-mix(in srgb, var(--color-primary, var(--color-studio-brand, #3659c9)) 9%, var(--color-studio-panel));
+    color: var(--color-primary, var(--color-studio-brand, #3659c9));
+}
+
+.article-editor-block-controls button:focus-visible {
+    outline: 2px solid var(--color-primary, var(--color-studio-brand, #3659c9));
+    outline-offset: 2px;
+}
+
+.article-editor-block-controls .article-editor-block-remove {
+    color: color-mix(in srgb, var(--color-studio-bad) 65%, var(--color-studio-muted));
+}
+
+.article-editor-block-controls .article-editor-block-remove:hover:not(:disabled),
+.article-editor-block-controls .article-editor-block-remove:focus-visible {
+    border-color: color-mix(in srgb, var(--color-studio-bad) 28%, transparent);
+    background: var(--color-studio-bad-bg);
+    color: var(--color-studio-bad, #b42318);
+}
+
+.article-editor-block-controls button:disabled {
+    cursor: not-allowed;
+    color: color-mix(in srgb, var(--color-studio-muted) 45%, var(--color-studio-panel));
+}
+
+.article-editor-block:hover,
+.article-editor-block:focus-within {
+    border-radius: 0.25rem;
+    outline: 1px solid color-mix(in srgb, var(--color-primary, var(--color-studio-brand, #3659c9)) 18%, transparent);
+    outline-offset: 0.25rem;
+}
+
+.article-editor-required-proxy {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.article-editor-block [data-editor-text] {
+    min-height: 1.75rem;
+    outline: none;
+}
+
+.article-editor-block [data-editor-caption] {
+    min-height: 1.25rem;
+    margin-top: 0.5rem;
+    text-align: center;
+    font-size: 0.875rem;
+    color: var(--color-muted, #6b7280);
+    outline: none;
+}
+
+.article-editor-block [data-editor-list] {
+    margin-left: 1.5rem;
+}
+
+.article-editor-block [data-editor-list]:is(ul) {
+    list-style: disc;
+}
+
+.article-editor-block [data-editor-list]:is(ol) {
+    list-style: decimal;
+}
+
+.article-editor-legacy-list {
+    position: relative;
+    margin-block: 1rem;
+    padding-top: 0.25rem;
+}
+
+.article-editor-list-remove {
+    position: absolute;
+    top: -1rem;
+    right: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted, #6b7280);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.7rem;
+}
+
+.article-editor-list-remove:hover,
+.article-editor-list-remove:focus-visible {
+    color: var(--color-primary, #3659c9);
+    text-decoration: underline;
+    text-underline-offset: 0.2rem;
+}
+
+/*
+ * Theme system: a theme is a set of raw values selected by data-theme on <html>.
+ * The @theme inline block below maps them to Tailwind utilities (bg-paper, text-ink, font-display, ...).
+ * "inline" makes utilities reference var(--paper) directly, so the value resolves from the active theme.
+ */
+[data-theme='bondebladet'] {
+    --paper: #f8f7f2;
+    --white: #fffefa;
+    --ink: #1d2923;
+    --muted: #6f7970;
+    --primary: #1b4b37;
+    --deep: #143a2c;
+    --line: #dedfd7;
+    --pale: #ecf0e8;
+    /* Accent, so far only used by the Modern template's thumbnail in the create modal. */
+    --accent: #589168;
+    --display: 'Newsreader Variable', ui-serif, Georgia, serif;
+    --body: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    /* The magazine name in thumbnails; here the same face as the headings. */
+    --logo: 'Newsreader Variable', ui-serif, Georgia, serif;
+}
+
+[data-theme='techenspraket'] {
+    --paper: #f4f6fb;
+    --white: #fff;
+    --ink: #0a1020;
+    --muted: #627089;
+    --primary: #2b4bff;
+    --deep: #0a1030;
+    --line: #dbe1ee;
+    --pale: #e8edfa;
+    /* Accent. No template's thumbnail uses this theme any more, so nothing reads it for now; kept so every theme defines the same values. */
+    --accent: #19c3ff;
+    --display: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+    --body: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --logo: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-theme='budbararen'] {
+    --paper: #f8f4e8;
+    --white: #fbf8ee;
+    --ink: #1c1712;
+    --muted: #5b4f3e;
+    --primary: #a8321e;
+    --deep: #862818;
+    /* Dark, unlike the other themes: the newspaper look draws its rules in near-black ink. */
+    --line: #3a3024;
+    --pale: #eee8d6;
+    /* Accent, used by the Klassisk tidning template's thumbnail in the create modal. */
+    --accent: #cf9a2b;
+    /* Extra for this theme, not one of the theme keys: the table color around the paper on wide screens. */
+    --desk: #d6cdb3;
+    --display: 'Playfair Display', 'Bodoni MT', Georgia, serif;
+    --body: 'Old Standard TT', 'Times New Roman', Georgia, serif;
+    --logo: 'UnifrakturMaguntia', 'Old English Text MT', Georgia, serif;
+    /* Extra for this theme: the small capitals used for labels, dates and section headings. */
+    --caps: 'IM Fell English SC', 'Playfair Display', Georgia, serif;
+}
+
+/*
+ * The three themes below use only fonts bundled above, so they also look right in the admin theme picker.
+ * Every text color passes 4.5:1 against paper, white and pale; text on deep uses paper, white or pale.
+ */
+[data-theme='neutral'] {
+    --paper: #f7f7f5;
+    --white: #fff;
+    --ink: #1a1a1a;
+    --muted: #5f6368;
+    --primary: #2f5d8a;
+    --deep: #1f3550;
+    --line: #e4e4e0;
+    --pale: #eef1f4;
+    --accent: #2f5d8a;
+    --display: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --body: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --logo: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-theme='skog'] {
+    --paper: #f3f0e8;
+    --white: #fbf9f4;
+    --ink: #16352d;
+    --muted: #55635c;
+    /* A darker orange than the accent, so text and buttons in it stay readable. */
+    --primary: #ad3d1b;
+    --deep: #17372f;
+    --line: #dccfb7;
+    --pale: #ebe4d4;
+    /* Too light for text: decoration only. */
+    --accent: #d95732;
+    --display: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+    --body: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --logo: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-theme='papper'] {
+    --paper: #f1ecdf;
+    --white: #f8f4ea;
+    --ink: #211e18;
+    --muted: #5c5548;
+    --primary: #72291f;
+    --deep: #34473a;
+    --line: #9b9382;
+    --pale: #d8cdb7;
+    --accent: #34473a;
+    --display: 'Newsreader Variable', ui-serif, Georgia, serif;
+    --body: 'Newsreader Variable', ui-serif, Georgia, serif;
+    --logo: 'Newsreader Variable', ui-serif, Georgia, serif;
+}
+
+/* The live-site palette stays light; the editor canvas follows the admin mode for comfortable editing. */
+:root:not([data-studio-mode='light']) [data-article-editor-preview] {
+    --paper: var(--color-studio-panel);
+    --white: var(--color-studio-bg);
+    --ink: var(--color-studio-ink);
+    --muted: var(--color-studio-muted);
+    --primary: var(--color-studio-brand-text);
+    --deep: var(--color-studio-brand-hover);
+    --line: var(--color-studio-line);
+    --pale: var(--color-studio-bg);
+    background-color: var(--color-studio-panel);
+    color: var(--color-studio-ink);
+}
+
+@theme inline {
+    --color-paper: var(--paper);
+    /* Overrides Tailwind's built-in white; the fallback keeps bg-white plain white on unthemed pages (e.g. admin). */
+    --color-white: var(--white, #fff);
+    --color-ink: var(--ink);
+    --color-muted: var(--muted);
+    --color-primary: var(--primary);
+    --color-deep: var(--deep);
+    --color-line: var(--line);
+    --color-pale: var(--pale);
+    --color-accent: var(--accent);
+    --font-display: var(--display);
+    --font-body: var(--body);
+    --font-logo: var(--logo);
+    /* Only the newspaper theme sets these; under the other themes they fall back to that theme's own values. */
+    --font-caps: var(--caps, var(--display));
+    --color-desk: var(--desk, var(--pale));
+}
+
+/*
+ * The newspaper site. These effects need pseudo-elements or several layered backgrounds,
+ * which would be hard to read as long inline class lists.
+ */
+
+/* Paper: a soft highlight at the top, a warm shade at the bottom and a fine grain of noise. */
+@utility classic-paper {
+    background-color: var(--paper);
+    background-image:
+        radial-gradient(ellipse at 50% 0%, #ffffffcc 0, transparent 60%),
+        radial-gradient(ellipse at 50% 100%, #c9b27a1f 0, transparent 55%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .12 0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+    border-color: #b7a578;
+}
+
+/* Section heading set between two double rules that fill the remaining width. */
+@utility classic-ornament {
+    &::before,
+    &::after {
+        content: '';
+        flex: 1;
+        border-top: 3px double var(--line);
+    }
+}
+
+/*
+ * Picture frame. A photo inside is toned old-fashioned, with a warm tint and halftone dots on top;
+ * the tint and dots are only drawn over a photo, so a frame holding a stand-in stays plain.
+ */
+@utility classic-plate {
+    position: relative;
+    border: 1px solid var(--ink);
+    padding: 3px;
+    background-color: var(--pale);
+
+    & img {
+        filter: grayscale(1) sepia(0.55) contrast(1.2) brightness(1.08);
+    }
+
+    &:has(img)::before,
+    &:has(img)::after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        pointer-events: none;
+        mix-blend-mode: multiply;
+    }
+
+    &:has(img)::before {
+        z-index: 1;
+        background: linear-gradient(180deg, #f8f4e833, #b99a5a44);
+    }
+
+    &:has(img)::after {
+        z-index: 2;
+        background-image: radial-gradient(circle at center, #1c1712a0 0 0.9px, transparent 1.4px);
+        background-size: 4px 4px;
+        opacity: 0.55;
+    }
+}
+
+/*
+ * Body of a Classic article: a drop cap on the first paragraph, and pictures in the body framed and toned like the
+ * front page's plates.
+ */
+@utility classic-article-body {
+    & > p:first-of-type::first-letter {
+        float: left;
+        margin: 0.08em 0.1em 0 0;
+        font-family: var(--display);
+        font-size: 3.4em;
+        font-weight: 900;
+        line-height: 0.8;
+        color: var(--primary);
+    }
+
+    & figure img {
+        border: 1px solid var(--ink);
+        border-radius: 0;
+        padding: 3px;
+        background-color: var(--pale);
+        filter: grayscale(1) sepia(0.55) contrast(1.2) brightness(1.08);
+    }
+
+    & figcaption {
+        margin-top: 0.5rem;
+        font-size: 0.875rem;
+        font-style: italic;
+        color: var(--muted);
+    }
+}
+
+/*
+ * "Aktuellt just nu" (x-news-ticker). The track holds the list twice and moves left by one copy, so the loop has no
+ * seam. Hovering or focusing a link stops it; with reduced motion it stays still and scrolls.
+ */
+@keyframes news-ticker {
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+.news-ticker-viewport {
+    mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 40px), transparent);
+}
+
+.news-ticker-track {
+    animation: news-ticker var(--ticker-duration, 40s) linear infinite;
+}
+
+.news-ticker:hover .news-ticker-track,
+.news-ticker:focus-within .news-ticker-track {
+    animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .news-ticker-track {
+        animation: none;
+    }
+
+    .news-ticker-viewport {
+        overflow-x: auto;
+        mask-image: none;
+    }
+
+    .news-ticker-copy {
+        display: none;
+    }
+}
