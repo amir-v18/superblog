@@ -44,6 +44,7 @@ Copy the keys you need from `.env.example` into `.env`. Real keys never go into 
 | `ARTICLE_IMAGE_PROVIDER`, `*_IMAGE_MODEL` | AI images: `openai` or `gemini`. |
 | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free photos, tried before an AI image. Optional. |
 | `CENTRAL_HOST` | Host of the admin. Empty means the host of `APP_URL`. |
+| `ARTICLE_MEDIA_DRIVER` | `s3` keeps article images in a private S3 bucket (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`). Default `local`. |
 | `CACHE_STORE` | `redis` (DDEV sets `REDIS_HOST=redis`; on Forge use `127.0.0.1`). `database` also works, only slower. |
 
 The publisher shown on every magazine (name, email, org. number) is set in `config/publisher.php`.
@@ -99,6 +100,19 @@ The AI sits behind three interfaces in `app/Contracts`. A new service is one cla
 **Image provider:** implement `generate(string $prompt): string`, returning the image bytes. Throw the ready-made `ArticleImageException` messages (`notConfigured`, `unavailable`, `modelMissing`, `declined`, `failed`). Add `article_images.providers.{name}` in `config/services.php` (timeout about 55 seconds) and the `ArticleImageProvider` match in `AppServiceProvider`.
 
 **Photo service:** implement `name()` and `search()`, and return an empty array instead of throwing. Add the class to the `StockPhotoService` list in `AppServiceProvider`, its image host to `DOWNLOAD_HOSTS` in `app/Services/StockPhotoService.php`, and its name to `Media::PHOTO_SOURCES`.
+
+## Images in S3
+
+Article images live on the `article_media` disk: local files by default, or a private S3 bucket with `ARTICLE_MEDIA_DRIVER=s3`. They are always served through the app, which checks that the article is published, so the bucket must block all public access.
+
+Moving an existing server to S3:
+
+1. Create a private bucket and an IAM user that can read, write and delete in it. Set the `AWS_` lines and `ARTICLE_MEDIA_DRIVER=s3`.
+2. `php artisan config:clear`, then `php artisan superblog:copy-article-media-to-s3 --dry-run` to see what would be copied.
+3. `php artisan superblog:copy-article-media-to-s3`. It copies with the same paths, skips files already there and never deletes local files, so it is safe to run again.
+4. Check images in the admin and on a magazine. Restart the queue worker. Only then remove `storage/app/article-media` yourself.
+
+Images uploaded between switching the setting and running the copy go straight to S3; run the copy right after switching.
 
 ## Front page cache
 

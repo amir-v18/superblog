@@ -42,7 +42,7 @@ Not in V1 without a concrete requirement: React/Next.js, microservices, multiple
 - Laravel 13, PHP 8.5+, Blade, MySQL 8.4, Vite, Tailwind, vanilla JavaScript/Alpine where appropriate, Git and GitHub Actions.
 - One Laravel installation serves the admin and all magazine domains.
 - **Central host:** admin, login, Google sign-in and `/studio-mode` answer only on the central host: `config('app.central_host')`, from `CENTRAL_HOST`, defaulting to the `APP_URL` host. In production it is primarily `www.pressverket.se`, and it must stay configurable, never hard-coded.
-- **Production:** Laravel Forge on AWS (the company already uses it), MySQL, Redis (cache), a queue worker and the scheduler cron (`php artisan schedule:run` every minute). How Forge runs these, and the magazines' domains and certificates, is still open.
+- **Production:** Laravel Forge on AWS (the company already uses it), MySQL, Redis (cache), S3 for article images, a queue worker and the scheduler cron (`php artisan schedule:run` every minute). How Forge runs these, and the magazines' domains and certificates, is still open.
 - **Local:** DDEV runs MySQL, Redis 7.4 (`.ddev/docker-compose.redis.yaml`, host `redis`), a queue worker and `php artisan schedule:work` as web daemons.
 - **Queue:** the database queue by default. Production workers are the deployment's responsibility.
 - **Cache:** Redis (`CACHE_STORE=redis`), the kravspec's object cache. It holds the cached front pages ([5.4](#54-front-page)) and the rate limits. Sessions and the queue stay in the database. The database cache store also works, only slower.
@@ -357,6 +357,7 @@ Assigned editor writes the article (visual editor, optional image with alt text)
 
 - An article has at most one image (unique index on `media.article_id`). An image block references its Media row; its caption belongs to the document.
 - Uploads use the private `article_media` disk: JPEG, PNG or WebP up to 5 MB, with descriptive alt text unless marked decorative.
+- **Storage:** the `article_media` disk is local files (`storage/app/article-media`) by default and a private S3 bucket under `article-media/` with `ARTICLE_MEDIA_DRIVER=s3` (the `AWS_` settings). Paths are the same on both, so Media rows and snapshots need no change. `superblog:copy-article-media-to-s3` copies existing files and never deletes local ones. Images are always streamed through `ArticleMediaController` with `no-store`, never from public bucket URLs.
 - Admin images are served only to users who can manage the magazine. Public images require the magazine and article to be published and selected, with a publication date.
 - Feed photos from RSS items are never copied or republished; they usually belong to the original publisher.
 - All stored images are re-encoded to JPEG, at most 1600 px wide.
@@ -520,6 +521,7 @@ Dated decisions, newest first. "Replaced" is the earlier rule.
 
 | Date | Decision | Replaced |
 |---|---|---|
+| 15 Dec 2026 | Article images can live in a private S3 bucket (`ARTICLE_MEDIA_DRIVER=s3`); copy command for existing images | Local disk only |
 | 15 Dec 2026 | Redis cache; public front page cached as HTML, cleared on every content change | Database cache, no page caching |
 | 15 Dec 2026 | Magazine-styled 404; share links; "Läs också" with manual articles first and a placeholder image | Plain 404 everywhere |
 | 14 Dec 2026 | Reader search, including sources and links; preview search | — |
