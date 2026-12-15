@@ -110,6 +110,12 @@
                 :brand="$article['links']['brand'] ?? null"
                 class="mt-8"
             />
+
+            @isset($shareUrl)
+                <x-share-links :url="$shareUrl" :title="$article['title']" class="mt-8" />
+            @endisset
         </article>
+
+        @include('templates.partials.related-articles', ['class' => 'mt-14'])
     </div>
 @endsection

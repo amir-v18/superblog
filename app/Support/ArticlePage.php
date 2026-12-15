@@ -49,7 +49,54 @@ class ArticlePage
             'pageLinks' => MagazinePages::links($superblog, $isPreview),
             'searchUrl' => ArticleSearch::url($superblog, $isPreview),
             'editUrl' => $isPreview ? route('admin.superblogs.articles.edit', [$superblog, $article]) : null,
+            // The public address even in the preview, so the share links look as they will once live.
+            'shareUrl' => PublicSite::articleUrl($superblog, $article->published_slug ?: $article->slug),
+            'relatedArticles' => $this->related($superblog, $article, $isPreview),
         ]);
+    }
+
+    /** How many articles "Läs också" shows under an article. */
+    public const RELATED = 3;
+
+    /**
+     * "Läs också" under an article (decided 15 December 2026): other articles the same page would list, from the same
+     * RSS feed first (the closest thing to a topic until categories exist), then the newest. A published magazine and
+     * its preview use the published version; the preview of an offline magazine the selected articles' saved version.
+     *
+     * @return list<array{title: string, url: string, image_url: ?string, image_alt: string, published_at: ?Carbon}>
+     */
+    public function related(Superblog $superblog, Article $article, bool $isPreview): array
+    {
+        $published = $superblog->status === 'published' || ! $isPreview;
+        $query = $superblog->articles()->getQuery()->whereKeyNot($article->getKey())->with('image');
+        $published
+            ? $query->where('status', 'published')->whereNotNull('published_at')->whereNotNull('published_snapshot')
+            : $query->where('is_selected_for_publication', true);
+
+        $feedId = $article->rssItem?->rss_source_id;
+        if ($feedId !== null) {
+            $query->orderByRaw(
+                'case when rss_item_id in (select id from rss_items where rss_source_id = ?) then 0 else 1 end',
+                [$feedId],
+            );
+        }
+
+        return $query->orderByDesc('published_at')->orderByDesc('id')->limit(self::RELATED)->get()
+            ->map(function (Article $related) use ($superblog, $isPreview, $published): array {
+                $related = $published ? app(ArticlePublicationSnapshot::class)->apply($related) : $related;
+
+                return [
+                    'title' => $related->title,
+                    'url' => self::url($superblog, $related, $isPreview),
+                    'image_url' => match (true) {
+                        ! $related->image => null,
+                        $isPreview => route('admin.superblogs.articles.image', [$superblog, $related]),
+                        default => PublicSite::imageUrl($superblog, $related->published_slug),
+                    },
+                    'image_alt' => (string) $related->image?->alt_text,
+                    'published_at' => $related->published_at,
+                ];
+            })->all();
     }
 
     /**

@@ -79,5 +79,11 @@
             :brand="$article['links']['brand'] ?? null"
             class="mt-10"
         />
+
+        @isset($shareUrl)
+            <x-share-links :url="$shareUrl" :title="$article['title']" class="mt-8" />
+        @endisset
     </article>
+
+    @include('templates.partials.related-articles', ['class' => 'mx-auto mt-12 max-w-[820px]'])
 @endsection
