@@ -19,7 +19,7 @@
     <title>@yield('title'){{ $onCentralHost ? ' · Pressverket' : '' }}</title>
     @vite(['resources/css/app.css'])
 </head>
-<body class="flex min-h-screen flex-col bg-studio-bg font-studio text-studio-ink antialiased {{ $lightMode ? '' : '[color-scheme:dark]' }}">
+<body class="flex min-h-screen flex-col bg-studio-bg font-studio text-studio-ink antialiased {{ $lightMode ? '' : 'scheme-dark' }}">
     @if ($onCentralHost)
         <header class="border-b border-studio-line bg-studio-side px-6 py-4">
             <a href="{{ $homeUrl }}" class="inline-flex items-center gap-2.75 studio-focus-ring">
