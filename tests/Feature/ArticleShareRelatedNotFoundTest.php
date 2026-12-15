@@ -30,15 +30,15 @@ class ArticleShareRelatedNotFoundTest extends TestCase
     }
 
     #[DataProvider('templates')]
-    public function test_an_article_has_share_links_and_related_articles_from_the_same_feed_first(string $seedKey): void
+    public function test_an_article_has_share_links_and_manual_articles_first_in_related_with_a_placeholder_picture(string $seedKey): void
     {
         $superblog = $this->magazine($seedKey);
         $feed = $superblog->rssSources()->create(['name' => 'Skogsnytt', 'url' => 'https://feeds.example.test/rss.xml', 'is_active' => true]);
         $article = $this->published($superblog, 'Huvudartikel', now()->subDays(5), $feed);
         $sameFeed = $this->published($superblog, 'Samma flöde', now()->subDays(4), $feed);
-        foreach (['Nyast ett', 'Nyast två', 'Nyast tre'] as $i => $title) {
-            $this->published($superblog, $title, now()->subHours($i + 1));
-        }
+        $this->published($superblog, 'Annat RSS', now()->subMinutes(5), $superblog->rssSources()->create(['name' => 'Annat', 'url' => 'https://feeds.example.test/other.xml', 'is_active' => true]));
+        $this->published($superblog, 'Manuell ny', now()->subDays(6));
+        $this->published($superblog, 'Manuell äldre', now()->subDays(7));
         $superblog->articles()->create([
             'title' => 'Utkast', 'slug' => 'utkast', 'content' => '<p>Text.</p>', 'source_type' => 'manual', 'status' => 'draft',
         ]);
@@ -50,16 +50,35 @@ class ArticleShareRelatedNotFoundTest extends TestCase
             ->assertSee('https://www.linkedin.com/sharing/share-offsite/?url='.rawurlencode($url), false)
             ->assertSee('mailto:?subject=Huvudartikel', false)
             ->assertSee('data-copy-link="'.$url.'"', false)
-            ->assertSee('Läs också')
-            ->assertSeeInOrder(['Samma flöde', 'Nyast ett', 'Nyast två'])
-            ->assertDontSee('Nyast tre')
-            ->assertDontSee('Utkast')
             ->getContent();
 
-        // The article itself is not among its related articles.
+        // Both manual articles first, even though older; the RSS place goes to the same feed before a newer other feed.
         $related = substr($html, strpos($html, 'id="related-heading"'));
+        $this->assertMatchesRegularExpression('/Manuell ny.*Manuell äldre.*Samma flöde/s', $related);
+        $this->assertStringNotContainsString('Annat RSS', $related);
+        $this->assertStringNotContainsString('Utkast', $related);
         $this->assertStringNotContainsString('Huvudartikel', $related);
         $this->assertStringContainsString('href="'.route('public.superblogs.articles.show', [$superblog, $sameFeed->published_slug]).'"', $related);
+        // The manual articles have no image, so they get the placeholder; the RSS article without one does not.
+        $this->assertSame(2, substr_count($related, 'data-related-placeholder'));
+    }
+
+    public function test_without_manual_articles_related_shows_rss_articles_from_the_same_feed_first(): void
+    {
+        $superblog = $this->magazine();
+        $feed = $superblog->rssSources()->create(['name' => 'Skogsnytt', 'url' => 'https://feeds.example.test/rss.xml', 'is_active' => true]);
+        $other = $superblog->rssSources()->create(['name' => 'Annat', 'url' => 'https://feeds.example.test/other.xml', 'is_active' => true]);
+        $article = $this->published($superblog, 'Huvudartikel', now()->subDays(5), $feed);
+        $this->published($superblog, 'Samma flöde', now()->subDays(4), $feed);
+        foreach (['Nyast ett', 'Nyast två', 'Nyast tre'] as $i => $title) {
+            $this->published($superblog, $title, now()->subHours($i + 1), $other);
+        }
+
+        $html = $this->get(route('public.superblogs.articles.show', [$superblog, $article->published_slug]))->assertOk()->getContent();
+        $related = substr($html, strpos($html, 'id="related-heading"'));
+        $this->assertMatchesRegularExpression('/Samma flöde.*Nyast ett.*Nyast två/s', $related);
+        $this->assertStringNotContainsString('Nyast tre', $related);
+        $this->assertStringNotContainsString('data-related-placeholder', $related);
     }
 
     public function test_the_preview_of_an_offline_magazine_relates_selected_articles_inside_the_preview(): void

@@ -59,11 +59,12 @@ class ArticlePage
     public const RELATED = 3;
 
     /**
-     * "Läs också" under an article (decided 15 December 2026): other articles the same page would list, from the same
-     * RSS feed first (the closest thing to a topic until categories exist), then the newest. A published magazine and
+     * "Läs också" under an article (decided 15 December 2026): other articles the same page would list. Manual
+     * articles come first, newest first; RSS articles fill the places left, from the same RSS feed first (the closest
+     * thing to a topic until categories exist), then the newest. A published magazine and
      * its preview use the published version; the preview of an offline magazine the selected articles' saved version.
      *
-     * @return list<array{title: string, url: string, image_url: ?string, image_alt: string, published_at: ?Carbon}>
+     * @return list<array{id: int, title: string, url: string, is_manual: bool, image_url: ?string, image_alt: string, published_at: ?Carbon}>
      */
     public function related(Superblog $superblog, Article $article, bool $isPreview): array
     {
@@ -72,6 +73,8 @@ class ArticlePage
         $published
             ? $query->where('status', 'published')->whereNotNull('published_at')->whereNotNull('published_snapshot')
             : $query->where('is_selected_for_publication', true);
+
+        $query->orderByRaw("case when source_type = 'manual' then 0 else 1 end");
 
         $feedId = $article->rssItem?->rss_source_id;
         if ($feedId !== null) {
@@ -86,8 +89,10 @@ class ArticlePage
                 $related = $published ? app(ArticlePublicationSnapshot::class)->apply($related) : $related;
 
                 return [
+                    'id' => (int) $related->getKey(),
                     'title' => $related->title,
                     'url' => self::url($superblog, $related, $isPreview),
+                    'is_manual' => $related->source_type === 'manual',
                     'image_url' => match (true) {
                         ! $related->image => null,
                         $isPreview => route('admin.superblogs.articles.image', [$superblog, $related]),
