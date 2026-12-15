@@ -211,7 +211,7 @@ class InredningFrontPageTest extends TestCase
         $this->assertStringContainsString('Äldre artiklar', $older);
 
         // Exactly nine articles fit on one page, so there are no page links.
-        $superblog->articles()->whereIn('title', array_map(fn (int $number): string => "Story {$number}", range(10, 20)))->delete();
+        $superblog->articles()->whereIn('title', array_map(fn (int $number): string => "Story {$number}", range(10, 20)))->get()->each->delete();
         $this->assertStringNotContainsString('<nav aria-label="Sidor"', $this->publicPage($superblog));
     }
 

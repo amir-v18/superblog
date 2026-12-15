@@ -42,9 +42,10 @@ Not in V1 without a concrete requirement: React/Next.js, microservices, multiple
 - Laravel 13, PHP 8.5+, Blade, MySQL 8.4, Vite, Tailwind, vanilla JavaScript/Alpine where appropriate, Git and GitHub Actions.
 - One Laravel installation serves the admin and all magazine domains.
 - **Central host:** admin, login, Google sign-in and `/studio-mode` answer only on the central host: `config('app.central_host')`, from `CENTRAL_HOST`, defaulting to the `APP_URL` host. In production it is primarily `www.pressverket.se`, and it must stay configurable, never hard-coded.
-- **Production:** Laravel Forge on AWS (the company already uses it), MySQL, a queue worker and the scheduler cron (`php artisan schedule:run` every minute). How Forge runs these, and the magazines' domains and certificates, is still open.
-- **Local:** DDEV runs MySQL, a queue worker and `php artisan schedule:work` as web daemons.
+- **Production:** Laravel Forge on AWS (the company already uses it), MySQL, Redis (cache), a queue worker and the scheduler cron (`php artisan schedule:run` every minute). How Forge runs these, and the magazines' domains and certificates, is still open.
+- **Local:** DDEV runs MySQL, Redis 7.4 (`.ddev/docker-compose.redis.yaml`, host `redis`), a queue worker and `php artisan schedule:work` as web daemons.
 - **Queue:** the database queue by default. Production workers are the deployment's responsibility.
+- **Cache:** Redis (`CACHE_STORE=redis`), the kravspec's object cache. It holds the cached front pages ([5.4](#54-front-page)) and the rate limits. Sessions and the queue stay in the database. The database cache store also works, only slower.
 - **Tests:** PHPUnit with SQLite in memory, so they do not prove MySQL-specific migrations or locking.
 
 ## 4. Magazines and domains
@@ -125,6 +126,7 @@ A magazine (Superblog) is one public website with a name, a template, site and p
 - The "Aktuellt just nu" ticker under the masthead also shows manual articles only, as titles: the same ones as "Mest lästa" while there are five or fewer, otherwise the next ten. It is left out of the live page while empty.
 - Page 1 of every template has one horizontal ad slot (728 × 90, 320 × 100 on phones) between the top stories and the grid. With no ad provider yet, it is a placeholder shown only in the admin preview.
 - An article without an image shows a chart placeholder in the theme's colors (`x-infographic-placeholder`).
+- **Cache** (`App\Support\FrontPageCache`): the public front page is stored as finished HTML per magazine, address and `?sida` page (other query strings share the page), for at most 10 minutes. Saving or deleting an article, the magazine, an image, an RSS source or item, or a template replaces the magazine's cache version, so a change shows at once. The key also holds the Stockholm date (Classic and Rutor print today's date) and the Vite build hash. Never the admin preview; not cached while Vite runs in dev mode. Writes that skip model events (raw query updates or deletes) do not clear it; app code changes public content through models.
 
 ### 5.5 Article page
 
@@ -518,6 +520,7 @@ Dated decisions, newest first. "Replaced" is the earlier rule.
 
 | Date | Decision | Replaced |
 |---|---|---|
+| 15 Dec 2026 | Redis cache; public front page cached as HTML, cleared on every content change | Database cache, no page caching |
 | 15 Dec 2026 | Magazine-styled 404; share links; "Läs också" with manual articles first and a placeholder image | Plain 404 everywhere |
 | 14 Dec 2026 | Reader search, including sources and links; preview search | — |
 | 14 Dec 2026 | Fixed pages Om oss, Kontakt, Integritetspolicy; Integritetspolicy footer-only | — |

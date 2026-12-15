@@ -10,7 +10,7 @@ Product rules and decisions are in [`docs/architecture.md`](docs/architecture.md
 - Docker Desktop (running)
 - [DDEV](https://ddev.com/get-started/)
 
-DDEV provides PHP 8.5, Composer 2, Node.js 24 and MySQL 8.4. Run PHP, Composer and npm through DDEV.
+DDEV provides PHP 8.5, Composer 2, Node.js 24, MySQL 8.4 and Redis 7.4 (cache). Run PHP, Composer and npm through DDEV.
 
 ## Set up a local copy
 
@@ -44,6 +44,7 @@ Copy the keys you need from `.env.example` into `.env`. Real keys never go into 
 | `ARTICLE_IMAGE_PROVIDER`, `*_IMAGE_MODEL` | AI images: `openai` or `gemini`. |
 | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free photos, tried before an AI image. Optional. |
 | `CENTRAL_HOST` | Host of the admin. Empty means the host of `APP_URL`. |
+| `CACHE_STORE` | `redis` (DDEV sets `REDIS_HOST=redis`; on Forge use `127.0.0.1`). `database` also works, only slower. |
 
 The publisher shown on every magazine (name, email, org. number) is set in `config/publisher.php`.
 
@@ -98,6 +99,10 @@ The AI sits behind three interfaces in `app/Contracts`. A new service is one cla
 **Image provider:** implement `generate(string $prompt): string`, returning the image bytes. Throw the ready-made `ArticleImageException` messages (`notConfigured`, `unavailable`, `modelMissing`, `declined`, `failed`). Add `article_images.providers.{name}` in `config/services.php` (timeout about 55 seconds) and the `ArticleImageProvider` match in `AppServiceProvider`.
 
 **Photo service:** implement `name()` and `search()`, and return an empty array instead of throwing. Add the class to the `StockPhotoService` list in `AppServiceProvider`, its image host to `DOWNLOAD_HOSTS` in `app/Services/StockPhotoService.php`, and its name to `Media::PHOTO_SOURCES`.
+
+## Front page cache
+
+A published magazine's front page is cached as finished HTML (`App\Support\FrontPageCache`) for up to 10 minutes. Saving an article, the magazine, an image, a feed or a template clears that magazine's cache, so publishing shows at once. A new build or a new day also gives fresh pages. To clear everything by hand: `ddev artisan cache:clear`.
 
 ## Deploying new templates
 

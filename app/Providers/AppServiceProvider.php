@@ -4,7 +4,12 @@ namespace App\Providers;
 
 use App\Contracts\ArticleImageProvider;
 use App\Contracts\ArticleRewriteProvider;
+use App\Models\Article;
+use App\Models\Media;
+use App\Models\RssItem;
+use App\Models\RssSource;
 use App\Models\Superblog;
+use App\Models\Template;
 use App\Models\User;
 use App\Models\Warning;
 use App\Services\AnthropicArticleRewriteProvider;
@@ -17,6 +22,7 @@ use App\Services\PexelsStockPhotoProvider;
 use App\Services\PixabayStockPhotoProvider;
 use App\Services\StockPhotoService;
 use App\Support\ArticleRewriteTimeoutConfiguration;
+use App\Support\FrontPageCache;
 use App\Support\PublicSite;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -61,6 +67,18 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->app->make(ArticleRewriteTimeoutConfiguration::class)->validate();
+
+        // A change to anything the public front page shows clears that magazine's cached front pages.
+        Superblog::saved(fn (Superblog $superblog) => FrontPageCache::forget($superblog->getKey()));
+        Superblog::deleted(fn (Superblog $superblog) => FrontPageCache::forget($superblog->getKey()));
+        Article::saved(fn (Article $article) => FrontPageCache::forget($article->superblog_id));
+        Article::deleted(fn (Article $article) => FrontPageCache::forget($article->superblog_id));
+        Media::saved(fn (Media $media) => FrontPageCache::forgetForArticle($media->article_id));
+        Media::deleted(fn (Media $media) => FrontPageCache::forgetForArticle($media->article_id));
+        RssSource::saved(fn (RssSource $source) => FrontPageCache::forget($source->superblog_id));
+        RssSource::deleted(fn (RssSource $source) => FrontPageCache::forget($source->superblog_id));
+        Template::saved(fn (Template $template) => Superblog::query()->where('template_id', $template->getKey())->pluck('id')->each(FrontPageCache::forget(...)));
+        RssItem::deleted(fn (RssItem $item) => FrontPageCache::forget(RssSource::query()->whereKey($item->rss_source_id)->value('superblog_id')));
 
         // {localSite} in the local-only /superblogs/{domain} routes (routes/web.php). Registered here, not in the
         // routes file, so it survives route caching.

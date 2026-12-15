@@ -238,7 +238,7 @@ class AventyrFrontPageTest extends TestCase
         $this->assertStringContainsString('grid grid-cols-3', $older);
 
         // Exactly nine articles fit on one page, so there are no page links.
-        $superblog->articles()->whereIn('title', ['Story 10', 'Story 11', 'Story 12', 'Story 13', 'Story 14', 'Story 15', 'Story 16', 'Story 17', 'Story 18', 'Story 19', 'Story 20'])->delete();
+        $superblog->articles()->whereIn('title', ['Story 10', 'Story 11', 'Story 12', 'Story 13', 'Story 14', 'Story 15', 'Story 16', 'Story 17', 'Story 18', 'Story 19', 'Story 20'])->get()->each->delete();
         $this->assertStringNotContainsString('<nav aria-label="Sidor"', $this->publicPage($superblog));
     }
 
