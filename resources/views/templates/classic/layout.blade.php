@@ -17,7 +17,9 @@
     @endif
     <title>@yield('title', $siteName)</title>
     <meta name="description" content="@yield('meta_description', '')">
-    <link rel="canonical" href="@yield('canonical', url()->current())">
+    @unless (View::hasSection('no-canonical'))
+        <link rel="canonical" href="@yield('canonical', url()->current())">
+    @endunless
     <meta property="og:type" content="@yield('og_type', 'website')">
     @hasSection('social_title')
         <meta property="og:title" content="@yield('social_title')">
@@ -40,6 +42,7 @@
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t-4 border-b border-double border-line px-1 py-1.5 font-caps text-xs tracking-[.14em] uppercase @max-[640px]:justify-center @max-[640px]:text-[10px]">
                 <a href="{{ $homeUrl }}" class="hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">← Förstasidan</a>
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd[en den] D MMMM YYYY') }}</time>
+                @include('templates.partials.page-nav', ['class' => ''])
                 <x-site-account-links variant="classic" />
             </div>
         </header>
@@ -51,6 +54,7 @@
         <footer class="mt-[22px] border-t-4 border-double border-line pt-2.5">
             <x-classic.ornament decorative>❖ ❖ ❖</x-classic.ornament>
             <p class="mt-3.5 text-center font-caps text-xs tracking-[.16em] text-muted uppercase wrap-anywhere">&copy; {{ now()->year }} {{ $siteName }}</p>
+            @include('templates.partials.publisher', ['magazineName' => $siteName, 'class' => 'mt-2 text-center font-body text-xs text-muted'])
         </footer>
     </div>
 </body>

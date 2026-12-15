@@ -1,8 +1,8 @@
 @extends('templates.aventyr.layout')
 
-@section('title', $article['title'])
+@section('title', $article['meta_title'] ?? $article['title'])
 {{-- Social cards cut titles after about 70 characters, as on the other article pages. --}}
-@section('social_title', \Illuminate\Support\Str::limit($article['title'], 70, '…', preserveWords: true))
+@section('social_title', \Illuminate\Support\Str::limit($article['meta_title'] ?? $article['title'], 70, '…', preserveWords: true))
 {{-- A null value here would open a long section that is never closed, so it must always be a string. --}}
 @section('meta_description', $article['description'] ?? '')
 @section('og_type', 'article')
@@ -80,6 +80,12 @@
                 :brand="$article['links']['brand'] ?? null"
                 class="mt-12"
             />
+
+            @isset($shareUrl)
+                <x-share-links :url="$shareUrl" :title="$article['title']" class="mt-8" />
+            @endisset
         </div>
     </article>
+
+    @include('templates.partials.related-articles', ['class' => 'mx-auto mt-16 max-w-[1200px]'])
 @endsection

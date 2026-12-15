@@ -40,6 +40,7 @@
              footer, so the page never scrolls sideways. --}}
         <div class="{{ $width }} flex flex-wrap items-end justify-between gap-x-8 gap-y-2 pt-8 pb-5 {{ $sidePadding }} max-[760px]:pt-6 max-[760px]:pb-4">
             <h1 class="min-w-0 font-logo text-[56px] leading-[.95] font-bold tracking-[-.04em] wrap-anywhere max-[760px]:text-[38px]"><span data-live-name>{{ $superblog->name }}</span></h1>
+            @include('templates.partials.page-nav', ['class' => 'pb-1 ml-auto '.$eyebrow])
             <time datetime="{{ now()->toDateString() }}" class="pb-1 {{ $eyebrow }} text-ink/75">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
         </div>
         @if ($isFirstPage)
@@ -158,6 +159,7 @@
         <div class="{{ $width }} grid gap-2 pt-8 pb-10 {{ $sidePadding }}">
             <p class="font-logo text-[32px] leading-none font-bold tracking-[-.04em] wrap-anywhere"><span data-live-name>{{ $superblog->name }}</span></p>
             <small class="text-[13px] text-paper/85 wrap-anywhere">&copy; {{ now()->year }} <span data-live-name>{{ $superblog->name }}</span>. Alla rättigheter förbehållna.</small>
+            @include('templates.partials.publisher', ['magazineName' => $superblog->name, 'class' => 'text-[13px] text-paper/85'])
         </div>
     </footer>
 </body>

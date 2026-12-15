@@ -56,7 +56,7 @@ class RutorFrontPageTest extends TestCase
         // The magazine name is the single H1 and appears in the footer too; the lead story is an H2.
         $this->assertSame(1, substr_count($html, '<h1'));
         $this->assertSame(1, substr_count($lead, '<h2'));
-        $this->assertSame(3, substr_count($html, 'data-live-name'));
+        $this->assertSame(4, substr_count($html, 'data-live-name')); // + the publisher line in the footer
 
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
         $this->assertStringContainsString('href="'.route('admin.superblogs.preview.article', [$superblog, $story1]).'"', $lead);
@@ -294,8 +294,8 @@ class RutorFrontPageTest extends TestCase
 
     private function assertNothingIsMadeUp(string $html): void
     {
-        // No reader accounts, sections, search or quotes exist, so none of them may appear.
-        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Sök', 'Kategori', 'min läsning', 'Foto:'] as $absent) {
+        // No reader accounts, sections or quotes exist (search does: the header's Sök link), so none of them may appear.
+        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Kategori', 'min läsning', 'Foto:'] as $absent) {
             $this->assertStringNotContainsString($absent, $html);
         }
     }

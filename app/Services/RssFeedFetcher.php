@@ -12,6 +12,7 @@ use App\Support\ArticleSlug;
 use App\Support\RssFeedDnsResolver;
 use App\Support\RssFeedFetchException;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -62,6 +63,17 @@ class RssFeedFetcher
         return $this->withWarnings($rssSource, fn (): array => $this->fetchFeed($rssSource, $rewriteDispatcher, null));
     }
 
+    /**
+     * Feed test when staff add a feed or change its address: download and parse it without saving anything, so a
+     * wrong address is caught in the form instead of as a warning later. Returns the number of items found.
+     *
+     * @throws RssFeedFetchException with the same Swedish message a failed fetch shows
+     */
+    public function test(string $url): int
+    {
+        return count($this->parse($this->download($url, [])->body()));
+    }
+
     /** Scheduled imports (not skipped items) across the magazine's feeds since midnight Swedish time. */
     public static function scheduledImportsToday(Superblog $superblog): int
     {
@@ -90,14 +102,36 @@ class RssFeedFetcher
         try {
             $result = $fetch();
         } catch (RssFeedFetchException $exception) {
-            $this->warnings->rssFetchFailed($rssSource, $exception->getMessage());
+            $this->warnings->rssFetchFailed($rssSource, $this->recordFailure($rssSource, $exception->getMessage()));
 
             throw $exception;
         }
 
+        // A success ends the run of failures. Turning a paused feed back on stays with staff.
+        RssSource::query()->whereKey($rssSource->getKey())->where('consecutive_failures', '>', 0)->update(['consecutive_failures' => 0]);
         $this->warnings->rssFetchSucceeded($rssSource);
 
         return $result;
+    }
+
+    /**
+     * Counts a failed fetch. The fifth in a row pauses the feed (inactive, paused_at set), so a dead feed stops
+     * being tried every interval; the warning then says so and how to turn it on again.
+     */
+    private function recordFailure(RssSource $rssSource, string $message): string
+    {
+        RssSource::query()->whereKey($rssSource->getKey())->increment('consecutive_failures');
+        $paused = RssSource::query()->whereKey($rssSource->getKey())
+            ->where('is_active', true)
+            ->where('consecutive_failures', '>=', RssSource::PAUSE_AFTER_FAILURES)
+            ->update(['is_active' => false, 'paused_at' => now()]);
+
+        if ($paused === 0) {
+            return $message;
+        }
+
+        return 'Flödet har pausats efter '.RssSource::PAUSE_AFTER_FAILURES.' misslyckade hämtningar i rad. '
+            .$message.' Slå på flödet igen under Flöden när adressen fungerar.';
     }
 
     /**
@@ -106,75 +140,36 @@ class RssFeedFetcher
      */
     private function fetchFeed(RssSource $rssSource, ArticleRewriteDispatcher $rewriteDispatcher, ?int $quantity): array
     {
+        // Only scheduled fetches ask "has it changed?": Hämta nu always reads the whole feed, because it can also take
+        // posts skipped earlier, which an unchanged feed still holds. A scheduled fetch asks only within a day of the
+        // last full read, so a server that answers 304 although the feed changed is still read once a day.
+        $scheduled = $quantity === null;
+        $readRecently = $rssSource->last_full_fetch_at?->gt(now()->subHours(RssSource::FULL_FETCH_EVERY_HOURS)) ?? false;
+        $conditional = $scheduled && $readRecently ? array_filter([
+            'If-None-Match' => $rssSource->etag,
+            'If-Modified-Since' => $rssSource->last_modified,
+        ]) : [];
 
-        $target = $this->safeTarget($rssSource->url);
-        $bytes = 0;
-        $sizeExceeded = false;
+        $response = $this->download($rssSource->url, $conditional);
 
-        try {
-            $response = Http::withHeaders([
-                'Accept' => 'application/atom+xml, application/rss+xml, application/xml, text/xml',
-                'Accept-Encoding' => 'identity',
-                'User-Agent' => 'Superblog RSS reader',
-            ])->withOptions([
-                'allow_redirects' => false,
-                'connect_timeout' => 5,
-                'timeout' => 15,
-                'decode_content' => false,
-                // An empty proxy value disables environment-configured proxies so the checked IP is the actual peer.
-                'proxy' => '',
-                'curl' => $target['resolve'] === null ? [] : [CURLOPT_RESOLVE => [$target['resolve']]],
-                'progress' => function (int $downloadTotal, int $downloaded) use (&$bytes, &$sizeExceeded): bool {
-                    $bytes = $downloaded;
-                    $sizeExceeded = $downloaded > self::MAX_RESPONSE_BYTES || $downloadTotal > self::MAX_RESPONSE_BYTES;
+        if ($response->status() === 304) {
+            RssSource::query()->whereKey($rssSource->getKey())->update(['last_fetched_at' => now()]);
 
-                    return $sizeExceeded;
-                },
-                'on_headers' => function ($response): void {
-                    $length = (int) $response->getHeaderLine('Content-Length');
-
-                    if ($length > self::MAX_RESPONSE_BYTES) {
-                        throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
-                    }
-                },
-            ])->get($rssSource->url);
-        } catch (Throwable $exception) {
-            if ($exception instanceof RssFeedFetchException) {
-                throw $exception;
-            }
-
-            if ($sizeExceeded || $bytes > self::MAX_RESPONSE_BYTES) {
-                throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
-            }
-
-            // The raw cause goes to the log only; staff see a safe Swedish message.
-            Log::warning('RSS feed request failed.', ['rss_source_id' => $rssSource->getKey(), 'exception' => $exception]);
-
-            throw new RssFeedFetchException('Flödet kunde inte hämtas: adressen svarade inte. Kontrollera adressen och försök igen.');
-        }
-
-        if (! $response->successful()) {
-            throw new RssFeedFetchException('Flödet kunde inte hämtas: servern svarade med ett fel. Försök igen senare eller kontrollera adressen.');
-        }
-
-        if ((int) $response->header('Content-Length') > self::MAX_RESPONSE_BYTES) {
-            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
+            return ['imported' => 0, 'skipped' => 0];
         }
 
         $body = $response->body();
-
-        if (strlen($body) > self::MAX_RESPONSE_BYTES) {
-            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
-        }
-
+        $validators = [
+            'etag' => Str::limit(trim((string) $response->header('ETag')), 255, '') ?: null,
+            'last_modified' => Str::limit(trim((string) $response->header('Last-Modified')), 64, '') ?: null,
+        ];
         $items = $this->parse($body);
-        $scheduled = $quantity === null;
 
         // Newest first, for scheduled fetches and Hämta nu alike; items without a date go last, otherwise feed
         // order is kept (usort is stable).
         usort($items, fn (array $a, array $b): int => ($b['published_at']?->getTimestamp() ?? PHP_INT_MIN) <=> ($a['published_at']?->getTimestamp() ?? PHP_INT_MIN));
 
-        return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity, $scheduled): array {
+        return DB::transaction(function () use ($rssSource, $items, $rewriteDispatcher, $quantity, $scheduled, $validators): array {
             // Lock in the same order as article creation so concurrent fetches share slug allocation safely.
             $lockedSuperblog = Superblog::query()->lockForUpdate()->findOrFail($rssSource->superblog_id);
             $lockedSource = $lockedSuperblog->rssSources()->whereKey($rssSource->getKey())->lockForUpdate()->firstOrFail();
@@ -259,10 +254,90 @@ class RssFeedFetcher
                 }
             }
 
-            $lockedSource->forceFill(['last_fetched_at' => now()])->save();
+            $lockedSource->forceFill(['last_fetched_at' => now(), 'last_full_fetch_at' => now(), ...$validators])->save();
 
             return ['imported' => $imported, 'skipped' => $skipped];
         });
+    }
+
+    public static function userAgent(): string
+    {
+        return 'SuperblogRSS/1.0 (+'.rtrim((string) config('app.url'), '/').')';
+    }
+
+    /**
+     * One safe HTTP request for a feed: public addresses only, no redirects or proxies, 2 MB at most. A 304 (not
+     * modified, only possible with conditional headers) is returned as is; every other failure throws.
+     *
+     * @param  array<string, string>  $headers
+     */
+    private function download(string $url, array $headers): Response
+    {
+        $target = $this->safeTarget($url);
+        $bytes = 0;
+        $sizeExceeded = false;
+
+        try {
+            $response = Http::withHeaders([
+                'Accept' => 'application/atom+xml, application/rss+xml, application/xml, text/xml',
+                'Accept-Encoding' => 'identity',
+                // Names the reader and where it comes from, so a feed owner can see who fetches and get in touch.
+                'User-Agent' => self::userAgent(),
+                ...$headers,
+            ])->withOptions([
+                'allow_redirects' => false,
+                'connect_timeout' => 5,
+                'timeout' => 15,
+                'decode_content' => false,
+                // An empty proxy value disables environment-configured proxies so the checked IP is the actual peer.
+                'proxy' => '',
+                'curl' => $target['resolve'] === null ? [] : [CURLOPT_RESOLVE => [$target['resolve']]],
+                'progress' => function (int $downloadTotal, int $downloaded) use (&$bytes, &$sizeExceeded): bool {
+                    $bytes = $downloaded;
+                    $sizeExceeded = $downloaded > self::MAX_RESPONSE_BYTES || $downloadTotal > self::MAX_RESPONSE_BYTES;
+
+                    return $sizeExceeded;
+                },
+                'on_headers' => function ($response): void {
+                    $length = (int) $response->getHeaderLine('Content-Length');
+
+                    if ($length > self::MAX_RESPONSE_BYTES) {
+                        throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
+                    }
+                },
+            ])->get($url);
+        } catch (Throwable $exception) {
+            if ($exception instanceof RssFeedFetchException) {
+                throw $exception;
+            }
+
+            if ($sizeExceeded || $bytes > self::MAX_RESPONSE_BYTES) {
+                throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
+            }
+
+            // The raw cause goes to the log only; staff see a safe Swedish message.
+            Log::warning('RSS feed request failed.', ['url' => $url, 'exception' => $exception]);
+
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: adressen svarade inte. Kontrollera adressen och försök igen.');
+        }
+
+        if ($response->status() === 304) {
+            return $response;
+        }
+
+        if (! $response->successful()) {
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: servern svarade med ett fel. Försök igen senare eller kontrollera adressen.');
+        }
+
+        if ((int) $response->header('Content-Length') > self::MAX_RESPONSE_BYTES) {
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
+        }
+
+        if (strlen($response->body()) > self::MAX_RESPONSE_BYTES) {
+            throw new RssFeedFetchException('Flödet kunde inte hämtas: det är större än tillåtna 2 MB. Kontrollera att adressen pekar på ett RSS-flöde.');
+        }
+
+        return $response;
     }
 
     private function createArticleIfMissing(Superblog $superblog, RssItem $rssItem): ?Article

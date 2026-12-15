@@ -29,7 +29,8 @@ class ArticleSlug
 
     private static function taken(Superblog $superblog, string $slug, ?Article $ignore): bool
     {
-        return $superblog->articles()
+        // Pages count too: their slugs share the magazine's unique index.
+        return $superblog->articlesAndPages()
             ->where(fn ($query) => $query->where('slug', $slug)->orWhere('published_slug', $slug))
             ->when($ignore !== null, fn ($query) => $query->whereKeyNot($ignore->getKey()))
             ->exists();

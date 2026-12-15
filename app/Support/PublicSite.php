@@ -82,6 +82,22 @@ class PublicSite
             : route('public.superblogs.articles.image', [$superblog, $slug]);
     }
 
+    /** One of the fixed pages in App\Support\MagazinePages, e.g. /om-oss. */
+    public static function pageUrl(Superblog $superblog, string $slug): string
+    {
+        return self::onLocalSlugRoute()
+            ? route(self::LOCAL_ROUTE_PREFIX.'pages.show', [self::localDomain($superblog), $slug])
+            : route('public.superblogs.pages.show', [$superblog, $slug]);
+    }
+
+    /** The reader search page (the builder's preview has its own, see ArticleSearch::url()). */
+    public static function searchUrl(Superblog $superblog): string
+    {
+        return self::onLocalSlugRoute()
+            ? route(self::LOCAL_ROUTE_PREFIX.'search', self::localDomain($superblog))
+            : route('public.superblogs.search', $superblog);
+    }
+
     public static function sitemapUrl(Superblog $superblog): string
     {
         return self::onLocalSlugRoute()
@@ -98,6 +114,15 @@ class PublicSite
     /** Links on a page opened through the local /superblogs/{domain} routes stay on those routes instead of a domain that does not resolve locally. */
     private static function onLocalSlugRoute(): bool
     {
-        return str_starts_with((string) request()->route()?->getName(), self::LOCAL_ROUTE_PREFIX);
+        $request = request();
+
+        // A 404 for a URL no route matched (the magazine's 404 page) has no route; locally the path tells.
+        if ($request->route() === null) {
+            return app()->environment('local')
+                && strtolower($request->getHost()) === strtolower(self::centralHost())
+                && str_starts_with($request->path(), 'superblogs/');
+        }
+
+        return str_starts_with((string) $request->route()->getName(), self::LOCAL_ROUTE_PREFIX);
     }
 }

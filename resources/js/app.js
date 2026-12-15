@@ -1870,3 +1870,37 @@ document.querySelectorAll('[data-flash]').forEach((flash) => {
     close.hidden = false;
     close.addEventListener('click', () => flash.remove());
 });
+
+// "Kopiera länk" in the share links under an article (resources/views/components/share-links.blade.php). Hidden in
+// the HTML, so it only appears where the clipboard can be used.
+if (navigator.clipboard) {
+    document.querySelectorAll('[data-copy-link-item]').forEach((item) => {
+        item.hidden = false;
+    });
+
+    document.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-copy-link]');
+        if (!button) {
+            return;
+        }
+
+        const section = button.closest('[data-share-links]');
+        const label = button.querySelector('[data-copy-link-label]');
+        const status = section?.querySelector('[data-copy-link-status]');
+
+        try {
+            await navigator.clipboard.writeText(button.dataset.copyLink);
+            label.textContent = 'Länken är kopierad';
+        } catch {
+            label.textContent = 'Kunde inte kopiera';
+        }
+        if (status) {
+            status.textContent = label.textContent;
+        }
+
+        clearTimeout(button.copyLinkTimer);
+        button.copyLinkTimer = setTimeout(() => {
+            label.textContent = 'Kopiera länk';
+        }, 2500);
+    });
+}

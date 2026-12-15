@@ -19,7 +19,9 @@
     @endif
     <title>@yield('title', $siteName)</title>
     <meta name="description" content="@yield('meta_description', '')">
-    <link rel="canonical" href="@yield('canonical', url()->current())">
+    @unless (View::hasSection('no-canonical'))
+        <link rel="canonical" href="@yield('canonical', url()->current())">
+    @endunless
     <meta property="og:type" content="@yield('og_type', 'website')">
     @hasSection('social_title')
         <meta property="og:title" content="@yield('social_title')">
@@ -37,8 +39,9 @@
 <body class="bg-paper font-body leading-[1.5] text-ink antialiased">
     <div class="mx-auto flex min-h-screen w-full max-w-[1480px] flex-col border-x border-line max-[640px]:border-x-0">
         <header>
-            <div class="flex justify-center border-b border-ink py-2.5 {{ $smallCaps }} {{ $sidePadding }}">
+            <div class="flex flex-wrap items-center justify-center gap-x-8 gap-y-1 border-b border-ink py-2.5 {{ $smallCaps }} {{ $sidePadding }}">
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+                @include('templates.partials.page-nav', ['class' => ''])
             </div>
             <div class="flex min-h-[110px] items-center justify-center border-b border-ink py-5 {{ $sidePadding }}">
                 <p class="text-center font-logo text-[clamp(40px,6vw,80px)] leading-[.85] font-normal tracking-[-.06em] text-balance wrap-anywhere">
@@ -54,6 +57,7 @@
         <footer class="border-t border-ink py-14 text-center {{ $sidePadding }}">
             <p class="font-logo text-[clamp(40px,6vw,80px)] leading-none font-normal tracking-[-.05em] wrap-anywhere">{{ $siteName }}</p>
             <small class="mt-5 block text-[12px] tracking-[.1em] text-ink/75 uppercase wrap-anywhere">&copy; {{ now()->year }} {{ $siteName }}</small>
+            @include('templates.partials.publisher', ['magazineName' => $siteName, 'class' => 'mt-3 text-[12px] text-ink/75'])
         </footer>
     </div>
 </body>

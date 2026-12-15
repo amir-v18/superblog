@@ -36,7 +36,10 @@ class ArticlePublicationCheck
         if ($article->content_format === ArticleContentFormat::BlocksV1) {
             $document = $this->documents->readFrom($article);
             $this->validateImageReferences($article, $document ?? []);
-            $this->ensureIntroductionIsLongEnough($this->renderer->introductionText($document ?? []));
+            // A page (Om oss, Kontakt, Integritetspolicy) has no card or search snippet, so its first paragraph may be short.
+            if ($article->page === null) {
+                $this->ensureIntroductionIsLongEnough($this->renderer->introductionText($document ?? []));
+            }
             $this->ensureCustomerLinksArePresent($article, $this->documentHrefs($document ?? []));
 
             return;

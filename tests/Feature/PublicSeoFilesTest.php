@@ -43,7 +43,14 @@ class PublicSeoFilesTest extends TestCase
         $xml = simplexml_load_string($response->getContent());
         $this->assertNotFalse($xml);
         $locs = array_map('strval', $xml->xpath('//*[local-name()="loc"]'));
-        $this->assertSame(['https://dagensbudbarare.se', 'https://dagensbudbarare.se/articles/live-artikel'], $locs);
+        // The home page, the live articles, then Om oss, Kontakt and Integritetspolicy.
+        $this->assertSame([
+            'https://dagensbudbarare.se',
+            'https://dagensbudbarare.se/articles/live-artikel',
+            'https://dagensbudbarare.se/om-oss',
+            'https://dagensbudbarare.se/kontakt',
+            'https://dagensbudbarare.se/integritetspolicy',
+        ], $locs);
         $response->assertSee('<lastmod>'.Carbon::parse('2026-12-05 08:30:00')->toAtomString().'</lastmod>', false);
     }
 

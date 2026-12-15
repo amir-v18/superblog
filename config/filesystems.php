@@ -38,7 +38,30 @@ return [
             'report' => false,
         ],
 
-        'article_media' => [
+        // Article images. Local files by default; ARTICLE_MEDIA_DRIVER=s3 keeps them in the private S3 bucket from the
+        // AWS_ settings, under article-media/. Either way they are served only through ArticleMediaController.
+        'article_media' => env('ARTICLE_MEDIA_DRIVER', 'local') === 's3' ? [
+            'driver' => 's3',
+            'key' => env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('AWS_DEFAULT_REGION'),
+            'bucket' => env('AWS_BUCKET'),
+            'endpoint' => env('AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'root' => 'article-media',
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ] : [
+            'driver' => 'local',
+            'root' => storage_path('app/article-media'),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
+        // The local article image folder, kept as a source for superblog:copy-article-media-to-s3.
+        'article_media_local' => [
             'driver' => 'local',
             'root' => storage_path('app/article-media'),
             'visibility' => 'private',

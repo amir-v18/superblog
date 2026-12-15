@@ -5,16 +5,31 @@ namespace App\Models;
 use App\Enums\ArticleContentFormat;
 use App\Services\WarningRecorder;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['superblog_id', 'rss_item_id', 'title', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_selected_for_publication', 'published_at'])]
+#[Fillable(['superblog_id', 'rss_item_id', 'title', 'meta_title', 'meta_description', 'author_name', 'slug', 'content', 'content_format', 'source_type', 'status', 'is_selected_for_publication', 'published_at'])]
 class Article extends Model
 {
+    /** Search-engine lengths: Google shows about 60 title characters and 155 description characters. */
+    public const META_TITLE_MAX = 70;
+
+    public const META_DESCRIPTION_MAX = 160;
+
+    /**
+     * Om oss, Kontakt and Integritetspolicy are articles with a page key (App\Support\MagazinePages). This global
+     * scope keeps them out of every ordinary article query: front pages, Innehåll, Publicera, the sitemap's article
+     * list, counts and caps. Code that wants them asks with Superblog::magazinePages() or articlesAndPages().
+     */
+    public const PAGES_SCOPE = 'withoutMagazinePages';
+
     protected static function booted(): void
     {
+        static::addGlobalScope(self::PAGES_SCOPE, fn (Builder $query) => $query->whereNull($query->qualifyColumn('page')));
+
         // Warnings tied to an article's state: a failed AI rewrite, and leftover customer text after backlink removal.
         static::updated(function (Article $article): void {
             $warnings = app(WarningRecorder::class);

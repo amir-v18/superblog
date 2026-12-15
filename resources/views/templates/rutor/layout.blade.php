@@ -19,7 +19,9 @@
     @endif
     <title>@yield('title', $siteName)</title>
     <meta name="description" content="@yield('meta_description', '')">
-    <link rel="canonical" href="@yield('canonical', url()->current())">
+    @unless (View::hasSection('no-canonical'))
+        <link rel="canonical" href="@yield('canonical', url()->current())">
+    @endunless
     <meta property="og:type" content="@yield('og_type', 'website')">
     @hasSection('social_title')
         <meta property="og:title" content="@yield('social_title')">
@@ -40,6 +42,7 @@
             <p class="min-w-0 font-logo text-[32px] leading-[.95] font-bold tracking-[-.04em] wrap-anywhere max-[760px]:text-[26px]">
                 <a href="{{ $homeUrl }}" class="hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">{{ $siteName }}</a>
             </p>
+            @include('templates.partials.page-nav', ['class' => 'pb-1 text-[11px] font-bold tracking-[.16em] uppercase ml-auto'])
             <time datetime="{{ now()->toDateString() }}" class="pb-1 text-[11px] font-bold tracking-[.16em] text-ink/75 uppercase">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
         </div>
     </header>
@@ -52,6 +55,7 @@
         <div class="{{ $width }} grid gap-2 pt-8 pb-10 {{ $sidePadding }}">
             <p class="font-logo text-[32px] leading-none font-bold tracking-[-.04em] wrap-anywhere">{{ $siteName }}</p>
             <small class="text-[13px] text-paper/85 wrap-anywhere">&copy; {{ now()->year }} {{ $siteName }}. Alla rättigheter förbehållna.</small>
+            @include('templates.partials.publisher', ['magazineName' => $siteName, 'class' => 'text-[13px] text-paper/85'])
         </div>
     </footer>
 </body>

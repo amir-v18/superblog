@@ -67,7 +67,9 @@ class SuperblogAutomationController extends Controller
         $fetchSoon = $minutes !== null && $superblog->isDirty(['rss_fetch_interval_minutes', 'rss_daily_limit']);
         $superblog->save();
         if ($fetchSoon) {
-            $superblog->rssSources()->update(['last_scheduled_fetch_at' => null]);
+            // Without the cache validators, so the next fetch reads the whole feed and can take posts skipped
+            // earlier today, now that the cap may have room.
+            $superblog->rssSources()->update(['last_scheduled_fetch_at' => null, 'etag' => null, 'last_modified' => null]);
         }
 
         return to_route('admin.superblogs.edit', [$superblog, 'flik' => 'floden'])->with('status', match (true) {

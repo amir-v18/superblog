@@ -78,7 +78,8 @@ class InredningArticlePageTest extends TestCase
 
         $sources = $this->part($html, '<aside aria-labelledby="sources-heading"');
         $this->assertStringContainsString('Varumärkets webbplats:', $sources);
-        $this->assertMatchesRegularExpression('#<a href="https://kund.example.test" rel="sponsored"[^>]*>Kund AB</a>#', $sources);
+        // It leaves the magazine, so it opens in a new tab with noopener; screen readers hear that it does.
+        $this->assertMatchesRegularExpression('#<a href="https://kund.example.test" target="_blank" rel="sponsored noopener"[^>]*>Kund AB<span class="sr-only"> \(öppnas i en ny flik\)</span></a>#', $sources);
         $this->assertStringNotContainsString('AI-bearbetad', $html);
     }
 
@@ -115,8 +116,8 @@ class InredningArticlePageTest extends TestCase
         $html = $this->publicArticle($superblog, $this->snapshotPublishedArticle($article->fresh()));
         $figure = $this->part($html, '<figure class="mt-12">');
 
-        // Only the source is named, as plain text under the photo; the photographer stays stored but unseen.
-        $this->assertStringContainsString('<small data-photo-credit>Foto: Pexels</small>', $figure);
+        // Only the source is named under the photo, linked to Pexels (no photo page stored here); the photographer stays unseen.
+        $this->assertStringContainsString('<small data-photo-credit>Foto: <a href="https://www.pexels.com" target="_blank" rel="nofollow noopener">Pexels</a></small>', $figure);
         $this->assertStringNotContainsString('Anna Berg', $html);
         $this->assertStringNotContainsString('data-ai-image-label', $figure);
 

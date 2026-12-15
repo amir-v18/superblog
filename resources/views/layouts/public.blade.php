@@ -14,7 +14,9 @@
     @if ($isPreview ?? false)
         <meta name="robots" content="noindex, nofollow">
     @endif
-    <link rel="canonical" href="@yield('canonical', url()->current())">
+    @unless (View::hasSection('no-canonical'))
+        <link rel="canonical" href="@yield('canonical', url()->current())">
+    @endunless
 
     {{-- Open Graph reuses the same sections so each page only defines its SEO values once. --}}
     <meta property="og:type" content="@yield('og_type', 'website')">
@@ -36,11 +38,8 @@
         <nav aria-label="Huvudnavigering" class="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4 px-6 py-4">
             {{-- Article pages pass their Superblog's name and homepage (the preview homepage inside the admin preview). --}}
             <a href="{{ $homeUrl ?? '#' }}" class="text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-900">{{ $siteName ?? 'Superblog' }}</a>
-            <ul class="flex items-center gap-6 text-sm font-medium">
-                <li><a href="#" class="hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-900">Nyheter</a></li>
-                <li><a href="#" class="hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-900">Guider</a></li>
-                <li><a href="#" class="hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-900">Om oss</a></li>
-            </ul>
+            {{-- Om oss, Kontakt and Integritetspolicy on magazine pages; the demo pages have none. --}}
+            @include('templates.partials.page-nav', ['class' => 'text-sm font-medium'])
             <x-site-account-links :variant="$themeName ? 'modern' : 'plain'" />
         </nav>
     </header>
@@ -53,6 +52,10 @@
     <footer class="border-t border-slate-200">
         <div class="mx-auto max-w-3xl px-6 py-6 text-sm text-slate-600">
             &copy; {{ date('Y') }} Superblog
+            {{-- Only magazine pages (the Modern article page) pass $siteName; the demo pages have no publisher. --}}
+            @isset($siteName)
+                @include('templates.partials.publisher', ['magazineName' => $siteName, 'class' => 'mt-2'])
+            @endisset
         </div>
     </footer>
 </body>

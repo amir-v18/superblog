@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['user_id', 'template_id', 'name', 'domain', 'description', 'settings', 'status', 'rss_fetch_interval_minutes', 'rss_daily_limit', 'auto_publish_rss'])]
 class Superblog extends Model
 {
+    /** A new magazine fetches its feeds every 30 minutes; the daily cap limits what that costs in AI (decided 14 December 2026). */
+    public const DEFAULT_RSS_FETCH_INTERVAL_MINUTES = 30;
+
     public const MIN_RSS_FETCH_INTERVAL = 15;
 
     public const MAX_RSS_FETCH_INTERVAL = 1440;
@@ -21,7 +24,10 @@ class Superblog extends Model
 
     public const MAX_RSS_DAILY_LIMIT = 500;
 
-    /** New magazines: scheduled fetching off, five articles a day, RSS articles publish themselves. */
+    /**
+     * Model defaults: five articles a day, RSS articles publish themselves, scheduled fetching off (null). Magazines
+     * created in admin start at DEFAULT_RSS_FETCH_INTERVAL_MINUTES instead (SuperblogController::store).
+     */
     protected $attributes = [
         'rss_daily_limit' => self::DEFAULT_RSS_DAILY_LIMIT,
         'auto_publish_rss' => true,
@@ -85,6 +91,32 @@ class Superblog extends Model
     public function rssSources(): HasMany
     {
         return $this->hasMany(RssSource::class);
+    }
+
+    /** Om oss, Kontakt and Integritetspolicy, which articles() leaves out. */
+    public function magazinePages(): HasMany
+    {
+        return $this->hasMany(Article::class)->withoutGlobalScope(Article::PAGES_SCOPE)->whereNotNull('page');
+    }
+
+    /** Ordinary articles and the magazine's pages together, for the admin routes that edit either. */
+    public function articlesAndPages(): HasMany
+    {
+        return $this->hasMany(Article::class)->withoutGlobalScope(Article::PAGES_SCOPE);
+    }
+
+    /**
+     * {article} in a route under a magazine finds pages too, so the article editor, its image and its publish
+     * button work for them. Every controller then reads the article again through articles() or articlesAndPages(),
+     * so a page never shows up where only ordinary articles belong, such as /articles/{slug}.
+     */
+    public function resolveChildRouteBinding($childType, $value, $field)
+    {
+        if ($childType === 'article') {
+            return $this->articlesAndPages()->where($field ?? 'id', $value)->first();
+        }
+
+        return parent::resolveChildRouteBinding($childType, $value, $field);
     }
 
     public function articles(): HasMany

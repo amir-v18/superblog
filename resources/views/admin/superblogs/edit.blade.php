@@ -157,7 +157,7 @@
                                             </a>
                                         </div>
                                         {{-- The count is stored RSS items, not published articles. --}}
-                                        <small class="text-[13px] text-studio-muted">{{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : 'Pausad' }}</small>
+                                        <small class="text-[13px] text-studio-muted">{{ $rssSource->is_active ? 'Aktiv · '.$rssSource->rss_items_count.' '.($rssSource->rss_items_count === 1 ? 'artikel' : 'artiklar') : ($rssSource->isPausedAfterFailures() ? 'Pausad efter '.\App\Models\RssSource::PAUSE_AFTER_FAILURES.' misslyckade hämtningar i rad · slå på igen när adressen fungerar' : 'Pausad') }}</small>
                                     </li>
                                 @endforeach
                             </ul>
@@ -231,6 +231,29 @@
                         ] as $group)
                             @include('admin.superblogs._article-section', ['group' => $group, 'superblog' => $superblog])
                         @endforeach
+
+                        {{-- Om oss, Kontakt and Integritetspolicy (App\Support\MagazinePages): edited and published in the article
+                             editor like any article, but never part of the article lists, selection or Publicera. --}}
+                        <section aria-labelledby="magazine-pages-heading" class="mt-6">
+                            <h3 id="magazine-pages-heading" class="text-sm font-semibold">Sidor</h3>
+                            <p class="mt-1 text-[13px] text-studio-muted">Länkas från sidhuvudet och sidfoten. Tills en sida har publicerats visas standardtexten.</p>
+                            <ul class="mt-3 divide-y divide-studio-line rounded-lg border border-studio-line bg-studio-panel">
+                                @foreach (\App\Support\MagazinePages::overview($superblog) as $page)
+                                    <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3.5 py-2.5">
+                                        <span class="min-w-0">
+                                            <span class="block text-sm font-medium">{{ $page['title'] }}</span>
+                                            <span class="block text-[12px] text-studio-muted">{{ match ($page['status']) {
+                                                'published' => $page['changed'] ? 'Publicerad · opublicerade ändringar' : 'Publicerad',
+                                                'draft' => 'Utkast · standardtexten visas',
+                                                default => 'Standardtext',
+                                            } }}</span>
+                                        </span>
+                                        {{-- relative: the sr-only text is absolute and must stay inside the scrolling panel, or it stretches the page. --}}
+                                        <a href="{{ route('admin.superblogs.pages.edit', [$superblog, $page['slug']]) }}" class="relative rounded-lg border border-studio-line px-3 py-1.5 text-[13px] font-medium hover:border-studio-line-bright studio-focus-ring">Redigera<span class="sr-only"> {{ $page['title'] }}</span></a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </section>
 
                         @if ($manualArticles->total() > 0 || $rssArticles->total() > 0)
                             {{-- One form for both lists. Saving never publishes; it opens Publicera. JS adds checks made on

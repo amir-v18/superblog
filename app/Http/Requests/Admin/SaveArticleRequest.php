@@ -59,6 +59,8 @@ class SaveArticleRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'author_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'meta_title' => ['sometimes', 'nullable', 'string', 'max:'.Article::META_TITLE_MAX],
+            'meta_description' => ['sometimes', 'nullable', 'string', 'max:'.Article::META_DESCRIPTION_MAX],
             'document' => [
                 $requiresDocument ? 'required' : 'sometimes',
                 'string',
@@ -160,6 +162,8 @@ class SaveArticleRequest extends FormRequest
         return [
             'title' => 'artikeltitel',
             'author_name' => 'författarnamn',
+            'meta_title' => 'metatitel',
+            'meta_description' => 'metabeskrivning',
             'document' => 'artikelinnehåll',
             'content' => 'artikelinnehåll',
             'image' => 'artikelbild',

@@ -35,8 +35,9 @@
          quotes, a newsletter, social links and reader accounts. --}}
     <div class="mx-auto flex min-h-screen w-full max-w-[1480px] flex-col border-x border-line max-[640px]:border-x-0">
         <header>
-            <div class="flex justify-center border-b border-ink py-2.5 {{ $smallCaps }} {{ $sidePadding }}">
+            <div class="flex flex-wrap items-center justify-center gap-x-8 gap-y-1 border-b border-ink py-2.5 {{ $smallCaps }} {{ $sidePadding }}">
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd D MMMM YYYY') }}</time>
+                @include('templates.partials.page-nav', ['class' => ''])
             </div>
             {{-- The magazine name is the page's single H1. A single word wider than the screen is broken, here and in
                  the footer, so the page never scrolls sideways. --}}
@@ -176,6 +177,7 @@
         <footer class="border-t border-ink py-14 text-center {{ $sidePadding }}">
             <p class="font-logo text-[clamp(40px,6vw,80px)] leading-none font-normal tracking-[-.05em] wrap-anywhere"><span data-live-name>{{ $superblog->name }}</span></p>
             <small class="mt-5 block text-[12px] tracking-[.1em] text-ink/75 uppercase wrap-anywhere">&copy; {{ now()->year }} <span data-live-name>{{ $superblog->name }}</span></small>
+            @include('templates.partials.publisher', ['magazineName' => $superblog->name, 'class' => 'mt-3 text-[12px] text-ink/75'])
         </footer>
     </div>
 </body>

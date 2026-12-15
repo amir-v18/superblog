@@ -60,7 +60,7 @@ class InredningFrontPageTest extends TestCase
         $this->assertStringContainsString('Manuella artiklar visas här när de publiceras.', $html);
         $this->assertStringNotContainsString('Unselected story', $html);
         $this->assertSame(1, substr_count($html, '<h1'));
-        $this->assertSame(3, substr_count($html, 'data-live-name'));
+        $this->assertSame(4, substr_count($html, 'data-live-name')); // + the publisher line in the footer
 
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
         $this->assertStringContainsString('href="'.route('admin.superblogs.preview.article', [$superblog, $story1]).'"', $lead);
@@ -211,7 +211,7 @@ class InredningFrontPageTest extends TestCase
         $this->assertStringContainsString('Äldre artiklar', $older);
 
         // Exactly nine articles fit on one page, so there are no page links.
-        $superblog->articles()->whereIn('title', array_map(fn (int $number): string => "Story {$number}", range(10, 20)))->delete();
+        $superblog->articles()->whereIn('title', array_map(fn (int $number): string => "Story {$number}", range(10, 20)))->get()->each->delete();
         $this->assertStringNotContainsString('<nav aria-label="Sidor"', $this->publicPage($superblog));
     }
 

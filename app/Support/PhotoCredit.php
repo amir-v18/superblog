@@ -5,8 +5,10 @@ namespace App\Support;
 use App\Models\Media;
 
 /**
- * The credit line under a royalty-free photo: "Foto: Pexels" or "Foto: Pixabay", plain text without links
- * (decided 10 December 2026). The photographer and addresses stay stored on the Media row.
+ * The credit line under a royalty-free photo: "Foto: Pexels" or "Foto: Pixabay", where the service name links to the
+ * photo's page (the services' API terms ask for a link; decided 15 December 2026, kept minimal). The link opens in a
+ * new tab and is nofollow, so it passes no SEO weight. A stored address outside the service's own site is never
+ * linked; the service's front page is used instead. The photographer stays stored on the Media row.
  */
 class PhotoCredit
 {
@@ -19,6 +21,14 @@ class PhotoCredit
             return '';
         }
 
-        return '<small data-photo-credit>Foto: '.e($source).'</small>';
+        $home = $source === 'Pexels' ? 'https://www.pexels.com' : 'https://pixabay.com';
+        $url = $value('source_url');
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        $domain = strtolower($source).'.com';
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https' || ($host !== $domain && ! str_ends_with($host, '.'.$domain))) {
+            $url = $home;
+        }
+
+        return '<small data-photo-credit>Foto: <a href="'.e($url).'" target="_blank" rel="nofollow noopener">'.e($source).'</a></small>';
     }
 }

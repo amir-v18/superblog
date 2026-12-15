@@ -5,7 +5,9 @@ namespace Tests\Feature\Admin;
 use App\Models\Superblog;
 use App\Models\Template;
 use App\Models\User;
+use App\Support\RssFeedDnsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -17,6 +19,9 @@ class RssSourceManagementTest extends TestCase
     {
         parent::setUp();
         Queue::fake();
+        // A new feed or address is test-fetched before it is saved; every address here answers with a valid feed.
+        $this->mock(RssFeedDnsResolver::class)->shouldReceive('resolve')->andReturn(['93.184.216.34']);
+        Http::fake(['*' => Http::response('<?xml version="1.0"?><rss version="2.0"><channel><title>Feed</title></channel></rss>')]);
     }
 
     public function test_admin_can_list_create_edit_and_delete_rss_sources(): void

@@ -177,6 +177,8 @@ class ArticleRewriteProviderAdaptersTest extends TestCase
         return [
             'title' => 'Rewritten title',
             'introduction' => 'A faithful introduction.',
+            'meta_title' => 'Rewritten search title',
+            'meta_description' => 'A short search description of the rewritten article.',
             'image_keywords' => 'space telescope night sky',
             'sections' => [[
                 'heading' => 'Details',

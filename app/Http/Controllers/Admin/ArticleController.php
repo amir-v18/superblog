@@ -136,6 +136,7 @@ class ArticleController extends Controller
                     'rss_item_id' => null,
                     'title' => $validated['title'],
                     'author_name' => $authorName,
+                    ...$this->metaFields($validated),
                     'slug' => ArticleSlug::forTitle($lockedSuperblog, $validated['title']),
                     'content' => '',
                     'content_format' => ArticleContentFormat::BlocksV1,
@@ -631,10 +632,12 @@ class ArticleController extends Controller
                 if (array_key_exists('author_name', $validated)) {
                     $article->author_name = $validated['author_name'];
                 }
+                $article->fill($this->metaFields($validated));
                 if ($links !== null) {
                     $this->syncArticleLinks($article, $links);
                 }
-                $this->syncCustomerLinks($article, $customerLinks);
+                // Links on a page (for example to IMY in Integritetspolicy) are ordinary links, not customer links.
+                $this->syncCustomerLinks($article, $article->page === null ? $customerLinks : []);
 
                 $article->save();
                 $this->publishAfterSaveIfRequested($article, $publishAfterSave, $htmlSanitizer, $contentStructure, $documents, $snapshots, $publishedOldPath);
@@ -706,6 +709,8 @@ class ArticleController extends Controller
     {
         Gate::authorize('manageArticles', $superblog);
         $article = $this->articleForSuperblog($superblog, $article);
+        // A magazine has exactly one of each page.
+        abort_if($article->page !== null, 404);
 
         $copy = $duplicator->duplicate($article);
 
@@ -1201,7 +1206,8 @@ class ArticleController extends Controller
 
     private function articleForSuperblog(Superblog $superblog, Article $article, bool $lock = false): Article
     {
-        $query = $superblog->articles()->with('rssItem.rssSource')->whereKey($article->getKey());
+        // Pages too, so the editor and its publish button work for Om oss, Kontakt and Integritetspolicy.
+        $query = $superblog->articlesAndPages()->with('rssItem.rssSource')->whereKey($article->getKey());
 
         if ($lock) {
             $query->lockForUpdate();
@@ -1214,5 +1220,20 @@ class ArticleController extends Controller
         }
 
         return $article;
+    }
+
+    /**
+     * The search-engine title and description from the form; an empty field is stored as null, so the page falls back
+     * to the title and the introduction. A form without the fields (pages) changes nothing.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, ?string>
+     */
+    private function metaFields(array $validated): array
+    {
+        return collect(['meta_title', 'meta_description'])
+            ->filter(fn (string $field): bool => array_key_exists($field, $validated))
+            ->mapWithKeys(fn (string $field): array => [$field => trim(preg_replace('/\s+/u', ' ', (string) $validated[$field]) ?? '') ?: null])
+            ->all();
     }
 }

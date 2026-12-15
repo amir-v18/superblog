@@ -67,7 +67,7 @@ class AventyrFrontPageTest extends TestCase
         $this->assertStringContainsString('Manuella artiklar visas här när de publiceras.', $html);
         $this->assertStringNotContainsString('Unselected story', $html);
         $this->assertSame(1, substr_count($html, '<h1'));
-        $this->assertSame(3, substr_count($html, 'data-live-name'));
+        $this->assertSame(4, substr_count($html, 'data-live-name')); // + the publisher line in the footer
 
         $story1 = Article::where('title', 'Story 1')->firstOrFail();
         $this->assertStringContainsString('href="'.route('admin.superblogs.preview.article', [$superblog, $story1]).'"', $cover);
@@ -238,7 +238,7 @@ class AventyrFrontPageTest extends TestCase
         $this->assertStringContainsString('grid grid-cols-3', $older);
 
         // Exactly nine articles fit on one page, so there are no page links.
-        $superblog->articles()->whereIn('title', ['Story 10', 'Story 11', 'Story 12', 'Story 13', 'Story 14', 'Story 15', 'Story 16', 'Story 17', 'Story 18', 'Story 19', 'Story 20'])->delete();
+        $superblog->articles()->whereIn('title', ['Story 10', 'Story 11', 'Story 12', 'Story 13', 'Story 14', 'Story 15', 'Story 16', 'Story 17', 'Story 18', 'Story 19', 'Story 20'])->get()->each->delete();
         $this->assertStringNotContainsString('<nav aria-label="Sidor"', $this->publicPage($superblog));
     }
 
@@ -381,9 +381,9 @@ class AventyrFrontPageTest extends TestCase
 
     private function assertNothingIsMadeUp(string $html): void
     {
-        // No menu, search, sections, reading times, photo credits, quotes, newsletter, social links or reader
+        // No menu, sections, reading times, photo credits, quotes, newsletter, social links or reader
         // accounts exist, so none of them may appear.
-        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Meny', 'Sök', 'min läsning', 'Foto', 'Instagram', 'YouTube', 'Fältanteckning', 'Brev från'] as $absent) {
+        foreach (['data-account-link', 'Logga in', 'Prenumerera', 'Meny', 'min läsning', 'Foto', 'Instagram', 'YouTube', 'Fältanteckning', 'Brev från'] as $absent) {
             $this->assertStringNotContainsString($absent, $html);
         }
     }

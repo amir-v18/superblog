@@ -59,7 +59,9 @@ class ArticleImageService
         return <<<PROMPT
         Create a wide editorial illustration for an online magazine article.
         Style: modern editorial illustration, clearly drawn or painted, not photorealistic and not a photograph.
-        Rules: no text, letters, numbers, logos or watermarks. Do not depict real, identifiable people or their likeness;
+        Rules: no text, letters, numbers, logos or watermarks. No brands: do not show or name any brand, trademark,
+        company, product name or recognizable branded product, packaging or design, even if the article names one;
+        show a generic, unbranded version of the object instead. Do not depict real, identifiable people or their likeness;
         use symbolic objects, places or anonymous figures instead. Do not depict a specific real event as if documented.
         Show the article's theme, not its claims.
 
@@ -69,9 +71,20 @@ class ArticleImageService
         PROMPT;
     }
 
+    /** Alt text describes the picture briefly; screen readers read all of it, so it is kept to a dozen words. */
+    public const ALT_TEXT_MAX_WORDS = 12;
+
     public function altText(string $title): string
     {
-        return Str::limit('AI-genererad illustration: '.trim($title), 255, '…');
+        return self::shortAltText('AI-genererad illustration: '.trim($title));
+    }
+
+    /** One line of at most ALT_TEXT_MAX_WORDS words, cut at a word with "…", and within the 255-character column. */
+    public static function shortAltText(string $text): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+
+        return Str::limit(Str::words($text, self::ALT_TEXT_MAX_WORDS, '…'), 255, '…');
     }
 
     /** Re-encodes to JPEG (drops any metadata) and scales down to MAX_WIDTH. Also used for found photos. */

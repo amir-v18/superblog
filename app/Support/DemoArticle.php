@@ -43,8 +43,9 @@ class DemoArticle
                 'product' => ['url' => 'https://example.com/produkt', 'anchor_text' => 'Exempelprodukten'],
             ],
             'sources' => [
-                ['name' => 'Exempelkällan: Regnet försenar skörden', 'url' => 'https://example.com/nyheter/regn-skord'],
-                ['name' => 'Exempelinstitutet: Nederbörd i september', 'url' => 'https://example.org/statistik/nederbord'],
+                // The same shape as ArticlePage gives a real article: who published it, the headline, the address and the date.
+                ['publisher' => 'Exempelkällan', 'name' => 'Regnet försenar skörden', 'url' => 'https://example.com/nyheter/regn-skord', 'published_at' => Carbon::parse('2026-09-14 08:00')],
+                ['publisher' => 'Exempelinstitutet', 'name' => 'Nederbörd i september', 'url' => 'https://example.org/statistik/nederbord', 'published_at' => null],
             ],
         ];
     }

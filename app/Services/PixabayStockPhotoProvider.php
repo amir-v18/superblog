@@ -58,10 +58,24 @@ class PixabayStockPhotoProvider implements StockPhotoProvider
                 'page_url' => $hit['pageURL'],
                 'credit_name' => $hit['user'],
                 'credit_url' => isset($hit['user_id']) ? 'https://pixabay.com/users/'.rawurlencode($hit['user']).'-'.(int) $hit['user_id'].'/' : $hit['pageURL'],
-                'alt' => is_string($hit['tags'] ?? null) ? $hit['tags'] : '',
+                // Pixabay has no description, only a long, repetitive tag list: the first three different tags describe the
+                // photo well enough and keep the alt text short (decided 14 December 2026).
+                'alt' => is_string($hit['tags'] ?? null) ? $this->firstTags($hit['tags']) : '',
             ];
         }
 
         return $photos;
+    }
+
+    private function firstTags(string $tags): string
+    {
+        $unique = collect(explode(',', $tags))
+            ->map(fn (string $tag): string => trim($tag))
+            ->filter()
+            ->unique(fn (string $tag): string => mb_strtolower($tag))
+            ->take(3)
+            ->implode(', ');
+
+        return Str::ucfirst($unique);
     }
 }

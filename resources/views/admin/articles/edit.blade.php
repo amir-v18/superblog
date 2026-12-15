@@ -1,5 +1,8 @@
 @extends('layouts.admin')
 @use('App\Support\Theme')
+{{-- Om oss, Kontakt and Integritetspolicy are articles too (App\Support\MagazinePages); a magazine has exactly one of each,
+     so they cannot be duplicated or deleted, and they have no byline or customer links. --}}
+@php($isPage = $article->page !== null)
 
 @section('title', ($isCreating ? 'Skapa ny artikel' : ($article->status === 'draft' ? 'Redigera utkast' : 'Redigera artikel')).($article->title ? ' · '.$article->title : ''))
 
@@ -12,7 +15,7 @@
         <a href="{{ route('admin.superblogs.edit', [$superblog, 'flik' => 'innehall']) }}" class="text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Till Innehåll</a>
     @endif
     {{-- The page's only h1. The article title below looks like the public h1 but is an input, so it is a textbox here. --}}
-    <h1 class="mt-4 text-3xl font-semibold tracking-tight">{{ $isCreating ? 'Ny manuell artikel' : ($article->status === 'draft' ? 'Redigera utkast' : 'Redigera artikel') }}</h1>
+    <h1 class="mt-4 text-3xl font-semibold tracking-tight">{{ $isPage ? 'Redigera sida' : ($isCreating ? 'Ny manuell artikel' : ($article->status === 'draft' ? 'Redigera utkast' : 'Redigera artikel')) }}</h1>
     <p class="mt-2 text-studio-muted">{{ $superblog->name }}</p>
 
     @if ($errors->any())
@@ -78,8 +81,8 @@
                         <p class="text-xs font-semibold uppercase tracking-[.12em] text-studio-muted">Artikelredigerare</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel' }}</span>
-                        @unless ($isCreating)
+                        <span class="rounded-full border border-studio-line px-3 py-1 text-xs text-studio-muted">{{ $isPage ? 'Sida' : ($article->source_type === 'rss' ? 'RSS-artikel' : 'Manuell artikel') }}</span>
+                        @unless ($isCreating || $isPage)
                             {{-- Submits the separate form below the editor: forms cannot be nested. Copies the saved version. --}}
                             <button type="submit" form="duplicate-article" title="Skapar ett nytt utkast från den sparade versionen" class="rounded-lg border border-studio-line px-3 py-1.5 text-sm font-medium hover:border-studio-line-bright studio-focus-ring">Duplicera</button>
                             {{-- Opens the confirmation dialog below the editor; nothing is deleted without it. --}}
@@ -136,8 +139,10 @@
                                 <span data-required-marker="title" class="mt-2 text-lg font-semibold text-studio-bad" aria-hidden="true">*</span>
                             </div>
                             <div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink opacity-45">
+                                @unless ($isPage)
                                 <label for="article-author-name">Av</label>
                                 <input id="article-author-name" name="author_name" type="text" maxlength="255" value="{{ old('author_name', $article->author_name ?? ($isCreating ? $superblog->editorialByline() : '')) }}" placeholder="{{ $superblog->editorialByline() }}" aria-label="Artikelns författarnamn" class="min-w-10 max-w-full field-sizing-content border-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink outline-none focus:border-primary focus:ring-0">
+                                @endunless
                                 <span>Skapad: {{ ($article->created_at ?? now())->locale('sv')->isoFormat('D MMM YYYY') }}</span>
                             </div>
                         </header>
@@ -245,6 +250,7 @@
                  shown under Källor. --}}
             {{-- Only for going live: a published article can be updated without them (see ensureCustomerLinksArePresent). --}}
             @php($customerLinksRequired = $article->source_type !== 'rss' && $article->status !== 'published')
+            @unless ($isPage)
             <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-backlinks-heading" @if ($customerLinksRequired) data-customer-links-required @endif>
                 <h2 id="editor-backlinks-heading" class="text-sm font-semibold">Kundlänkar</h2>
                 @if ($customerLinksRequired)
@@ -271,6 +277,26 @@
                     </div>
                 </div>
             </section>
+            @endunless
+
+            {{-- Search-engine title and description. The AI rewrite fills them; an empty field falls back to the title
+                 and the introduction, as the placeholders show. Pages keep their own fixed metadata. --}}
+            @unless ($isPage)
+            <section class="rounded-xl border border-studio-line bg-studio-panel p-5" aria-labelledby="editor-seo-heading">
+                <h2 id="editor-seo-heading" class="text-sm font-semibold">Sökmotorer</h2>
+                <p class="mt-1 text-sm text-studio-muted">Visas i Googles sökresultat. Lämna tomt för att använda rubriken och ingressen.</p>
+                <div class="mt-4 max-w-xl space-y-3">
+                    <label class="block text-sm font-medium" for="meta-title">Metatitel <span class="font-normal text-studio-muted">(högst {{ \App\Models\Article::META_TITLE_MAX }} tecken)</span>
+                        <input id="meta-title" name="meta_title" type="text" maxlength="{{ \App\Models\Article::META_TITLE_MAX }}" value="{{ old('meta_title', $article->meta_title) }}" placeholder="{{ $article->title }}" class="mt-1 h-11 w-full rounded-lg border border-studio-line bg-studio-bg px-3 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">
+                    </label>
+                    <label class="block text-sm font-medium" for="meta-description">Metabeskrivning <span class="font-normal text-studio-muted">(högst {{ \App\Models\Article::META_DESCRIPTION_MAX }} tecken)</span>
+                        <textarea id="meta-description" name="meta_description" rows="3" maxlength="{{ \App\Models\Article::META_DESCRIPTION_MAX }}" placeholder="Hämtas från ingressen" class="mt-1 w-full rounded-lg border border-studio-line bg-studio-bg px-3 py-2 text-studio-ink focus-visible:outline-2 focus-visible:outline-studio-brand">{{ old('meta_description', $article->meta_description) }}</textarea>
+                    </label>
+                    @error('meta_title')<p class="text-sm font-semibold text-studio-bad">{{ $message }}</p>@enderror
+                    @error('meta_description')<p class="text-sm font-semibold text-studio-bad">{{ $message }}</p>@enderror
+                </div>
+            </section>
+            @endunless
 
             <div class="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap justify-end gap-3 border-t border-studio-line bg-studio-bg px-4 py-3 shadow-lg sm:-mx-6 sm:px-6">
                 {{-- Leaves without saving; the browser's unsaved-changes warning still asks first when there are edits. --}}
@@ -280,7 +306,7 @@
                 <button type="submit" name="publish_after_save" value="1" data-save-publish-article class="rounded-lg bg-studio-brand px-5 py-3 text-sm font-semibold text-studio-on-brand hover:bg-studio-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-brand">Spara och publicera</button>
             </div>
         </form>
-        @unless ($isCreating)
+        @unless ($isCreating || $isPage)
             <form id="duplicate-article" method="POST" action="{{ route('admin.superblogs.articles.duplicate', [$superblog, $article]) }}" hidden>
                 @csrf
             </form>
@@ -298,7 +324,7 @@
         </section>
     @endif
 
-    @unless ($isCreating)
+    @unless ($isCreating || $isPage)
         {{-- A plain form (not data-article-delete-form, which updates the list in place): after deleting, the
              controller returns to the magazine's Innehåll tab. data-leaves-editor skips the unsaved-changes warning,
              since the deletion was just confirmed. --}}

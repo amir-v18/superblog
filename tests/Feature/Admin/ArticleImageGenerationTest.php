@@ -15,6 +15,7 @@ use App\Services\ArticleRewriteDispatcher;
 use App\Services\ArticleRewriteService;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleWorkingFingerprint;
+use App\Support\PhotoCredit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -310,19 +311,32 @@ class ArticleImageGenerationTest extends TestCase
         $this->assertSame('published', $article->fresh()->status);
         $superblog->update(['status' => 'published']);
         $this->get(route('public.superblogs.articles.show', [$superblog, $article->fresh()]))->assertOk()
-            ->assertSee('<small data-photo-credit>Foto: Pexels</small>', false)
+            ->assertSee('<small data-photo-credit>Foto: <a href="https://www.pexels.com/photo/ferry-123/" target="_blank" rel="nofollow noopener">Pexels</a></small>', false)
             ->assertDontSee('Anna Berg')
             ->assertDontSee('AI-genererad bild');
+
+        // An address outside the service's own site is never linked; the service's front page is used instead.
+        $this->assertStringContainsString('href="https://www.pexels.com"', PhotoCredit::html(['source_name' => 'Pexels', 'source_url' => 'https://evil.example/pexels.com']));
+        $this->assertStringContainsString('href="https://pixabay.com"', PhotoCredit::html(['source_name' => 'Pixabay', 'source_url' => 'javascript:alert(1)']));
+    }
+
+    public function test_alt_texts_are_at_most_twelve_words(): void
+    {
+        $this->assertSame('AI-genererad illustration: En mycket lång rubrik som fortsätter med ord efter ord…',
+            app(ArticleImageService::class)->altText('En mycket lång rubrik som fortsätter med ord efter ord efter ord efter ord'));
+        $this->assertSame('A ferry in the archipelago', ArticleImageService::shortAltText("  A ferry  in the\narchipelago "));
     }
 
     public function test_pixabay_is_tried_when_pexels_finds_nothing_and_ai_when_neither_does(): void
     {
         config(['services.stock_photos.pexels.api_key' => 'pexels-key', 'services.stock_photos.pixabay.api_key' => 'pixabay-key']);
-        $this->pixabayHits = [['pageURL' => 'https://pixabay.com/photos/ferry-42/', 'largeImageURL' => 'https://pixabay.com/get/ferry.jpg', 'user' => 'Olle', 'user_id' => 7, 'tags' => 'ferry, sea']];
+        $this->pixabayHits = [['pageURL' => 'https://pixabay.com/photos/ferry-42/', 'largeImageURL' => 'https://pixabay.com/get/ferry.jpg', 'user' => 'Olle', 'user_id' => 7, 'tags' => 'ferry, Sea, sea, boat, archipelago, sea, ferry, summer']];
         [, , $article] = $this->rewrittenRssArticle();
         $this->runImageJob($article);
         $image = $article->fresh()->image;
         $this->assertSame(['Pixabay', 'Olle', 'https://pixabay.com/users/Olle-7/'], [$image->source_name, $image->credit_name, $image->credit_url]);
+        // Pixabay only has a long, repetitive tag list: the alt text is its first three different tags.
+        $this->assertSame('Ferry, Sea, boat', $image->alt_text);
 
         // Nothing found anywhere, or a download from an unknown host: the AI illustration as before.
         $this->pixabayHits = [];

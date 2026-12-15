@@ -56,6 +56,7 @@
             <h1 class="px-2 pt-1 pb-2 text-center font-logo text-[clamp(46px,8.2cqw,112px)] leading-none font-normal tracking-[-.01em] text-balance wrap-anywhere @max-[640px]:text-[clamp(44px,15cqw,64px)]"><span data-live-name>{{ $superblog->name }}</span></h1>
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t-4 border-b border-double border-line px-1 py-1.5 font-caps text-xs tracking-[.14em] uppercase @max-[640px]:justify-center @max-[640px]:text-[10px]">
                 <time datetime="{{ now()->toDateString() }}">{{ now()->locale('sv')->isoFormat('dddd[en den] D MMMM YYYY') }}</time>
+                @include('templates.partials.page-nav', ['class' => ''])
                 <x-site-account-links variant="classic" />
             </div>
             @if ($isFirstPage)
@@ -225,6 +226,7 @@
         <footer class="mt-[22px] border-t-4 border-double border-line pt-2.5">
             <x-classic.ornament decorative>❖ ❖ ❖</x-classic.ornament>
             <p class="mt-3.5 text-center font-caps text-xs tracking-[.16em] text-muted uppercase wrap-anywhere">&copy; {{ now()->year }} <span data-live-name>{{ $superblog->name }}</span></p>
+            @include('templates.partials.publisher', ['magazineName' => $superblog->name, 'class' => 'mt-2 text-center font-body text-xs text-muted'])
         </footer>
     </div>
 </body>

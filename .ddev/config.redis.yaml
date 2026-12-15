@@ -1,0 +1,3 @@
+# Points Laravel at the DDEV Redis service (docker-compose.redis.yaml). Set CACHE_STORE=redis in .env to use it.
+web_environment:
+  - REDIS_HOST=redis

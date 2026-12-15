@@ -37,6 +37,19 @@
     if ($author) {
         $jsonLd['author'] = [['@type' => 'Person', 'name' => $author]];
     }
+
+    // The RSS sources the article was rewritten from (Källor), as the works it is based on. The brand link is a
+    // customer link, not a source, so it is left out.
+    $sources = $article['sources'] ?? [];
+    if ($sources !== []) {
+        $jsonLd['isBasedOn'] = array_map(fn (array $source): array => array_filter([
+            '@type' => 'NewsArticle',
+            'headline' => \Illuminate\Support\Str::limit($source['name'], 110, '…', preserveWords: true),
+            'url' => $source['url'],
+            'publisher' => ['@type' => 'Organization', 'name' => $source['publisher']],
+            'datePublished' => ($source['published_at'] ?? null)?->toIso8601String(),
+        ]), $sources);
+    }
 @endphp
 
 @push('head')
