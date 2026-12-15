@@ -6,6 +6,7 @@ use App\Models\Article;
 use App\Models\Superblog;
 use App\Support\ArticlePublicationSnapshot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\CreatesSuperblogs;
 use Tests\TestCase;
@@ -54,6 +55,43 @@ class FrontPageCacheTest extends TestCase
         // Other query strings get the cached page 1; page 2 is its own entry, rendered fresh, so it is now past the end.
         $this->get($url.'?utm_source=nyhetsbrev')->assertOk()->assertSee('Nyhet nummer 1');
         $this->get($url.'?sida=2')->assertNotFound();
+    }
+
+    public function test_a_redis_outage_falls_back_to_the_database_and_never_blocks_publishing(): void
+    {
+        // Redis on a closed port: CACHE_STORE=failover must carry on with the database cache.
+        config([
+            'cache.default' => 'failover',
+            'database.redis.cache.port' => 1,
+            'database.redis.cache.max_retries' => 0,
+            'database.redis.default.port' => 1,
+            'database.redis.default.max_retries' => 0,
+        ]);
+        $superblog = $this->magazine();
+        $url = route('public.superblogs.show', $superblog);
+
+        $this->published($superblog, 'Första nyheten');
+        $this->get($url)->assertOk()->assertSee('Första nyheten');
+        $this->published($superblog, 'Andra nyheten');
+        $this->get($url)->assertOk()->assertSee('Andra nyheten');
+        // Search is rate limited through the cache too.
+        $this->get(route('public.superblogs.search', [$superblog, 'q' => 'nyheten']))->assertOk()->assertSee('Andra nyheten');
+    }
+
+    public function test_emptying_a_feeds_items_clears_the_cache(): void
+    {
+        $superblog = $this->magazine();
+        $feed = $superblog->rssSources()->create(['name' => 'Skogsnytt', 'url' => 'https://feeds.example.test/rss.xml', 'is_active' => true]);
+        $feed->rssItems()->create(['title' => 'Original', 'url' => 'https://news.example.test/a', 'content' => 'Text.']);
+        $url = route('public.superblogs.show', $superblog);
+        $this->get($url)->assertOk();
+        $before = Cache::get('front-page-version:'.$superblog->getKey());
+
+        $this->actingAs($superblog->user)
+            ->delete(route('admin.superblogs.rss-sources.items.clear.destroy', [$superblog, $feed]))
+            ->assertRedirect();
+
+        $this->assertNotSame($before, Cache::get('front-page-version:'.$superblog->getKey()));
     }
 
     private function magazine(): Superblog

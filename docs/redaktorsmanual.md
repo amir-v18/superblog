@@ -6,7 +6,7 @@ För dig som skriver och publicerar artiklar i Pressverket.
 
 1. Logga in med **Logga in med Google**.
 2. Första gången väntar kontot på godkännande. En admin godkänner dig och ger dig magasin under **Personal**.
-3. Öppna ett magasin från översikten. Förhandsvisningen visar magasinet som läsaren ser det, även opublicerade artiklar.
+3. Öppna ett magasin från översikten. Förhandsvisningen visar magasinet som läsaren ser det. Är magasinet offline visar den i stället de artiklar som är valda för publicering, i sin sparade version.
 
 Som redaktör arbetar du i flikarna **Innehåll**, **Skriv artikel** och **Publicera**. Flöden, automatik, utseende och att sätta ett magasin online sköts av admin.
 

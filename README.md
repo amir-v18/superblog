@@ -45,7 +45,7 @@ Copy the keys you need from `.env.example` into `.env`. Real keys never go into 
 | `PEXELS_API_KEY`, `PIXABAY_API_KEY` | Free photos, tried before an AI image. Optional. |
 | `CENTRAL_HOST` | Host of the admin. Empty means the host of `APP_URL`. |
 | `ARTICLE_MEDIA_DRIVER` | `s3` keeps article images in a private S3 bucket (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`). Default `local`. |
-| `CACHE_STORE` | `redis` (DDEV sets `REDIS_HOST=redis`; on Forge use `127.0.0.1`). `database` also works, only slower. |
+| `CACHE_STORE` | `failover`: Redis first, the database if Redis does not answer (DDEV sets `REDIS_HOST=redis`; on Forge use `127.0.0.1`). |
 
 The publisher shown on every magazine (name, email, org. number) is set in `config/publisher.php`.
 
@@ -82,7 +82,7 @@ ddev stop                                # stop; the database is kept
 
 ### First time
 
-1. **Server:** create a Forge server on AWS with PHP 8.5, MySQL 8, Redis and Node.js 24. Create a database.
+1. **Server:** create a Forge server on AWS with PHP 8.5, MySQL 8, Redis and Node.js 24. Create a database. Check that PHP has the Redis extension: `php -m | grep redis` should print `redis` (Forge installs phpredis; if it is missing, install `php8.5-redis`).
 2. **S3:** create a private bucket (block all public access) and an IAM user that can read, write and delete in it.
 3. **Site:** create the site for `www.pressverket.se`, connect this GitHub repository, branch `main`.
 4. **Environment** (Forge → site → Environment). Start from `.env.example` and set:
@@ -93,7 +93,7 @@ ddev stop                                # stop; the database is kept
    | `APP_KEY` | Forge usually fills it in. If empty: run `ddev artisan key:generate --show` locally and paste the result. |
    | `APP_URL` | `https://www.pressverket.se` |
    | `DB_CONNECTION`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | `mysql` and the Forge database |
-   | `CACHE_STORE` / `REDIS_HOST` | `redis` / `127.0.0.1` |
+   | `CACHE_STORE` / `REDIS_HOST` | `failover` / `127.0.0.1` |
    | `ARTICLE_MEDIA_DRIVER` and `AWS_*` | `s3` and the bucket from step 2 |
    | `GOOGLE_*` | redirect `https://www.pressverket.se/auth/google/callback` |
    | `OPENAI_API_KEY`, `PEXELS_API_KEY`, `PIXABAY_API_KEY` | your keys |
@@ -107,6 +107,7 @@ ddev stop                                # stop; the database is kept
    npm ci && npm run build
    $FORGE_PHP artisan migrate --force
    $FORGE_PHP artisan optimize
+   $FORGE_PHP artisan cache:clear
    $FORGE_PHP artisan queue:restart
    ```
 
@@ -133,11 +134,11 @@ Point the domain (and its `www` twin) to the server in DNS, add both names to th
 
 ### Every release
 
-Merge to `main` and click **Deploy** (or turn on Quick Deploy). New templates arrive through a migration, so no extra step is needed. The front page cache needs no clearing: a new build gives fresh pages.
+Merge to `main` and click **Deploy** (or turn on Quick Deploy). New templates arrive through a migration, so no extra step is needed. The deploy script clears the cache, so the front pages show the new release at once.
 
 ### Moving existing images to S3
 
-Only for a server that already has images in `storage/app/article-media`: set `ARTICLE_MEDIA_DRIVER=s3` and the `AWS_` lines, deploy, then run `php artisan superblog:copy-article-media-to-s3`. Details in [Images in S3](#images-in-s3).
+Only for a server that already has images in `storage/app/article-media`: set `ARTICLE_MEDIA_DRIVER=s3` and the `AWS_` lines, deploy, then run `php artisan superblog:copy-article-media-to-s3`. Back up `storage/app/article-media` before you ever delete it. Details in [Images in S3](#images-in-s3).
 
 ## Add a new AI provider
 
@@ -171,13 +172,14 @@ Moving an existing server to S3:
 1. Create a private bucket and an IAM user that can read, write and delete in it. Set the `AWS_` lines and `ARTICLE_MEDIA_DRIVER=s3`.
 2. `php artisan config:clear`, then `php artisan superblog:copy-article-media-to-s3 --dry-run` to see what would be copied.
 3. `php artisan superblog:copy-article-media-to-s3`. It copies with the same paths, skips files already there and never deletes local files, so it is safe to run again.
-4. Check images in the admin and on a magazine. Restart the queue worker. Only then remove `storage/app/article-media` yourself.
+4. Check images in the admin and on a magazine. Restart the queue worker.
+5. Keep a backup of `storage/app/article-media` (for example a zip downloaded from the server). Only then remove the folder yourself.
 
 Images uploaded between switching the setting and running the copy go straight to S3; run the copy right after switching.
 
 ## Front page cache
 
-A published magazine's front page is cached as finished HTML (`App\Support\FrontPageCache`) for up to 10 minutes. Saving an article, the magazine, an image, a feed or a template clears that magazine's cache, so publishing shows at once. A new build or a new day also gives fresh pages. To clear everything by hand: `ddev artisan cache:clear`.
+A published magazine's front page is cached as finished HTML (`App\Support\FrontPageCache`) for up to 10 minutes. Saving an article, the magazine, an image, a feed or a template clears that magazine's cache, so publishing shows at once. A new day and every deploy (`cache:clear` in the deploy script) also give fresh pages. If Redis is down, the site keeps working on the database cache. To clear everything by hand: `ddev artisan cache:clear`.
 
 ## Troubleshooting
 

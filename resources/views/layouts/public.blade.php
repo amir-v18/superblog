@@ -14,7 +14,9 @@
     @if ($isPreview ?? false)
         <meta name="robots" content="noindex, nofollow">
     @endif
-    <link rel="canonical" href="@yield('canonical', url()->current())">
+    @unless (View::hasSection('no-canonical'))
+        <link rel="canonical" href="@yield('canonical', url()->current())">
+    @endunless
 
     {{-- Open Graph reuses the same sections so each page only defines its SEO values once. --}}
     <meta property="og:type" content="@yield('og_type', 'website')">

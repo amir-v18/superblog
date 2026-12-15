@@ -9,6 +9,7 @@ use App\Models\RssSource;
 use App\Models\Superblog;
 use App\Services\ArticleRewriteDispatcher;
 use App\Services\RssFeedFetcher;
+use App\Support\FrontPageCache;
 use App\Support\RssFeedFetchException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -182,6 +183,8 @@ class RssSourceController extends Controller
         $rssSource = $this->sourceForSuperblog($superblog, $rssSource);
         $deleted = $rssSource->rssItems()->delete();
         $this->forgetValidators($rssSource);
+        // One query for all items skips the model events, so the front page cache is cleared here.
+        FrontPageCache::forget($superblog->getKey());
 
         return to_route('admin.superblogs.rss-sources.items.index', [$superblog, $rssSource])
             ->with('status', $deleted === 1

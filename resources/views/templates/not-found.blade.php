@@ -3,6 +3,8 @@
 @extends($layout)
 
 @section('title', 'Sidan finns inte – '.$siteName)
+{{-- A missing page has no canonical address of its own. --}}
+@section('no-canonical', '1')
 
 @push('head')
     <meta name="robots" content="noindex, follow">

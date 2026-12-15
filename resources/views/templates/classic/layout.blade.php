@@ -17,7 +17,9 @@
     @endif
     <title>@yield('title', $siteName)</title>
     <meta name="description" content="@yield('meta_description', '')">
-    <link rel="canonical" href="@yield('canonical', url()->current())">
+    @unless (View::hasSection('no-canonical'))
+        <link rel="canonical" href="@yield('canonical', url()->current())">
+    @endunless
     <meta property="og:type" content="@yield('og_type', 'website')">
     @hasSection('social_title')
         <meta property="og:title" content="@yield('social_title')">

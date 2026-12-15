@@ -69,7 +69,8 @@ class ArticlePage
     public function related(Superblog $superblog, Article $article, bool $isPreview): array
     {
         $published = $superblog->status === 'published' || ! $isPreview;
-        $query = $superblog->articles()->getQuery()->whereKeyNot($article->getKey())->with('image');
+        // rssItem too: applying the snapshot reads it, which would otherwise be one query per related article.
+        $query = $superblog->articles()->getQuery()->whereKeyNot($article->getKey())->with(['image', 'rssItem']);
         $published
             ? $query->where('status', 'published')->whereNotNull('published_at')->whereNotNull('published_snapshot')
             : $query->where('is_selected_for_publication', true);

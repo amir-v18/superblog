@@ -15,6 +15,7 @@ use App\Services\ArticleRewriteDispatcher;
 use App\Services\ArticleRewriteService;
 use App\Support\ArticleContentDocument;
 use App\Support\ArticleWorkingFingerprint;
+use App\Support\PhotoCredit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -310,9 +311,13 @@ class ArticleImageGenerationTest extends TestCase
         $this->assertSame('published', $article->fresh()->status);
         $superblog->update(['status' => 'published']);
         $this->get(route('public.superblogs.articles.show', [$superblog, $article->fresh()]))->assertOk()
-            ->assertSee('<small data-photo-credit>Foto: Pexels</small>', false)
+            ->assertSee('<small data-photo-credit>Foto: <a href="https://www.pexels.com/photo/ferry-123/" target="_blank" rel="nofollow noopener">Pexels</a></small>', false)
             ->assertDontSee('Anna Berg')
             ->assertDontSee('AI-genererad bild');
+
+        // An address outside the service's own site is never linked; the service's front page is used instead.
+        $this->assertStringContainsString('href="https://www.pexels.com"', PhotoCredit::html(['source_name' => 'Pexels', 'source_url' => 'https://evil.example/pexels.com']));
+        $this->assertStringContainsString('href="https://pixabay.com"', PhotoCredit::html(['source_name' => 'Pixabay', 'source_url' => 'javascript:alert(1)']));
     }
 
     public function test_alt_texts_are_at_most_twelve_words(): void

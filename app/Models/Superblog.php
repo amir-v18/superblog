@@ -24,7 +24,10 @@ class Superblog extends Model
 
     public const MAX_RSS_DAILY_LIMIT = 500;
 
-    /** New magazines: scheduled fetching off, five articles a day, RSS articles publish themselves. */
+    /**
+     * Model defaults: five articles a day, RSS articles publish themselves, scheduled fetching off (null). Magazines
+     * created in admin start at DEFAULT_RSS_FETCH_INTERVAL_MINUTES instead (SuperblogController::store).
+     */
     protected $attributes = [
         'rss_daily_limit' => self::DEFAULT_RSS_DAILY_LIMIT,
         'auto_publish_rss' => true,

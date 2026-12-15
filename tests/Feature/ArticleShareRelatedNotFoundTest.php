@@ -111,6 +111,7 @@ class ArticleShareRelatedNotFoundTest extends TestCase
                 ->assertSee('href="'.route('public.superblogs.pages.show', [$superblog, 'om-oss']).'"', false)
                 ->assertSee('Tidningen')
                 ->assertDontSee('Pressverket')
+                ->assertDontSee('rel="canonical"', false)
                 ->assertDontSee('aria-label="Brödsmulor"', false);
         }
     }

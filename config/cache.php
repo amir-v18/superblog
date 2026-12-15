@@ -97,11 +97,13 @@ return [
             'driver' => 'octane',
         ],
 
+        // CACHE_STORE=failover: Redis first; if Redis does not answer, the database cache takes over, so an outage
+        // never breaks publishing, the front page or the rate limits.
         'failover' => [
             'driver' => 'failover',
             'stores' => [
+                'redis',
                 'database',
-                'array',
             ],
         ],
 

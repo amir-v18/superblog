@@ -9,8 +9,10 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Caches the rendered HTML of a published magazine's public front page (Redis in production, any cache store works).
@@ -19,6 +21,9 @@ use Illuminate\Support\Str;
  * feeds) replaces it, so all its cached pages are skipped at once. Pages also expire after TTL as a safety net, and
  * the key includes the day (Classic and Rutor print today's date) and the Vite build (asset file names change on
  * every build). Only the public page is cached, never the admin preview.
+ *
+ * The cache is an optimisation only: if it fails, the page is rendered without it and saves still succeed
+ * (CACHE_STORE=failover also falls back to the database when Redis is down).
  */
 class FrontPageCache
 {
@@ -35,7 +40,34 @@ class FrontPageCache
         // missing or invalid value is page 1.
         $page = max(1, (int) filter_var($request->query('sida'), FILTER_VALIDATE_INT));
 
-        $key = implode(':', [
+        try {
+            $key = $this->key($superblog, $request, $page);
+            $html = Cache::get($key);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response($view());
+        }
+
+        if (is_string($html)) {
+            return response($html);
+        }
+
+        // A miss renders the view once and keeps it as the response's original, as an uncached page would.
+        $response = response($view());
+
+        try {
+            Cache::put($key, $response->getContent(), self::TTL_SECONDS);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        return $response;
+    }
+
+    private function key(Superblog $superblog, Request $request, int $page): string
+    {
+        return implode(':', [
             'front-page',
             $superblog->getKey(),
             $this->version($superblog->getKey()),
@@ -44,25 +76,23 @@ class FrontPageCache
             sha1($request->getSchemeAndHttpHost().$request->getPathInfo()),
             $page,
         ]);
-
-        $html = Cache::get($key);
-
-        if (is_string($html)) {
-            return response($html);
-        }
-
-        // A miss renders the view once and keeps it as the response's original, as an uncached page would.
-        $response = response($view());
-        Cache::put($key, $response->getContent(), self::TTL_SECONDS);
-
-        return $response;
     }
 
     public static function forget(?int $superblogId): void
     {
-        if ($superblogId) {
-            Cache::forever(self::versionKey($superblogId), Str::random(12));
+        if (! $superblogId) {
+            return;
         }
+
+        // After the transaction commits: bumped earlier, a request in between would render the old, still visible
+        // data and store it under the new version for TTL. Runs at once outside a transaction. A cache failure never fails the save that triggered it.
+        DB::afterCommit(function () use ($superblogId): void {
+            try {
+                Cache::forever(self::versionKey($superblogId), Str::random(12));
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     public static function forgetForArticle(?int $articleId): void

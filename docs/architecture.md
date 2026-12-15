@@ -45,7 +45,7 @@ Not in V1 without a concrete requirement: React/Next.js, microservices, multiple
 - **Production:** Laravel Forge on AWS (the company already uses it), MySQL, Redis (cache), S3 for article images, a queue worker and the scheduler cron (`php artisan schedule:run` every minute). The suggested Forge setup (deploy script, queue worker, scheduler, environment, domains) is in the README under "Production"; it has not yet been tried on a real server. The built assets are not in Git, so the deploy runs `npm ci && npm run build`.
 - **Local:** DDEV runs MySQL, Redis 7.4 (`.ddev/docker-compose.redis.yaml`, host `redis`), a queue worker and `php artisan schedule:work` as web daemons.
 - **Queue:** the database queue by default. Production workers are the deployment's responsibility.
-- **Cache:** Redis (`CACHE_STORE=redis`), the kravspec's object cache. It holds the cached front pages ([5.4](#54-front-page)) and the rate limits. Sessions and the queue stay in the database. The database cache store also works, only slower.
+- **Cache:** `CACHE_STORE=failover`: Redis first (the kravspec's object cache), the database cache when Redis does not answer, so a Redis outage never breaks publishing, the front page, search or the rate limits. It holds the cached front pages ([5.4](#54-front-page)) and the rate limits. Sessions and the queue stay in the database. The deploy runs `cache:clear`.
 - **Tests:** PHPUnit with SQLite in memory, so they do not prove MySQL-specific migrations or locking.
 
 ## 4. Magazines and domains
@@ -79,6 +79,7 @@ A magazine (Superblog) is one public website with a name, a template, site and p
 **404 pages**
 
 - A 404 on a published magazine's domain (or locally its `/superblogs/{domain}/…` path) renders in the magazine's own template and theme (`App\Support\MagazineNotFoundPage`, `templates.not-found`): header, footer, a short message, the search form and a link to the front page, `noindex`.
+- The magazine 404 page has no canonical link.
 - The central host, unknown domains and unpublished magazines get the plain error page, so an unpublished magazine looks like it does not exist. On a magazine domain the plain page never mentions Pressverket. If the magazine page fails to render, the plain page is shown.
 
 ## 5. Templates and public pages
@@ -126,13 +127,13 @@ A magazine (Superblog) is one public website with a name, a template, site and p
 - The "Aktuellt just nu" ticker under the masthead also shows manual articles only, as titles: the same ones as "Mest lästa" while there are five or fewer, otherwise the next ten. It is left out of the live page while empty.
 - Page 1 of every template has one horizontal ad slot (728 × 90, 320 × 100 on phones) between the top stories and the grid. With no ad provider yet, it is a placeholder shown only in the admin preview.
 - An article without an image shows a chart placeholder in the theme's colors (`x-infographic-placeholder`).
-- **Cache** (`App\Support\FrontPageCache`): the public front page is stored as finished HTML per magazine, address and `?sida` page (other query strings share the page), for at most 10 minutes. Saving or deleting an article, the magazine, an image, an RSS source or item, or a template replaces the magazine's cache version, so a change shows at once. The key also holds the Stockholm date (Classic and Rutor print today's date) and the Vite build hash. Never the admin preview; not cached while Vite runs in dev mode. Writes that skip model events (raw query updates or deletes) do not clear it; app code changes public content through models.
+- **Cache** (`App\Support\FrontPageCache`): the public front page is stored as finished HTML per magazine, address and `?sida` page (other query strings share the page), for at most 10 minutes. Saving or deleting an article, the magazine, an image, an RSS source or item, or a template replaces the magazine's cache version after the transaction commits, so a change shows at once and a page rendered from old data is never stored under the new version. "Töm poster" (one query for all items) clears it explicitly. The key also holds the Stockholm date (Classic and Rutor print today's date) and the Vite build hash; every deploy clears the cache. Never the admin preview; not cached while Vite runs in dev mode. A cache error is reported and the page renders uncached; it never fails a save. Other writes that skip model events (raw query updates or deletes) do not clear it; app code changes public content through models. After a Redis outage, Redis may serve a page up to 10 minutes old.
 
 ### 5.5 Article page
 
 - RSS and manual articles use the same layout per template. The title is the only H1.
 - Shows the byline above "Skapad" (from `created_at`) and "Senast ändrad" whenever `content_modified_at` is later than `created_at`, also on the same day.
-- AI-generated images are captioned "AI-genererad bild"; found photos "Foto: Pexels" or "Foto: Pixabay" as plain text (see [section 10](#10-images)).
+- AI-generated images are captioned "AI-genererad bild"; found photos "Foto: Pexels" or "Foto: Pixabay", the service name linking to the photo page (see [section 10](#10-images)).
 - **Källor**: the article's actual RSS sources and the brand link.
   - Each source shows who published it (the RSS source's name, or the site's host name when the item or feed is gone), the original headline as a link, and the item's publication date when the feed gave one.
   - The published snapshot freezes only each source's headline and address; name and date are read from the immutable RSS item when the page renders, so existing snapshots keep their shape.
@@ -370,7 +371,7 @@ Assigned editor writes the article (visual editor, optional image with alt text)
 - The first photo that downloads from the service's own host (`pexels.com`, `pixabay.com`, https only, at most 20 MB) and decodes wins.
 - The whole search has a 15-second budget (`STOCK_PHOTO_TIMEOUT`, 8 seconds per request), leaving the 75-second job time for the AI fallback.
 - Search words: `articles.image_search_query`, 2–4 English words the rewrite returns as `image_keywords` (objects, places, activities or a mood; never people, brands, organizations or events), searched in English. Without them, the Swedish title is searched in Swedish.
-- A found photo is not AI-generated. `media.source_name` (`Pexels`/`Pixabay`), `source_url`, `credit_name` and `credit_url` store the credit; they are part of the snapshot and copied by Duplicera. The page shows "Foto: Pexels" or "Foto: Pixabay" as plain text (`App\Support\PhotoCredit`); photographer and addresses are stored but not shown.
+- A found photo is not AI-generated. `media.source_name` (`Pexels`/`Pixabay`), `source_url`, `credit_name` and `credit_url` store the credit; they are part of the snapshot and copied by Duplicera. The page shows "Foto: Pexels" or "Foto: Pixabay" (`App\Support\PhotoCredit`), the service name linking to the photo's page on that service (`target="_blank" rel="nofollow noopener"`; an address outside the service's site falls back to its front page), as the services' API terms ask. The photographer is stored but not shown.
 
 ### 10.3 AI illustrations
 
@@ -521,8 +522,9 @@ Dated decisions, newest first. "Replaced" is the earlier rule.
 
 | Date | Decision | Replaced |
 |---|---|---|
+| 15 Dec 2026 | Photo credit links the service name to the photo page, nofollow (Pexels' API terms) | Plain-text credit (10 Dec) |
 | 15 Dec 2026 | Article images can live in a private S3 bucket (`ARTICLE_MEDIA_DRIVER=s3`); copy command for existing images | Local disk only |
-| 15 Dec 2026 | Redis cache; public front page cached as HTML, cleared on every content change | Database cache, no page caching |
+| 15 Dec 2026 | Redis cache with database failover; public front page cached as HTML, cleared after commit on every content change and on deploy | Database cache, no page caching |
 | 15 Dec 2026 | Magazine-styled 404; share links; "Läs också" with manual articles first and a placeholder image | Plain 404 everywhere |
 | 14 Dec 2026 | Reader search, including sources and links; preview search | — |
 | 14 Dec 2026 | Fixed pages Om oss, Kontakt, Integritetspolicy; Integritetspolicy footer-only | — |

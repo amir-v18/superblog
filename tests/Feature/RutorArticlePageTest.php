@@ -116,8 +116,8 @@ class RutorArticlePageTest extends TestCase
         $html = $this->publicArticle($superblog, $this->snapshotPublishedArticle($article->fresh()));
         $figure = $this->part($html, '<figure class="mt-8">');
 
-        // Only the source is named, as plain text under the photo; the photographer stays stored but unseen.
-        $this->assertStringContainsString('<small data-photo-credit>Foto: Pexels</small>', $figure);
+        // Only the source is named under the photo, linked to Pexels (no photo page stored here); the photographer stays unseen.
+        $this->assertStringContainsString('<small data-photo-credit>Foto: <a href="https://www.pexels.com" target="_blank" rel="nofollow noopener">Pexels</a></small>', $figure);
         $this->assertStringNotContainsString('Anna Berg', $html);
         $this->assertStringNotContainsString('data-ai-image-label', $figure);
 
